@@ -69,6 +69,11 @@ defmodule Lightning.OpenTelemetryTest do
     assert OpentelemetryPhoenix in modules
     assert OpentelemetryOban.JobHandler in modules
     assert OpentelemetryEcto in modules
+    refute OpentelemetryOban.PluginHandler in modules
+  end
+
+  test "exposes the configuration options for opentelemetry_cowboy" do
+    assert OpenTelemetry.cowboy_config() == %{public_endpoint: true}
   end
 
   defp otel_handlers do

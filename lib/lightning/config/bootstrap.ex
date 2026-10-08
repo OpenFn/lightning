@@ -1311,12 +1311,32 @@ defmodule Lightning.Config.Bootstrap do
   defp worker_key_problem(reason),
     do: pem_error(reason, "the private key", "FILE")
 
-  defp setup_opentelemetry() do
+  defp setup_opentelemetry do
     disabled? =
       case env!("OTEL_SDK_DISABLED", &otel_parse_sdk_disabled/1, nil) do
         nil -> not env!("TRACING_ENABLED", &Utils.ensure_boolean/1, false)
         sdk_disabled_set -> sdk_disabled_set
       end
+
+    # At the time of writing, OTel SDK will use the default, unfiltered exporter
+    # if OTEL_TRACES_EXPORTER is an empty string, so an empty string is also
+    # disallowed.
+    if not disabled? && env!("OTEL_TRACES_EXPORTER", :string, nil) do
+      raise ArgumentError, """
+      OTEL_TRACES_EXPORTER is not currently supported when tracing is enabled as
+      it circumvents the filtering of sensitive data.
+      """
+    end
+
+    # At the time of writing, OTel SDK will use the default event count
+    # if OTEL_SPAN_EVENT_COUNT_LIMIT is an empty string, so an empty string is
+    # also disallowed.
+    if not disabled? && env!("OTEL_SPAN_EVENT_COUNT_LIMIT", :string, nil) do
+      raise ArgumentError, """
+      OTEL_SPAN_EVENT_COUNT_LIMIT is not currently supported when tracing is
+      enabled as it circumvents the filtering of sensitive data.
+      """
+    end
 
     config :lightning, :otel,
       enabled: not disabled?,
@@ -1326,15 +1346,22 @@ defmodule Lightning.Config.Bootstrap do
     # `OTEL_SERVICE_NAME` and `OTEL_RESOURCE_ATTRIBUTES` override these.
     config :opentelemetry,
       sdk_disabled: disabled?,
-      span_processor: :batch,
-      traces_exporter: :otlp,
+      processors: [
+        {:otel_batch_processor, %{}}
+      ],
+      traces_exporter: {
+        Lightning.OpenTelemetry.FilteringExporter,
+        %{exporter: {:opentelemetry_exporter, %{}}}
+      },
       sampler: {:parent_based, %{root: {:trace_id_ratio_based, 0.05}}},
       resource: %{
         service: %{
+          instance: %{id: host_name()},
           name: "lightning",
           version: to_string(Application.spec(:lightning, :vsn))
         }
-      }
+      },
+      event_count_limit: 0
 
     otlp_endpoint = otel_endpoint("OTEL_EXPORTER_OTLP_ENDPOINT")
     otlp_traces_endpoint = otel_endpoint("OTEL_EXPORTER_OTLP_TRACES_ENDPOINT")
@@ -1373,5 +1400,11 @@ defmodule Lightning.Config.Bootstrap do
       "" -> nil
       endpoint -> endpoint
     end
+  end
+
+  defp host_name do
+    {:ok, hostname} = :inet.gethostname()
+
+    to_string(hostname)
   end
 end

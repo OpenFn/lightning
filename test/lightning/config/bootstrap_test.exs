@@ -1622,6 +1622,15 @@ defmodule Lightning.Config.BootstrapTest do
   end
 
   describe "configuring OpenTelemetry" do
+    test "sets the instance id to the hostname" do
+      hostname = :inet.gethostname() |> elem(1) |> to_string()
+
+      reconfigure(%{})
+
+      assert get_env(:opentelemetry)[:resource][:service][:instance][:id] ==
+               hostname
+    end
+
     test "enabled if TRACING_ENABLED not set, OTEL_SDK_DISABLED false" do
       reconfigure(%{
         "OTEL_EXPORTER_OTLP_ENDPOINT" => "http://localhost:4317",
@@ -1887,6 +1896,120 @@ defmodule Lightning.Config.BootstrapTest do
       })
 
       assert get_env(:lightning, :otel)[:enabled]
+    end
+
+    test "is configured to use the FilteringExporter" do
+      reconfigure(%{
+        "TRACING_ENABLED" => "yes",
+        "OTEL_EXPORTER_OTLP_ENDPOINT" => "http://localhost:4317",
+        "OTEL_EXPORTER_OTLP_TRACES_ENDPOINT" => "http://localhost:4317"
+      })
+
+      opentelemetry = get_env(:opentelemetry)
+
+      assert opentelemetry[:traces_exporter] ==
+               {Lightning.OpenTelemetry.FilteringExporter,
+                %{exporter: {:opentelemetry_exporter, %{}}}}
+    end
+
+    test "raises if tracing enabled, OTEL_TRACES_EXPORTER is set" do
+      assert_raise ArgumentError, ~r/OTEL_TRACES_EXPORTER/, fn ->
+        reconfigure(%{
+          "TRACING_ENABLED" => "yes",
+          "OTEL_EXPORTER_OTLP_ENDPOINT" => "http://localhost:4317",
+          "OTEL_TRACES_EXPORTER" => "otlp"
+        })
+      end
+    end
+
+    test "raises if tracing enabled, OTEL_TRACES_EXPORTER is empty string" do
+      assert_raise ArgumentError, ~r/OTEL_TRACES_EXPORTER/, fn ->
+        reconfigure(%{
+          "TRACING_ENABLED" => "yes",
+          "OTEL_EXPORTER_OTLP_ENDPOINT" => "http://localhost:4317",
+          "OTEL_TRACES_EXPORTER" => ""
+        })
+      end
+    end
+
+    test "raises if tracing enabled, OTEL_SPAN_EVENT_COUNT_LIMIT is set" do
+      assert_raise ArgumentError, ~r/OTEL_SPAN_EVENT_COUNT_LIMIT/, fn ->
+        reconfigure(%{
+          "TRACING_ENABLED" => "yes",
+          "OTEL_EXPORTER_OTLP_ENDPOINT" => "http://localhost:4317",
+          "OTEL_SPAN_EVENT_COUNT_LIMIT" => "128"
+        })
+      end
+    end
+
+    test "raises if tracing enabled, OTEL_SPAN_EVENT_COUNT_LIMIT is empty string" do
+      assert_raise ArgumentError, ~r/OTEL_SPAN_EVENT_COUNT_LIMIT/, fn ->
+        reconfigure(%{
+          "TRACING_ENABLED" => "yes",
+          "OTEL_EXPORTER_OTLP_ENDPOINT" => "http://localhost:4317",
+          "OTEL_SPAN_EVENT_COUNT_LIMIT" => ""
+        })
+      end
+    end
+
+    test "raises if tracing enabled, OTEL_SPAN_EVENT_COUNT_LIMIT is non-int" do
+      assert_raise ArgumentError, ~r/OTEL_SPAN_EVENT_COUNT_LIMIT/, fn ->
+        reconfigure(%{
+          "TRACING_ENABLED" => "yes",
+          "OTEL_EXPORTER_OTLP_ENDPOINT" => "http://localhost:4317",
+          "OTEL_SPAN_EVENT_COUNT_LIMIT" => "eeek"
+        })
+      end
+    end
+
+    test "no raise if tracing disabled, OTEL_TRACES_EXPORTER is set" do
+      reconfigure(%{
+        "TRACING_ENABLED" => "no",
+        "OTEL_EXPORTER_OTLP_ENDPOINT" => "http://localhost:4317",
+        "OTEL_TRACES_EXPORTER" => "otlp"
+      })
+
+      assert get_env(:opentelemetry)[:sdk_disabled]
+    end
+
+    test "no raise if tracing disabled, OTEL_TRACES_EXPORTER is empty string" do
+      reconfigure(%{
+        "TRACING_ENABLED" => "no",
+        "OTEL_EXPORTER_OTLP_ENDPOINT" => "http://localhost:4317",
+        "OTEL_TRACES_EXPORTER" => ""
+      })
+
+      assert get_env(:opentelemetry)[:sdk_disabled]
+    end
+
+    test "no raise if tracing disabled, OTEL_SPAN_EVENT_COUNT_LIMIT is set" do
+      reconfigure(%{
+        "TRACING_ENABLED" => "no",
+        "OTEL_EXPORTER_OTLP_ENDPOINT" => "http://localhost:4317",
+        "OTEL_SPAN_EVENT_COUNT_LIMIT" => "128"
+      })
+
+      assert get_env(:opentelemetry)[:sdk_disabled]
+    end
+
+    test "no raise if tracing disabled, OTEL_SPAN_EVENT_COUNT_LIMIT is empty string" do
+      reconfigure(%{
+        "TRACING_ENABLED" => "no",
+        "OTEL_EXPORTER_OTLP_ENDPOINT" => "http://localhost:4317",
+        "OTEL_SPAN_EVENT_COUNT_LIMIT" => ""
+      })
+
+      assert get_env(:opentelemetry)[:sdk_disabled]
+    end
+
+    test "no raise if tracing disabled, OTEL_SPAN_EVENT_COUNT_LIMIT is non-int" do
+      reconfigure(%{
+        "TRACING_ENABLED" => "no",
+        "OTEL_EXPORTER_OTLP_ENDPOINT" => "http://localhost:4317",
+        "OTEL_SPAN_EVENT_COUNT_LIMIT" => "eeek"
+      })
+
+      assert get_env(:opentelemetry)[:sdk_disabled]
     end
   end
 

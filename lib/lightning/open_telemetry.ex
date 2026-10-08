@@ -8,11 +8,17 @@ defmodule Lightning.OpenTelemetry do
   makes them cheap but not free.
   """
 
+  @cowboy_config %{public_endpoint: true}
+
   def setup do
     if Lightning.Config.otel_enabled?() do
-      :opentelemetry_cowboy.setup()
+      :opentelemetry_cowboy.setup(cowboy_config())
+
       OpentelemetryPhoenix.setup(adapter: :cowboy2, liveview: false)
-      OpentelemetryOban.setup()
+
+      # Oban.Stager events can be quite noisy, so disable until we have
+      # an idea of ROI.
+      OpentelemetryOban.setup(plugin: :disabled)
 
       if Lightning.Config.otel_ecto_enabled?() do
         OpentelemetryEcto.setup([:lightning, :repo])
@@ -21,4 +27,6 @@ defmodule Lightning.OpenTelemetry do
 
     :ok
   end
+
+  def cowboy_config, do: @cowboy_config
 end
