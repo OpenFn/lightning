@@ -73,6 +73,13 @@ defmodule Lightning.Application do
         id: :workflow_stats_cache
       )
 
+    # The X-Road directory, cached five minutes by `Lightning.XRoad` so a
+    # page load doesn't call every subsystem on the instance again.
+    xroad_directory_cache_childspec =
+      Supervisor.child_spec({Cachex, name: Lightning.XRoad.cache()},
+        id: :xroad_directory_cache
+      )
+
     :telemetry.attach_many(
       "oban-job-exception",
       [[:oban, :job, :exception]],
@@ -178,6 +185,7 @@ defmodule Lightning.Application do
         auth_providers_cache_childspec,
         auth_provider_jwks_cache_childspec,
         workflow_stats_cache_childspec,
+        xroad_directory_cache_childspec,
         {Lightning.Collaboration.Supervisor, []},
         # Start the Endpoint (http/https)
         LightningWeb.Endpoint,

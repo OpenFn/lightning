@@ -158,6 +158,14 @@ defmodule LightningWeb.Router do
            API.OrganizationMemberController,
            :delete
 
+    get "/organization/xroad", API.XRoadController, :show
+    put "/organization/xroad", API.XRoadController, :update
+    get "/organization/xroad/directory", API.XRoadController, :directory
+
+    post "/organization/xroad/connection_tests",
+         API.XRoadController,
+         :connection_test
+
     get "/projects/:id", API.ProjectController, :show
     put "/projects/:id", API.ProjectController, :update
 

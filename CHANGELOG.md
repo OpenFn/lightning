@@ -43,6 +43,13 @@ and this project adheres to
 
 ### Added
 
+- An X-Road link. A superuser sets the instance's Security Server and OpenFn's
+  client id there at `/api/organization/xroad` (a TLS key is stored encrypted
+  and never returned). Anyone signed in can then list the X-Road instance's
+  members and services at `/api/organization/xroad/directory`, cached five
+  minutes, and test one service at `/api/organization/xroad/connection_tests`,
+  which sends a single `GET`. Lightning only calls the Security Server's own
+  directory paths and services it lists, never a path from the request.
 - Organizations, the institutions above projects. Every project belongs to one,
   and a person can belong to many, as an admin or a member. Belonging to one
   opens none of its projects. Upgrading puts every existing project in one

@@ -50,6 +50,8 @@ defmodule LightningWeb.API.Codes do
     internal: {500, "Something went wrong."},
     not_implemented: {501, "This is not available on this instance."},
     bad_gateway: {502, "The channel could not reach its destination."},
+    security_server_unreachable:
+      {502, "The X-Road Security Server did not answer, or refused the request."},
     service_unavailable: {503, "Try again shortly."},
     not_ready: {503, "This is not ready yet. Try again shortly."},
     timeout: {504, "The workflow did not finish in time."}
