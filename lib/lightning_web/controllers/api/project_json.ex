@@ -6,7 +6,6 @@ defmodule LightningWeb.API.ProjectJSON do
   alias LightningWeb.Router.Helpers, as: Routes
 
   @fields ~w(name description inserted_at updated_at)a
-  @user_fields ~w(first_name last_name email)a
 
   def render("index.json", %{
         page: page,
@@ -17,17 +16,18 @@ defmodule LightningWeb.API.ProjectJSON do
     %{
       data:
         Enum.map(page.entries, fn project ->
-          conn
-          |> resource(project)
-          |> Map.put(:relationships, relationships(project, include))
+          %{
+            resource(conn, project)
+            | relationships: relationships(include, &related(project, &1))
+          }
         end),
-      included: included(page.entries, include),
-      meta: %{
-        total_entries: page.total_entries,
-        total_pages: page.total_pages,
-        page_number: page.page_number,
-        page_size: page.page_size
-      },
+      included:
+        included(
+          for project <- page.entries,
+              name <- include,
+              do: brings(project, name)
+        ),
+      meta: page_meta(page),
       links: pagination_links(conn, page, filters)
     }
   end
@@ -61,56 +61,55 @@ defmodule LightningWeb.API.ProjectJSON do
     }
   end
 
-  defp relationships(project, include) do
-    Map.new(include, fn name ->
-      {name, %{data: Enum.map(related(project, name), &identifier/1)}}
-    end)
+  defp related(%{workflows: workflows}, :workflows) when is_list(workflows),
+    do: Enum.map(workflows, &workflow/1)
+
+  defp related(%{project_users: project_users}, :members)
+       when is_list(project_users),
+       do: Enum.map(project_users, &membership/1)
+
+  defp related(_project, _name), do: :not_loaded
+
+  # What a relationship puts in `included`: its records, and each membership's
+  # user.
+  defp brings(project, name) do
+    case related(project, name) do
+      :not_loaded -> []
+      records -> records ++ riders(project, name)
+    end
   end
 
-  defp identifier({:workflows, workflow}),
-    do: %{type: "workflows", id: workflow.id}
+  defp riders(project, :members),
+    do: Enum.map(project.project_users, &user(&1.user))
 
-  defp identifier({:members, project_user}),
-    do: %{type: "project-membership", id: project_user.id}
+  defp riders(_project, _name), do: []
 
-  # A membership and its user. The user is the same record however many
-  # projects share them, so `uniq` keeps one. Abilities are left out: they
-  # are only ever the signed-in user's own.
-  defp included(projects, include) do
-    for project <- projects,
-        name <- include,
-        related <- related(project, name),
-        record <- included_records(related),
-        uniq: true,
-        do: record
-  end
+  defp workflow(workflow),
+    do: %{
+      type: "workflows",
+      id: workflow.id,
+      attributes: Map.take(workflow, [:name])
+    }
 
-  defp included_records({:workflows, workflow}),
-    do: [
-      %{
-        type: "workflows",
-        id: workflow.id,
-        attributes: Map.take(workflow, [:name])
+  # Abilities are left out: they are only ever the signed-in user's own.
+  defp membership(project_user) do
+    %{
+      type: "project-membership",
+      id: project_user.id,
+      attributes: %{role: project_user.role},
+      relationships: %{
+        project: %{data: %{type: "projects", id: project_user.project_id}},
+        user: %{data: %{type: "users", id: project_user.user_id}}
       }
-    ]
+    }
+  end
 
-  defp included_records({:members, %{user: user} = project_user}),
-    do: [
-      %{
-        type: "project-membership",
-        id: project_user.id,
-        attributes: %{role: project_user.role},
-        relationships: %{
-          project: %{data: %{type: "projects", id: project_user.project_id}},
-          user: %{data: %{type: "users", id: user.id}}
-        }
-      },
-      %{type: "users", id: user.id, attributes: Map.take(user, @user_fields)}
-    ]
-
-  defp related(project, :workflows),
-    do: Enum.map(project.workflows, &{:workflows, &1})
-
-  defp related(project, :members),
-    do: Enum.map(project.project_users, &{:members, &1})
+  # Names and email only: a user's `role` is the instance role, and would tell
+  # members who the superusers are.
+  defp user(user),
+    do: %{
+      type: "users",
+      id: user.id,
+      attributes: Map.take(user, [:first_name, :last_name, :email])
+    }
 end

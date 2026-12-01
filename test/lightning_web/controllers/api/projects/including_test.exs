@@ -40,7 +40,14 @@ defmodule LightningWeb.API.Projects.IncludingTest do
         project_users: [%{user: stranger, role: :owner}]
       )
 
-      workflow = insert(:workflow, project: alpha, name: "Stripe to ledger")
+      # Inserted out of name order, and listed by name.
+      second_workflow =
+        insert(:workflow, project: alpha, name: "Stripe to ledger")
+
+      first_workflow =
+        insert(:workflow, project: alpha, name: "Nightly payments")
+
+      workflows = [first_workflow, second_workflow]
 
       insert(:workflow,
         project: alpha,
@@ -72,7 +79,11 @@ defmodule LightningWeb.API.Projects.IncludingTest do
                "data" =>
                  for(
                    {project, workflows} <- [
-                     {alpha, [%{"type" => "workflows", "id" => workflow.id}]},
+                     {alpha,
+                      for(
+                        w <- workflows,
+                        do: %{"type" => "workflows", "id" => w.id}
+                      )},
                      {beta, []}
                    ],
                    do: %{
@@ -92,16 +103,16 @@ defmodule LightningWeb.API.Projects.IncludingTest do
                    }
                  ),
                "included" =>
-                 [
-                   %{
+                 for(
+                   w <- workflows,
+                   do: %{
                      "type" => "workflows",
-                     "id" => workflow.id,
-                     "attributes" => %{"name" => "Stripe to ledger"}
+                     "id" => w.id,
+                     "attributes" => %{"name" => w.name}
                    }
-                 ] ++
-                   Enum.flat_map(memberships.(alpha), fn pu ->
-                     [membership_record(pu), user_record(pu.user)]
-                   end) ++
+                 ) ++
+                   Enum.map(memberships.(alpha), &membership_record/1) ++
+                   Enum.map(memberships.(alpha), &user_record(&1.user)) ++
                    Enum.map(memberships.(beta), &membership_record/1),
                "meta" => %{
                  "total_entries" => 2,
@@ -174,9 +185,8 @@ defmodule LightningWeb.API.Projects.IncludingTest do
         |> json_response(200)
 
       assert response["included"] ==
-               Enum.flat_map(memberships, fn pu ->
-                 [membership_record(pu), user_record(pu.user)]
-               end)
+               Enum.map(memberships, &membership_record/1) ++
+                 Enum.map(memberships, &user_record(&1.user))
     end
 
     test "a user on two projects has a membership in each and one user record",
@@ -202,6 +212,50 @@ defmodule LightningWeb.API.Projects.IncludingTest do
                user_record(user),
                membership_record(b)
              ]
+    end
+
+    test "a project the caller can't open is listed with its own fields only, whatever include asks",
+         %{conn: conn, user: user} do
+      user =
+        Lightning.Repo.update!(Ecto.Changeset.change(user, mfa_enabled: false))
+
+      owner = insert(:user, mfa_enabled: true)
+
+      locked =
+        insert(:project,
+          name: "locked",
+          requires_mfa: true,
+          project_users: [
+            %{user: user, role: :viewer},
+            %{user: owner, role: :owner}
+          ]
+        )
+
+      insert(:workflow, project: locked)
+
+      response =
+        conn
+        |> get(~p"/api/projects?include=workflows,members")
+        |> json_response(200)
+
+      url = LightningWeb.Endpoint.url()
+
+      assert response["data"] == [
+               %{
+                 "type" => "projects",
+                 "id" => locked.id,
+                 "attributes" => %{
+                   "name" => "locked",
+                   "description" => nil,
+                   "inserted_at" => DateTime.to_iso8601(locked.inserted_at),
+                   "updated_at" => DateTime.to_iso8601(locked.updated_at)
+                 },
+                 "relationships" => %{},
+                 "links" => %{"self" => "#{url}/api/projects/#{locked.id}"}
+               }
+             ]
+
+      assert response["included"] == []
     end
 
     test "page links keep include", %{conn: conn, user: user} do

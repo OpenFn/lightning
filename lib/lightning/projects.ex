@@ -1152,18 +1152,28 @@ defmodule Lightning.Projects do
   @doc """
   A page of the live, top-level projects the caller may list, by name.
 
-  `include` names what to load on every project of the page: `:workflows`, its
-  live workflows by name, and `:members`, its `project_users` with their users,
-  by email. Each costs a fixed number of queries, whatever the page size.
+  `include` names what to load on the projects of the page the caller may
+  open: `:workflows`, their live workflows by name, and `:members`, their
+  `project_users` with their users, by email. A project whose MFA requirement
+  the caller hasn't met is listed but keeps them not loaded. Each include costs
+  one query, whatever the page size.
   """
   @spec paginate_projects_for(Scope.t(), keyword(), [:workflows | :members]) ::
           Scrivener.Page.t()
   def paginate_projects_for(%Scope{} = scope, page, include \\ []) do
-    scope
-    |> visible_project_ids()
-    |> live_top_level()
-    |> preload(^Enum.map(include, &project_preload/1))
-    |> Repo.paginate(page)
+    page =
+      scope
+      |> visible_project_ids()
+      |> live_top_level()
+      |> Repo.paginate(page)
+
+    loaded =
+      page.entries
+      |> Enum.filter(&Scope.mfa_satisfied?(scope, &1))
+      |> Repo.preload(Enum.map(include, &project_preload/1))
+      |> Map.new(&{&1.id, &1})
+
+    %{page | entries: Enum.map(page.entries, &Map.get(loaded, &1.id, &1))}
   end
 
   defp project_preload(:workflows),

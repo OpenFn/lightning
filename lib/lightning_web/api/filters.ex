@@ -55,7 +55,6 @@ defmodule LightningWeb.API.Filters do
   @run_states Lightning.Run.states() |> Enum.map(&to_string/1)
   @work_order_states Lightning.WorkOrder.states() |> Enum.map(&to_string/1)
   @log_levels Ecto.Enum.dump_values(LogLine, :level)
-  @project_includes %{"workflows" => :workflows, "members" => :members}
 
   @doc """
   The run filters in `params`, or a changeset with an error on every bad
@@ -131,46 +130,58 @@ defmodule LightningWeb.API.Filters do
   def collection_item_parameters, do: @collection_item_parameters
 
   @doc """
-  The relationships `params` asks a projects list to include, or a changeset
-  with an `invalid_include` error naming the values that aren't one.
+  The projects list's filters, or a changeset with an error on every bad
+  parameter.
 
-  `include` is a comma-separated list of `workflows` and `members`. One bad
-  value refuses the whole list.
+  `include` is a comma-separated list of `workflows` and `members`.
   """
-  @spec project_includes(map()) ::
-          {:ok, %{optional(:include) => [:workflows | :members]}}
-          | {:error, Changeset.t()}
-  def project_includes(params) do
+  @spec projects(map()) :: {:ok, map()} | {:error, Changeset.t()}
+  def projects(params) do
     {%{}, %{include: {:array, :string}}}
     |> Changeset.cast(split_list(params, "include"), [:include])
-    |> Changeset.validate_change(:include, &refuse_unknown_includes/2)
+    |> validate_include([:workflows, :members])
     |> Changeset.apply_action(:validate)
-    |> case do
-      {:ok, %{include: [_ | _] = names}} ->
-        {:ok,
-         %{include: names |> Enum.uniq() |> Enum.map(&@project_includes[&1])}}
-
-      {:ok, _none} ->
-        {:ok, %{}}
-
-      error ->
-        error
-    end
   end
 
-  defp refuse_unknown_includes(:include, names) do
-    case names
-         |> Enum.reject(&is_map_key(@project_includes, &1))
-         |> Enum.uniq() do
-      [] ->
-        []
+  # `include` as the atoms of `allowed` it names, each once, in the order
+  # asked. Any other value refuses the whole list with one `invalid_include`
+  # error naming at most five of them, each cut short, since they are the
+  # caller's own text. An empty list is no include at all, so page links don't
+  # carry `include=`.
+  defp validate_include(changeset, allowed) do
+    by_name = Map.new(allowed, &{Atom.to_string(&1), &1})
 
-      unknown ->
-        [
-          include:
-            {"can't include #{Enum.join(unknown, ", ")}; " <>
-               "use workflows or members", code: :invalid_include}
-        ]
+    case Changeset.get_change(changeset, :include) do
+      nil ->
+        changeset
+
+      [] ->
+        Changeset.delete_change(changeset, :include)
+
+      names ->
+        names = Enum.uniq(names)
+
+        case Enum.reject(names, &is_map_key(by_name, &1)) do
+          [] ->
+            Changeset.put_change(
+              changeset,
+              :include,
+              Enum.map(names, &by_name[&1])
+            )
+
+          unknown ->
+            Changeset.add_error(
+              changeset,
+              :include,
+              "can't include %{values}; use %{allowed}",
+              code: :invalid_include,
+              values:
+                unknown
+                |> Enum.take(5)
+                |> Enum.map_join(", ", &String.slice(&1, 0, 40)),
+              allowed: Enum.map_join(allowed, " or ", &Atom.to_string/1)
+            )
+        end
     end
   end
 

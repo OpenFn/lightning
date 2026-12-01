@@ -144,7 +144,7 @@ defmodule LightningWeb.API.FiltersTest do
     end
   end
 
-  describe "project_includes/1" do
+  describe "projects/1" do
     test "answers the relationships asked for, each once, and none for an empty list" do
       for {params, expected} <- [
             {%{}, %{}},
@@ -155,7 +155,7 @@ defmodule LightningWeb.API.FiltersTest do
             {%{"include" => ["members", "workflows"]},
              %{include: [:members, :workflows]}}
           ] do
-        assert Filters.project_includes(params) == {:ok, expected},
+        assert Filters.projects(params) == {:ok, expected},
                inspect(params)
       end
     end
@@ -165,10 +165,14 @@ defmodule LightningWeb.API.FiltersTest do
             {"secrets", "can't include secrets; use workflows or members"},
             {"workflows,secrets,stats",
              "can't include secrets, stats; use workflows or members"},
-            {"Workflows", "can't include Workflows; use workflows or members"}
+            {"Workflows", "can't include Workflows; use workflows or members"},
+            {Enum.map_join(1..7, ",", &"bad#{&1}"),
+             "can't include bad1, bad2, bad3, bad4, bad5; use workflows or members"},
+            {String.duplicate("x", 3000),
+             "can't include #{String.duplicate("x", 40)}; use workflows or members"}
           ] do
         assert {:error, changeset} =
-                 Filters.project_includes(%{"include" => include})
+                 Filters.projects(%{"include" => include})
 
         assert Errors.parameters(changeset).errors == [
                  %{parameter: "include", code: :invalid_include, detail: detail}
@@ -177,7 +181,7 @@ defmodule LightningWeb.API.FiltersTest do
       end
 
       assert {:error, changeset} =
-               Filters.project_includes(%{"include" => %{"a" => "b"}})
+               Filters.projects(%{"include" => %{"a" => "b"}})
 
       assert Errors.parameters(changeset).errors == [
                %{parameter: "include", code: :type, detail: "is invalid"}

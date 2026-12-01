@@ -88,7 +88,7 @@ defmodule LightningWeb.API.ProjectController do
   def index(conn, params) do
     with {:ok, filters} <-
            params
-           |> Filters.project_includes()
+           |> Filters.projects()
            |> Errors.refuse_parameters() do
       include = Map.get(filters, :include, [])
 
