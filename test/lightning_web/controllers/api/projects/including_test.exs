@@ -48,19 +48,14 @@ defmodule LightningWeb.API.Projects.IncludingTest do
         deleted_at: DateTime.utc_now(:second)
       )
 
-      [first, second] = Enum.sort_by([user, colleague], & &1.email)
-      roles = %{alpha.id => %{user.id => "owner", colleague.id => "editor"}}
-
-      roles =
-        Map.put(roles, beta.id, %{user.id => "viewer", colleague.id => "admin"})
+      # Members are ordered by email within each project.
+      memberships = fn project ->
+        Enum.sort_by(project.project_users, & &1.user.email)
+      end
 
       members = fn project ->
-        for member <- [first, second],
-            do: %{
-              "type" => "users",
-              "id" => member.id,
-              "meta" => %{"role" => roles[project.id][member.id]}
-            }
+        for pu <- memberships.(project),
+            do: %{"type" => "project-memberships", "id" => pu.id}
       end
 
       response =
@@ -72,18 +67,6 @@ defmodule LightningWeb.API.Projects.IncludingTest do
 
       page_url =
         "#{url}/api/projects?include=workflows%2Cmembers&page=1&page_size=10"
-
-      user_record = fn member ->
-        %{
-          "type" => "users",
-          "id" => member.id,
-          "attributes" => %{
-            "first_name" => member.first_name,
-            "last_name" => member.last_name,
-            "email" => member.email
-          }
-        }
-      end
 
       assert response == %{
                "data" =>
@@ -108,15 +91,18 @@ defmodule LightningWeb.API.Projects.IncludingTest do
                      "links" => %{"self" => "#{url}/api/projects/#{project.id}"}
                    }
                  ),
-               "included" => [
-                 %{
-                   "type" => "workflows",
-                   "id" => workflow.id,
-                   "attributes" => %{"name" => "Stripe to ledger"}
-                 },
-                 user_record.(first),
-                 user_record.(second)
-               ],
+               "included" =>
+                 [
+                   %{
+                     "type" => "workflows",
+                     "id" => workflow.id,
+                     "attributes" => %{"name" => "Stripe to ledger"}
+                   }
+                 ] ++
+                   Enum.flat_map(memberships.(alpha), fn pu ->
+                     [membership_record(pu), user_record(pu.user)]
+                   end) ++
+                   Enum.map(memberships.(beta), &membership_record/1),
                "meta" => %{
                  "total_entries" => 2,
                  "total_pages" => 1,
@@ -136,6 +122,7 @@ defmodule LightningWeb.API.Projects.IncludingTest do
     test "carries only the relationship asked for; one not asked for is absent",
          %{conn: conn, user: user} do
       project = insert(:project, project_users: [%{user: user, role: :owner}])
+      [pu] = project.project_users
       workflow = insert(:workflow, project: project)
 
       for {include, relationships, included} <- [
@@ -148,15 +135,9 @@ defmodule LightningWeb.API.Projects.IncludingTest do
             {"members",
              %{
                "members" => %{
-                 "data" => [
-                   %{
-                     "type" => "users",
-                     "id" => user.id,
-                     "meta" => %{"role" => "owner"}
-                   }
-                 ]
+                 "data" => [%{"type" => "project-memberships", "id" => pu.id}]
                }
-             }, [{"users", user.id}]}
+             }, [{"project-memberships", pu.id}, {"users", user.id}]}
           ] do
         response =
           conn
@@ -170,6 +151,57 @@ defmodule LightningWeb.API.Projects.IncludingTest do
                  included,
                include
       end
+    end
+
+    test "members are membership records with their role, project and user, and each user only by name and email",
+         %{conn: conn, user: user} do
+      superuser =
+        insert(:user, role: :superuser, first_name: "Ada", last_name: "Byron")
+
+      project =
+        insert(:project,
+          project_users: [
+            %{user: user, role: :owner},
+            %{user: superuser, role: :viewer}
+          ]
+        )
+
+      memberships = Enum.sort_by(project.project_users, & &1.user.email)
+
+      response =
+        conn
+        |> get(~p"/api/projects?include=members")
+        |> json_response(200)
+
+      assert response["included"] ==
+               Enum.flat_map(memberships, fn pu ->
+                 [membership_record(pu), user_record(pu.user)]
+               end)
+    end
+
+    test "a user on two projects has a membership in each and one user record",
+         %{conn: conn, user: user} do
+      projects =
+        for {name, role} <- [{"a", :owner}, {"b", :viewer}],
+            do:
+              insert(:project,
+                name: name,
+                project_users: [%{user: user, role: role}]
+              )
+
+      included =
+        conn
+        |> get(~p"/api/projects?include=members")
+        |> json_response(200)
+        |> Map.fetch!("included")
+
+      [a, b] = Enum.map(projects, fn %{project_users: [pu]} -> pu end)
+
+      assert included == [
+               membership_record(a),
+               user_record(user),
+               membership_record(b)
+             ]
     end
 
     test "page links keep include", %{conn: conn, user: user} do
@@ -231,5 +263,31 @@ defmodule LightningWeb.API.Projects.IncludingTest do
         }
       ])
     end
+  end
+
+  defp membership_record(project_user) do
+    %{
+      "type" => "project-memberships",
+      "id" => project_user.id,
+      "attributes" => %{"role" => Atom.to_string(project_user.role)},
+      "relationships" => %{
+        "project" => %{
+          "data" => %{"type" => "projects", "id" => project_user.project_id}
+        },
+        "user" => %{"data" => %{"type" => "users", "id" => project_user.user_id}}
+      }
+    }
+  end
+
+  defp user_record(user) do
+    %{
+      "type" => "users",
+      "id" => user.id,
+      "attributes" => %{
+        "first_name" => user.first_name,
+        "last_name" => user.last_name,
+        "email" => user.email
+      }
+    }
   end
 end

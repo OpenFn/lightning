@@ -67,35 +67,46 @@ defmodule LightningWeb.API.ProjectJSON do
     end)
   end
 
-  # A user's role belongs to one project, so it goes on the identifier, not on
-  # the user, who appears once in `included` however many projects share them.
   defp identifier({:workflows, workflow}),
     do: %{type: "workflows", id: workflow.id}
 
   defp identifier({:members, project_user}),
-    do: %{
-      type: "users",
-      id: project_user.user.id,
-      meta: %{role: project_user.role}
-    }
+    do: %{type: "project-memberships", id: project_user.id}
 
+  # A membership and its user. The user is the same record however many
+  # projects share them, so `uniq` keeps one. Abilities are left out: they
+  # are only ever the signed-in user's own.
   defp included(projects, include) do
     for project <- projects,
         name <- include,
-        record <- related(project, name),
+        related <- related(project, name),
+        record <- included_records(related),
         uniq: true,
-        do: included_record(record)
+        do: record
   end
 
-  defp included_record({:workflows, workflow}),
-    do: %{
-      type: "workflows",
-      id: workflow.id,
-      attributes: Map.take(workflow, [:name])
-    }
+  defp included_records({:workflows, workflow}),
+    do: [
+      %{
+        type: "workflows",
+        id: workflow.id,
+        attributes: Map.take(workflow, [:name])
+      }
+    ]
 
-  defp included_record({:members, %{user: user}}),
-    do: %{type: "users", id: user.id, attributes: Map.take(user, @user_fields)}
+  defp included_records({:members, %{user: user} = project_user}),
+    do: [
+      %{
+        type: "project-memberships",
+        id: project_user.id,
+        attributes: %{role: project_user.role},
+        relationships: %{
+          project: %{data: %{type: "projects", id: project_user.project_id}},
+          user: %{data: %{type: "users", id: user.id}}
+        }
+      },
+      %{type: "users", id: user.id, attributes: Map.take(user, @user_fields)}
+    ]
 
   defp related(project, :workflows),
     do: Enum.map(project.workflows, &{:workflows, &1})
