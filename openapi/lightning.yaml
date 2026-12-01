@@ -49,11 +49,11 @@ paths:
           in: query
           description: >
             Read as its leading number. A value below 1, or one with no number,
-            is ignored; above 100 it is cut to 100.
+            is ignored. The server cuts a value above 100 to 100, and the page
+            links and meta carry the size applied.
           schema:
             type: integer
             minimum: 1
-            maximum: 100
             default: 10
       responses:
         '200':
@@ -207,8 +207,10 @@ components:
           type: object
           additionalProperties: false
           description: >
-            Only the relationships named in include; one not named is absent.
-            One named and empty is {"data": []}.
+            Only the relationships named in include; one not named is absent,
+            and so is every one on a project the caller can't open (today, one
+            whose MFA requirement they haven't met). One named and empty is
+            {"data": []}.
           properties:
             workflows:
               type: object
