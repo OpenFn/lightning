@@ -71,7 +71,7 @@ defmodule LightningWeb.API.ProjectJSON do
     do: %{type: "workflows", id: workflow.id}
 
   defp identifier({:members, project_user}),
-    do: %{type: "project-memberships", id: project_user.id}
+    do: %{type: "project-membership", id: project_user.id}
 
   # A membership and its user. The user is the same record however many
   # projects share them, so `uniq` keeps one. Abilities are left out: they
@@ -97,7 +97,7 @@ defmodule LightningWeb.API.ProjectJSON do
   defp included_records({:members, %{user: user} = project_user}),
     do: [
       %{
-        type: "project-memberships",
+        type: "project-membership",
         id: project_user.id,
         attributes: %{role: project_user.role},
         relationships: %{

@@ -1,0 +1,481 @@
+openapi: 3.0.3
+info:
+  title: Lightning API
+  description: >
+    Lightning's HTTP API under /api. This file starts with the projects list and
+    grows a route at a time.
+  version: 0.1.0
+  license:
+    name: LGPL-3.0-only
+    url: https://www.gnu.org/licenses/lgpl-3.0.html
+servers:
+  - url: /
+security:
+  - bearer: []
+  - session: []
+tags:
+  - name: projects
+    description: Projects the caller belongs to.
+
+paths:
+  /api/projects:
+    get:
+      tags: [projects]
+      operationId: listProjects
+      summary: List the caller's projects
+      description: >
+        A page of the live, top-level projects the caller belongs to, by name.
+        include adds each project's workflows or memberships, as JSON:API
+        relationships with the records in included.
+      parameters:
+        - name: include
+          in: query
+          description: >
+            Comma-separated list of workflows and members. Any other value
+            refuses the whole request.
+          schema:
+            type: string
+          example: workflows,members
+        - name: page
+          in: query
+          description: >
+            Read as its leading number. A value below 1, or one with no number,
+            is ignored.
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: page_size
+          in: query
+          description: >
+            Read as its leading number. A value below 1, or one with no number,
+            is ignored; above 100 it is cut to 100.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 10
+      responses:
+        '200':
+          description: A page of projects.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectList'
+        '400':
+          description: >
+            invalid_parameter for an include other than workflows and members,
+            with one invalid_include entry at parameter include. A malformed
+            Authorization header is invalid_request, with a WWW-Authenticate
+            challenge.
+          headers:
+            WWW-Authenticate:
+              description: Sent with invalid_request only.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          description: >
+            unauthenticated when the request sent no credentials, invalid_token
+            for a bearer token that isn't valid. Carries a WWW-Authenticate
+            challenge.
+          headers:
+            WWW-Authenticate:
+              description: The challenge for the bearer scheme.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '403':
+          description: >
+            insufficient_scope for a service account token without the grant
+            this route needs (projects:write), named in scope and in the
+            WWW-Authenticate challenge.
+          headers:
+            WWW-Authenticate:
+              description: The bearer challenge, naming the missing scope.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '406':
+          description: not_acceptable when Accept names no JSON type.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        default:
+          description: Any other failure, such as 500 internal.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+
+components:
+  securitySchemes:
+    bearer:
+      type: http
+      scheme: bearer
+      description: >
+        A personal access token, a repo connection token, or a service account's
+        access token.
+    session:
+      type: apiKey
+      in: cookie
+      name: _lightning_key
+      description: >
+        The session cookie of Lightning's own app, used only when the request
+        has no Authorization header. It counts only on a request from
+        Lightning's own pages, once its person is fully signed in. A write also
+        needs the session's x-csrf-token header.
+
+  schemas:
+    ProjectList:
+      type: object
+      additionalProperties: false
+      required: [data, included, links, meta]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/Project'
+        included:
+          type: array
+          description: >
+            The records the projects' relationships name, each once, whichever
+            projects name it. Empty without include.
+          items:
+            oneOf:
+              - $ref: '#/components/schemas/Workflow'
+              - $ref: '#/components/schemas/ProjectMembership'
+              - $ref: '#/components/schemas/User'
+        links:
+          $ref: '#/components/schemas/PageLinks'
+        meta:
+          $ref: '#/components/schemas/PageMeta'
+
+    Project:
+      type: object
+      additionalProperties: false
+      required: [type, id, attributes, relationships, links]
+      properties:
+        type:
+          type: string
+          enum: [projects]
+        id:
+          type: string
+          format: uuid
+        attributes:
+          type: object
+          additionalProperties: false
+          required: [name, description, inserted_at, updated_at]
+          properties:
+            name:
+              type: string
+            description:
+              type: string
+              nullable: true
+            inserted_at:
+              type: string
+              format: date-time
+            updated_at:
+              type: string
+              format: date-time
+        relationships:
+          type: object
+          additionalProperties: false
+          description: >
+            Only the relationships named in include; one not named is absent.
+            One named and empty is {"data": []}.
+          properties:
+            workflows:
+              type: object
+              additionalProperties: false
+              required: [data]
+              properties:
+                data:
+                  type: array
+                  items:
+                    $ref: '#/components/schemas/WorkflowIdentifier'
+            members:
+              type: object
+              additionalProperties: false
+              required: [data]
+              properties:
+                data:
+                  type: array
+                  items:
+                    $ref: '#/components/schemas/ProjectMembershipIdentifier'
+        links:
+          type: object
+          additionalProperties: false
+          required: [self]
+          properties:
+            self:
+              type: string
+              format: uri
+
+    ProjectIdentifier:
+      type: object
+      additionalProperties: false
+      required: [type, id]
+      properties:
+        type:
+          type: string
+          enum: [projects]
+        id:
+          type: string
+          format: uuid
+
+    WorkflowIdentifier:
+      type: object
+      additionalProperties: false
+      required: [type, id]
+      properties:
+        type:
+          type: string
+          enum: [workflows]
+        id:
+          type: string
+          format: uuid
+
+    ProjectMembershipIdentifier:
+      type: object
+      additionalProperties: false
+      required: [type, id]
+      properties:
+        type:
+          type: string
+          enum: [project-membership]
+        id:
+          type: string
+          format: uuid
+
+    UserIdentifier:
+      type: object
+      additionalProperties: false
+      required: [type, id]
+      properties:
+        type:
+          type: string
+          enum: [users]
+        id:
+          type: string
+          format: uuid
+
+    Workflow:
+      type: object
+      additionalProperties: false
+      required: [type, id, attributes]
+      properties:
+        type:
+          type: string
+          enum: [workflows]
+        id:
+          type: string
+          format: uuid
+        attributes:
+          type: object
+          additionalProperties: false
+          required: [name]
+          properties:
+            name:
+              type: string
+
+    ProjectMembership:
+      type: object
+      description: >
+        A user's membership of one project. Abilities are not here: they are
+        only ever the signed-in user's own.
+      additionalProperties: false
+      required: [type, id, attributes, relationships]
+      properties:
+        type:
+          type: string
+          enum: [project-membership]
+        id:
+          type: string
+          format: uuid
+        attributes:
+          type: object
+          additionalProperties: false
+          required: [role]
+          properties:
+            role:
+              type: string
+              enum: [owner, admin, editor, viewer]
+        relationships:
+          type: object
+          additionalProperties: false
+          required: [project, user]
+          properties:
+            project:
+              type: object
+              additionalProperties: false
+              required: [data]
+              properties:
+                data:
+                  $ref: '#/components/schemas/ProjectIdentifier'
+            user:
+              type: object
+              additionalProperties: false
+              required: [data]
+              properties:
+                data:
+                  $ref: '#/components/schemas/UserIdentifier'
+
+    User:
+      type: object
+      description: >
+        A member of a project the caller can see. Only names and email: the
+        instance-wide role is never shown.
+      additionalProperties: false
+      required: [type, id, attributes]
+      properties:
+        type:
+          type: string
+          enum: [users]
+        id:
+          type: string
+          format: uuid
+        attributes:
+          type: object
+          additionalProperties: false
+          required: [first_name, last_name, email]
+          properties:
+            first_name:
+              type: string
+            last_name:
+              type: string
+            email:
+              type: string
+              format: email
+
+    PageLinks:
+      type: object
+      description: >
+        Each link carries the page, the page size applied and include, and
+        nothing else from the request.
+      additionalProperties: false
+      required: [self, first, last, prev, next]
+      properties:
+        self:
+          type: string
+          format: uri
+        first:
+          type: string
+          format: uri
+        last:
+          type: string
+          format: uri
+        prev:
+          type: string
+          format: uri
+          nullable: true
+        next:
+          type: string
+          format: uri
+          nullable: true
+
+    PageMeta:
+      type: object
+      additionalProperties: false
+      required: [total_entries, total_pages, page_number, page_size]
+      properties:
+        total_entries:
+          type: integer
+          minimum: 0
+        total_pages:
+          type: integer
+          minimum: 1
+        page_number:
+          type: integer
+          minimum: 1
+        page_size:
+          type: integer
+          minimum: 1
+
+    Problem:
+      type: object
+      description: >
+        An RFC 9457 problem document. Sent as application/problem+json when
+        Accept names it, otherwise as application/json, with the same body.
+      additionalProperties: false
+      required: [type, status, title, code, detail]
+      properties:
+        type:
+          type: string
+          enum: [about:blank]
+        status:
+          type: integer
+        title:
+          type: string
+          description: The status's reason phrase.
+        code:
+          type: string
+          description: What went wrong, one of the API's response codes.
+        detail:
+          type: string
+          description: Fixed for each code; never repeats a request value.
+        scope:
+          type: string
+          description: >
+            Only on insufficient_scope: the token grant the token lacks.
+        errors:
+          type: array
+          description: Absent when the problem has no entries.
+          minItems: 1
+          items:
+            $ref: '#/components/schemas/ProblemEntry'
+
+    ProblemEntry:
+      type: object
+      description: >
+        One thing wrong with the request: its code, its detail, and exactly one
+        of pointer, parameter, header or path saying where.
+      additionalProperties: false
+      required: [code, detail]
+      oneOf:
+        - required: [pointer]
+        - required: [parameter]
+        - required: [header]
+        - required: [path]
+      properties:
+        code:
+          type: string
+        detail:
+          type: string
+        pointer:
+          type: string
+          description: A JSON Pointer into the body, in URI-fragment form.
+        parameter:
+          type: string
+          description: The query parameter.
+        header:
+          type: string
+          description: The request header, lower case.
+        path:
+          type: string
+          description: The path segment, by its route parameter's name.

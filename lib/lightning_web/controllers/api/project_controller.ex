@@ -69,7 +69,7 @@ defmodule LightningWeb.API.ProjectController do
   asked for puts that relationship on every project, as resource identifiers,
   and the records once each in the top-level `included`. A relationship not
   asked for is absent; one asked for and empty is `{"data": []}`. `members`
-  are `project-memberships` records, each with its `role` and its `project`
+  are `project-membership` records, each with its `role` and its `project`
   and `user`; the users come in `included` too, with only their names and
   email. An unknown value is 400 `invalid_parameter` with an `invalid_include`
   entry.

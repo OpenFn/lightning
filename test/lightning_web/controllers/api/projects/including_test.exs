@@ -55,7 +55,7 @@ defmodule LightningWeb.API.Projects.IncludingTest do
 
       members = fn project ->
         for pu <- memberships.(project),
-            do: %{"type" => "project-memberships", "id" => pu.id}
+            do: %{"type" => "project-membership", "id" => pu.id}
       end
 
       response =
@@ -135,9 +135,9 @@ defmodule LightningWeb.API.Projects.IncludingTest do
             {"members",
              %{
                "members" => %{
-                 "data" => [%{"type" => "project-memberships", "id" => pu.id}]
+                 "data" => [%{"type" => "project-membership", "id" => pu.id}]
                }
-             }, [{"project-memberships", pu.id}, {"users", user.id}]}
+             }, [{"project-membership", pu.id}, {"users", user.id}]}
           ] do
         response =
           conn
@@ -267,7 +267,7 @@ defmodule LightningWeb.API.Projects.IncludingTest do
 
   defp membership_record(project_user) do
     %{
-      "type" => "project-memberships",
+      "type" => "project-membership",
       "id" => project_user.id,
       "attributes" => %{"role" => Atom.to_string(project_user.role)},
       "relationships" => %{
