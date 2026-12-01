@@ -171,6 +171,14 @@ with 403 `forbidden`.
 | `GET`  | `/api/projects/:project_id/collections/:id` | Reads a collection                                            | `collections:write`             |
 | `PUT`  | `/api/projects/:project_id/collections/:id` | Creates or replaces a collection                              | `collections:write`             |
 
+`GET /api/projects?include=workflows,members` also returns each project's
+workflows and its members, as `project-membership` records with their role and
+user, in the response's `included`. A relationship you didn't ask for is left
+out; one you asked for with nothing in it is `[]`. A project you can't open,
+such as one that requires MFA you haven't set up, comes without either. Any
+other `include` value is a 400 `invalid_parameter` with the entry code
+`invalid_include`.
+
 ### Credentials
 
 The service account must send `project_id` to list credentials at
