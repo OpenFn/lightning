@@ -99,6 +99,7 @@ defmodule LightningWeb.API.Codes do
     :exceeds_limit,
     :exclusive,
     :invalid,
+    :invalid_include,
     :mismatch,
     :missing_trigger_edge,
     :no_access,

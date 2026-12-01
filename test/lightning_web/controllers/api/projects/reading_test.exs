@@ -26,7 +26,9 @@ defmodule LightningWeb.API.Projects.ReadingTest do
                  %{
                    "attributes" => %{
                      "name" => project.name,
-                     "description" => nil
+                     "description" => nil,
+                     "inserted_at" => DateTime.to_iso8601(project.inserted_at),
+                     "updated_at" => DateTime.to_iso8601(project.updated_at)
                    },
                    "id" => project.id,
                    "links" => %{
@@ -38,6 +40,12 @@ defmodule LightningWeb.API.Projects.ReadingTest do
                  }
                ],
                "included" => [],
+               "meta" => %{
+                 "total_entries" => 1,
+                 "total_pages" => 1,
+                 "page_number" => 1,
+                 "page_size" => 100
+               },
                "links" => %{
                  "first" => first,
                  "self" => first,
@@ -104,6 +112,8 @@ defmodule LightningWeb.API.Projects.ReadingTest do
                  "attributes" => %{
                    "name" => project.name,
                    "description" => nil,
+                   "inserted_at" => DateTime.to_iso8601(project.inserted_at),
+                   "updated_at" => DateTime.to_iso8601(project.updated_at),
                    "members" => [%{"email" => user.email, "role" => "editor"}]
                  },
                  "id" => project.id,
@@ -139,6 +149,8 @@ defmodule LightningWeb.API.Projects.ReadingTest do
       assert attributes == %{
                "name" => project.name,
                "description" => project.description,
+               "inserted_at" => DateTime.to_iso8601(project.inserted_at),
+               "updated_at" => DateTime.to_iso8601(project.updated_at),
                "members" => [%{"email" => owner.email, "role" => "owner"}]
              }
     end

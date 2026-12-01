@@ -55,6 +55,7 @@ defmodule LightningWeb.API.Filters do
   @run_states Lightning.Run.states() |> Enum.map(&to_string/1)
   @work_order_states Lightning.WorkOrder.states() |> Enum.map(&to_string/1)
   @log_levels Ecto.Enum.dump_values(LogLine, :level)
+  @project_includes %{"workflows" => :workflows, "members" => :members}
 
   @doc """
   The run filters in `params`, or a changeset with an error on every bad
@@ -128,6 +129,50 @@ defmodule LightningWeb.API.Filters do
   @doc "The names of the parameters `collection_items/1` reads."
   @spec collection_item_parameters() :: [String.t()]
   def collection_item_parameters, do: @collection_item_parameters
+
+  @doc """
+  The relationships `params` asks a projects list to include, or a changeset
+  with an `invalid_include` error naming the values that aren't one.
+
+  `include` is a comma-separated list of `workflows` and `members`. One bad
+  value refuses the whole list.
+  """
+  @spec project_includes(map()) ::
+          {:ok, %{optional(:include) => [:workflows | :members]}}
+          | {:error, Changeset.t()}
+  def project_includes(params) do
+    {%{}, %{include: {:array, :string}}}
+    |> Changeset.cast(split_list(params, "include"), [:include])
+    |> Changeset.validate_change(:include, &refuse_unknown_includes/2)
+    |> Changeset.apply_action(:validate)
+    |> case do
+      {:ok, %{include: [_ | _] = names}} ->
+        {:ok,
+         %{include: names |> Enum.uniq() |> Enum.map(&@project_includes[&1])}}
+
+      {:ok, _none} ->
+        {:ok, %{}}
+
+      error ->
+        error
+    end
+  end
+
+  defp refuse_unknown_includes(:include, names) do
+    case names
+         |> Enum.reject(&is_map_key(@project_includes, &1))
+         |> Enum.uniq() do
+      [] ->
+        []
+
+      unknown ->
+        [
+          include:
+            {"can't include #{Enum.join(unknown, ", ")}; " <>
+               "use workflows or members", code: :invalid_include}
+        ]
+    end
+  end
 
   @doc """
   The page `params` asks for, as `Lightning.Repo.paginate/2` takes it.

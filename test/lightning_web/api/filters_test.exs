@@ -144,6 +144,47 @@ defmodule LightningWeb.API.FiltersTest do
     end
   end
 
+  describe "project_includes/1" do
+    test "answers the relationships asked for, each once, and none for an empty list" do
+      for {params, expected} <- [
+            {%{}, %{}},
+            {%{"include" => ""}, %{}},
+            {%{"include" => "members"}, %{include: [:members]}},
+            {%{"include" => "workflows,members,workflows"},
+             %{include: [:workflows, :members]}},
+            {%{"include" => ["members", "workflows"]},
+             %{include: [:members, :workflows]}}
+          ] do
+        assert Filters.project_includes(params) == {:ok, expected},
+               inspect(params)
+      end
+    end
+
+    test "refuses the whole list when any value isn't a relationship, naming each one" do
+      for {include, detail} <- [
+            {"secrets", "can't include secrets; use workflows or members"},
+            {"workflows,secrets,stats",
+             "can't include secrets, stats; use workflows or members"},
+            {"Workflows", "can't include Workflows; use workflows or members"}
+          ] do
+        assert {:error, changeset} =
+                 Filters.project_includes(%{"include" => include})
+
+        assert Errors.parameters(changeset).errors == [
+                 %{parameter: "include", code: :invalid_include, detail: detail}
+               ],
+               include
+      end
+
+      assert {:error, changeset} =
+               Filters.project_includes(%{"include" => %{"a" => "b"}})
+
+      assert Errors.parameters(changeset).errors == [
+               %{parameter: "include", code: :type, detail: "is invalid"}
+             ]
+    end
+  end
+
   describe "page/1" do
     test "gives Repo.paginate/2 the page it would read from the request itself" do
       for params <- [

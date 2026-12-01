@@ -159,15 +159,17 @@ defmodule LightningWeb.API.Projects.ReplacingTest do
         })
 
       response = json_response(conn, 200)
+      project = Lightning.Repo.reload!(project)
 
       assert response["data"]["attributes"] == %{
                "name" => "after",
                "description" => "new",
+               "inserted_at" => DateTime.to_iso8601(project.inserted_at),
+               "updated_at" => DateTime.to_iso8601(project.updated_at),
                "members" => [%{"email" => owner.email, "role" => "owner"}]
              }
 
-      assert %{name: "after", description: "new"} =
-               Lightning.Repo.reload!(project)
+      assert %{name: "after", description: "new"} = project
 
       assert members_of(project.id) == [{owner.email, :owner}]
     end

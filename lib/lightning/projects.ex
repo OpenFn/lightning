@@ -1151,13 +1151,31 @@ defmodule Lightning.Projects do
 
   @doc """
   A page of the live, top-level projects the caller may list, by name.
+
+  `include` names what to load on every project of the page: `:workflows`, its
+  live workflows by name, and `:members`, its `project_users` with their users,
+  by email. Each costs a fixed number of queries, whatever the page size.
   """
-  @spec paginate_projects_for(Scope.t(), keyword()) :: Scrivener.Page.t()
-  def paginate_projects_for(%Scope{} = scope, page) do
+  @spec paginate_projects_for(Scope.t(), keyword(), [:workflows | :members]) ::
+          Scrivener.Page.t()
+  def paginate_projects_for(%Scope{} = scope, page, include \\ []) do
     scope
     |> visible_project_ids()
     |> live_top_level()
+    |> preload(^Enum.map(include, &project_preload/1))
     |> Repo.paginate(page)
+  end
+
+  defp project_preload(:workflows),
+    do: {:workflows, from(w in Workflow, order_by: [w.name, w.id])}
+
+  defp project_preload(:members) do
+    {:project_users,
+     from(pu in ProjectUser,
+       join: u in assoc(pu, :user),
+       order_by: [u.email, u.id],
+       preload: [user: u]
+     )}
   end
 
   defp live_top_level(project_ids) do

@@ -4,7 +4,8 @@ defmodule LightningWeb.API.ProjectController do
   projects.
 
   `GET /api/projects` is paginated. It takes `page` (default 1) and `page_size`
-  (default 10, at most 100).
+  (default 10, at most 100), and `include`, a comma-separated list of
+  `workflows` and `members`.
 
   `PUT /api/projects/:id` takes `name`, which is required, `description`,
   `members` and `notify`, plus an optional `id` that must match the path. It
@@ -62,7 +63,14 @@ defmodule LightningWeb.API.ProjectController do
   ## Parameters
 
   - `conn` - The Plug connection struct with the current resource assigned
-  - `params` - Map of query parameters for pagination
+  - `params` - Map of query parameters for pagination and `include`
+
+  `include` is a comma-separated list of `workflows` and `members`. Each one
+  asked for puts that relationship on every project, as resource identifiers,
+  and the records once each in the top-level `included`. A relationship not
+  asked for is absent; one asked for and empty is `{"data": []}`. A member's
+  role is per project, so it is in the identifier's `meta`, not on the user. An
+  unknown value is 400 `invalid_parameter` with an `invalid_include` entry.
 
   ## Returns
 
@@ -72,13 +80,30 @@ defmodule LightningWeb.API.ProjectController do
 
       GET /api/projects
       GET /api/projects?page=2&page_size=50
+      GET /api/projects?include=workflows,members
   """
   @spec index(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def index(conn, params) do
-    page =
-      Projects.paginate_projects_for(conn.assigns.scope, Filters.page(params))
+    with {:ok, filters} <-
+           params
+           |> Filters.project_includes()
+           |> Errors.refuse_parameters() do
+      include = Map.get(filters, :include, [])
 
-    render(conn, "index.json", page: page, conn: conn)
+      page =
+        Projects.paginate_projects_for(
+          conn.assigns.scope,
+          Filters.page(params),
+          include
+        )
+
+      render(conn, "index.json",
+        page: page,
+        include: include,
+        filters: filters,
+        conn: conn
+      )
+    end
   end
 
   @doc """

@@ -5,13 +5,30 @@ defmodule LightningWeb.API.ProjectJSON do
 
   alias LightningWeb.Router.Helpers, as: Routes
 
-  @fields ~w(name description)a
+  @fields ~w(name description inserted_at updated_at)a
+  @user_fields ~w(first_name last_name email)a
 
-  def render("index.json", %{page: page, conn: conn}) do
+  def render("index.json", %{
+        page: page,
+        include: include,
+        filters: filters,
+        conn: conn
+      }) do
     %{
-      data: Enum.map(page.entries, &resource(conn, &1)),
-      included: [],
-      links: pagination_links(conn, page, %{})
+      data:
+        Enum.map(page.entries, fn project ->
+          conn
+          |> resource(project)
+          |> Map.put(:relationships, relationships(project, include))
+        end),
+      included: included(page.entries, include),
+      meta: %{
+        total_entries: page.total_entries,
+        total_pages: page.total_pages,
+        page_number: page.page_number,
+        page_size: page.page_size
+      },
+      links: pagination_links(conn, page, filters)
     }
   end
 
@@ -43,4 +60,46 @@ defmodule LightningWeb.API.ProjectJSON do
       attributes: Map.take(project, @fields)
     }
   end
+
+  defp relationships(project, include) do
+    Map.new(include, fn name ->
+      {name, %{data: Enum.map(related(project, name), &identifier/1)}}
+    end)
+  end
+
+  # A user's role belongs to one project, so it goes on the identifier, not on
+  # the user, who appears once in `included` however many projects share them.
+  defp identifier({:workflows, workflow}),
+    do: %{type: "workflows", id: workflow.id}
+
+  defp identifier({:members, project_user}),
+    do: %{
+      type: "users",
+      id: project_user.user.id,
+      meta: %{role: project_user.role}
+    }
+
+  defp included(projects, include) do
+    for project <- projects,
+        name <- include,
+        record <- related(project, name),
+        uniq: true,
+        do: included_record(record)
+  end
+
+  defp included_record({:workflows, workflow}),
+    do: %{
+      type: "workflows",
+      id: workflow.id,
+      attributes: Map.take(workflow, [:name])
+    }
+
+  defp included_record({:members, %{user: user}}),
+    do: %{type: "users", id: user.id, attributes: Map.take(user, @user_fields)}
+
+  defp related(project, :workflows),
+    do: Enum.map(project.workflows, &{:workflows, &1})
+
+  defp related(project, :members),
+    do: Enum.map(project.project_users, &{:members, &1})
 end
