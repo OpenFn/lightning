@@ -47,8 +47,7 @@ defmodule Lightning.Scope do
   during the purge window only the policies' check of `scheduled_for_deletion?`
   keeps members out. Policies read `scheduled_for_deletion?` and
   `mfa_satisfied?` here, never `Project.scheduled_deletion`, `requires_mfa` or
-  `mfa_enabled`. The MFA rule is written once, in this module, and
-  `mfa_satisfied?/2` answers it for a project without a fetch. The
+  `mfa_enabled`. The MFA rule is written once, privately, in this module. The
   exception is `Lightning.Policies.Sandboxes` `:cancel_scheduled_deletion`,
   which reads its subject's role directly, since its subject is scheduled by
   definition.
@@ -240,17 +239,6 @@ defmodule Lightning.Scope do
     do: instance_role in [:operator, :superuser]
 
   @doc """
-  Whether the caller has met `project`'s MFA requirement, for reading a list of
-  projects without fetching each one's scope. The same rule `fetch/2` sets
-  `mfa_satisfied?` by. Only a person can be held to it.
-  """
-  @spec mfa_satisfied?(t(), Project.t()) :: boolean()
-  def mfa_satisfied?(%__MODULE__{actor: %User{} = user}, %Project{} = project),
-    do: meets_mfa?(project, user)
-
-  def mfa_satisfied?(%__MODULE__{}, %Project{}), do: true
-
-  @doc """
   Whether `subject` names this scope's project: the project itself, its id, or
   anything carrying its `project_id`.
   """
@@ -361,7 +349,7 @@ defmodule Lightning.Scope do
         project_user: project_user,
         role: project_user && project_user.role,
         support?: scope.support_user? and project.allow_support_access,
-        mfa_satisfied?: meets_mfa?(project, user),
+        mfa_satisfied?: mfa_satisfied?(project, user),
         scheduled_for_deletion?: scheduled?(project)
     }
   end
@@ -379,8 +367,8 @@ defmodule Lightning.Scope do
   #
   # A support user is a human reading project data, so the rule binds them as
   # much as a member and nothing here consults `support_user`.
-  defp meets_mfa?(%Project{requires_mfa: true}, %User{mfa_enabled: enrolled}),
-    do: enrolled == true
+  defp mfa_satisfied?(%Project{requires_mfa: true}, %User{mfa_enabled: enrolled}),
+       do: enrolled == true
 
-  defp meets_mfa?(%Project{}, %User{}), do: true
+  defp mfa_satisfied?(%Project{}, %User{}), do: true
 end
