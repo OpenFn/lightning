@@ -130,6 +130,62 @@ defmodule LightningWeb.API.Filters do
   def collection_item_parameters, do: @collection_item_parameters
 
   @doc """
+  The projects list's filters, or a changeset with an error on every bad
+  parameter.
+
+  `include` is a comma-separated list of `workflows` and `members`.
+  """
+  @spec projects(map()) :: {:ok, map()} | {:error, Changeset.t()}
+  def projects(params) do
+    {%{}, %{include: {:array, :string}}}
+    |> Changeset.cast(split_list(params, "include"), [:include])
+    |> validate_include([:workflows, :members])
+    |> Changeset.apply_action(:validate)
+  end
+
+  # `include` as the atoms of `allowed` it names, each once, in the order
+  # asked. Any other value refuses the whole list with one `invalid_include`
+  # error naming at most five of them, each cut short, since they are the
+  # caller's own text. An empty list is no include at all, so page links don't
+  # carry `include=`.
+  defp validate_include(changeset, allowed) do
+    by_name = Map.new(allowed, &{Atom.to_string(&1), &1})
+
+    case Changeset.get_change(changeset, :include) do
+      nil ->
+        changeset
+
+      [] ->
+        Changeset.delete_change(changeset, :include)
+
+      names ->
+        names = Enum.uniq(names)
+
+        case Enum.reject(names, &is_map_key(by_name, &1)) do
+          [] ->
+            Changeset.put_change(
+              changeset,
+              :include,
+              Enum.map(names, &by_name[&1])
+            )
+
+          unknown ->
+            Changeset.add_error(
+              changeset,
+              :include,
+              "can't include %{values}; use %{allowed}",
+              code: :invalid_include,
+              values:
+                unknown
+                |> Enum.take(5)
+                |> Enum.map_join(", ", &String.slice(&1, 0, 40)),
+              allowed: Enum.map_join(allowed, " or ", &Atom.to_string/1)
+            )
+        end
+    end
+  end
+
+  @doc """
   The page `params` asks for, as `Lightning.Repo.paginate/2` takes it.
 
   Each value is read as Scrivener reads one: the number a string starts with,

@@ -17,6 +17,7 @@ defmodule Lightning.Projects do
   alias Lightning.ExportUtils
   alias Lightning.Invocation.Dataclip
   alias Lightning.Invocation.Step
+  alias Lightning.Policies.Permissions
   alias Lightning.Projects
   alias Lightning.Projects.Audit
   alias Lightning.Projects.Events
@@ -1151,13 +1152,68 @@ defmodule Lightning.Projects do
 
   @doc """
   A page of the live, top-level projects the caller may list, by name.
+
+  `include` names what to load on the projects of the page the caller may
+  open: `:workflows`, their live workflows by name, and `:members`, their
+  `project_users` with their users, by email. A project the caller may not
+  open, by the rule `:access_project` decides (today, one whose MFA requirement
+  they haven't met), is listed but keeps them not loaded. Any include costs one
+  query for that rule, and each one query more, whatever the page size.
   """
-  @spec paginate_projects_for(Scope.t(), keyword()) :: Scrivener.Page.t()
-  def paginate_projects_for(%Scope{} = scope, page) do
-    scope
-    |> visible_project_ids()
-    |> live_top_level()
-    |> Repo.paginate(page)
+  @spec paginate_projects_for(Scope.t(), keyword(), [:workflows | :members]) ::
+          Scrivener.Page.t()
+  def paginate_projects_for(%Scope{} = scope, page, include \\ []) do
+    page =
+      scope
+      |> visible_project_ids()
+      |> live_top_level()
+      |> Repo.paginate(page)
+
+    %{page | entries: preload_openable(scope, page.entries, include)}
+  end
+
+  defp preload_openable(_scope, projects, []), do: projects
+
+  defp preload_openable(scope, projects, include) do
+    loaded =
+      scope
+      |> openable(projects)
+      |> Repo.preload(Enum.map(include, &project_preload/1))
+      |> Map.new(&{&1.id, &1})
+
+    Enum.map(projects, &Map.get(loaded, &1.id, &1))
+  end
+
+  # The projects the caller may open, by the rule `GET /api/projects/:id`
+  # asks, with their scopes read in one query.
+  defp openable(scope, projects) do
+    scopes = Scope.fetch_all(scope, Enum.map(projects, & &1.id))
+
+    Enum.filter(projects, &may_open?(scopes[&1.id]))
+  end
+
+  # A project `fetch_all/2` couldn't read for the caller is closed to them.
+  defp may_open?(nil), do: false
+
+  defp may_open?(project_scope),
+    do:
+      Permissions.permit(
+        :project_users,
+        :access_project,
+        project_scope,
+        project_scope.project
+      ) == :ok
+
+  defp project_preload(:workflows),
+    do: {:workflows, from(w in Workflow, order_by: [w.name, w.id])}
+
+  defp project_preload(:members) do
+    {:project_users,
+     from(pu in ProjectUser,
+       join: u in assoc(pu, :user),
+       order_by: [u.email, u.id],
+       preload: [user: u]
+     )}
   end
 
   defp live_top_level(project_ids) do

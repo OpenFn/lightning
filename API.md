@@ -59,6 +59,11 @@ number of seconds left. Every node in a cluster shares the count.
   422 whose entry has the code `unknown_key`.
 - Lists that page take `page`, from 1, and `page_size`, which defaults to 10 and
   is at most 100. Their `links` give the `next` and `prev` pages.
+- A list that takes `include`, a comma-separated list of related records, puts
+  them once each in the response's `included`, with each record's
+  `relationships` naming them. A relationship you didn't ask for is left out;
+  one you asked for with nothing in it is `[]`. A value the route doesn't offer
+  is a 400 `invalid_parameter` with the entry code `invalid_include`.
 
 ## Errors
 

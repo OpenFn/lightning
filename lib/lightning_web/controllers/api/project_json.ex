@@ -5,13 +5,30 @@ defmodule LightningWeb.API.ProjectJSON do
 
   alias LightningWeb.Router.Helpers, as: Routes
 
-  @fields ~w(name description)a
+  @fields ~w(name description inserted_at updated_at)a
 
-  def render("index.json", %{page: page, conn: conn}) do
+  def render("index.json", %{
+        page: page,
+        include: include,
+        filters: filters,
+        conn: conn
+      }) do
     %{
-      data: Enum.map(page.entries, &resource(conn, &1)),
-      included: [],
-      links: pagination_links(conn, page, %{})
+      data:
+        Enum.map(page.entries, fn project ->
+          %{
+            resource(conn, project)
+            | relationships: relationships(include, &related(project, &1))
+          }
+        end),
+      included:
+        included(
+          for project <- page.entries,
+              name <- include,
+              do: brings(project, name)
+        ),
+      meta: page_meta(page),
+      links: pagination_links(conn, page, filters)
     }
   end
 
@@ -43,4 +60,56 @@ defmodule LightningWeb.API.ProjectJSON do
       attributes: Map.take(project, @fields)
     }
   end
+
+  defp related(%{workflows: workflows}, :workflows) when is_list(workflows),
+    do: Enum.map(workflows, &workflow/1)
+
+  defp related(%{project_users: project_users}, :members)
+       when is_list(project_users),
+       do: Enum.map(project_users, &membership/1)
+
+  defp related(_project, _name), do: :not_loaded
+
+  # What a relationship puts in `included`: its records, and each membership's
+  # user.
+  defp brings(project, name) do
+    case related(project, name) do
+      :not_loaded -> []
+      records -> records ++ riders(project, name)
+    end
+  end
+
+  defp riders(project, :members),
+    do: Enum.map(project.project_users, &user(&1.user))
+
+  defp riders(_project, _name), do: []
+
+  defp workflow(workflow),
+    do: %{
+      type: "workflows",
+      id: workflow.id,
+      attributes: Map.take(workflow, [:name])
+    }
+
+  # Abilities are left out: they are only ever the signed-in user's own.
+  defp membership(project_user) do
+    %{
+      type: "project-membership",
+      id: project_user.id,
+      attributes: %{role: project_user.role},
+      relationships: %{
+        project: %{data: %{type: "projects", id: project_user.project_id}},
+        user: %{data: %{type: "users", id: project_user.user_id}}
+      }
+    }
+  end
+
+  # Names and email only: a user's `role` is the instance role, and would tell
+  # members who the superusers are.
+  defp user(user),
+    do: %{
+      type: "users",
+      id: user.id,
+      attributes: Map.take(user, [:first_name, :last_name, :email])
+    }
 end

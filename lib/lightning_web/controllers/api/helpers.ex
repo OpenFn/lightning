@@ -44,6 +44,49 @@ defmodule LightningWeb.API.Helpers do
   defp query_value(value), do: value
 
   @doc """
+  A list page's `meta`: its total entries and pages, and the page number and
+  size applied.
+  """
+  def page_meta(page),
+    do: Map.take(page, [:total_entries, :total_pages, :page_number, :page_size])
+
+  @doc """
+  A resource's `relationships`, one for each name in `include` whose records
+  were loaded. `related` takes a name and answers the related resource objects,
+  a list or one or `nil`, or `:not_loaded`, which leaves that relationship out:
+  absent means not loaded, never empty.
+  """
+  def relationships(include, related) do
+    for name <- include,
+        records <- [related.(name)],
+        records != :not_loaded,
+        into: %{},
+        do: {name, relationship(records)}
+  end
+
+  @doc """
+  A relationship object for related resource objects: their identifiers.
+  """
+  def relationship(records) when is_list(records),
+    do: %{data: Enum.map(records, &identifier/1)}
+
+  def relationship(nil), do: %{data: nil}
+  def relationship(record), do: %{data: identifier(record)}
+
+  @doc """
+  A compound document's top-level `included`: each resource object once by
+  `type` and `id`, the first seen kept.
+  """
+  def included(records) do
+    records
+    |> List.flatten()
+    |> Enum.reject(&is_nil/1)
+    |> Enum.uniq_by(&{&1.type, &1.id})
+  end
+
+  defp identifier(%{type: type, id: id}), do: %{type: type, id: id}
+
+  @doc """
   The request's URL without its query string, a single resource's `self`.
   """
   def self_url(conn), do: Routes.url(conn) <> conn.request_path

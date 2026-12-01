@@ -43,6 +43,11 @@ and this project adheres to
 
 ### Added
 
+- `GET /api/projects` takes `include=workflows,members` and returns each
+  project's workflows and members alongside it. The list also gives
+  `meta.total_entries`, and projects now carry `inserted_at` and `updated_at`,
+  on `GET` and `PUT /api/projects/:id` too.
+  [#5290](https://github.com/OpenFn/lightning/pull/5290)
 - Lightning's own web app can sign in to the API and call it as the person using
   it. `POST /api/session` signs in with an email and password, and an MFA code
   or backup code where the account has MFA; `GET /api/session` reads the session
