@@ -59,6 +59,11 @@ number of seconds left. Every node in a cluster shares the count.
   422 whose entry has the code `unknown_key`.
 - Lists that page take `page`, from 1, and `page_size`, which defaults to 10 and
   is at most 100. Their `links` give the `next` and `prev` pages.
+- A list that takes `include`, a comma-separated list of related records, puts
+  them once each in the response's `included`, with each record's
+  `relationships` naming them. A relationship you didn't ask for is left out;
+  one you asked for with nothing in it is `[]`. A value the route doesn't offer
+  is a 400 `invalid_parameter` with the entry code `invalid_include`.
 
 ## Errors
 
@@ -170,14 +175,6 @@ with 403 `forbidden`.
 | `POST` | `/api/provision`                            | Applies a [provisioning](PROVISIONING.md) document            | Not open to the service account |
 | `GET`  | `/api/projects/:project_id/collections/:id` | Reads a collection                                            | `collections:write`             |
 | `PUT`  | `/api/projects/:project_id/collections/:id` | Creates or replaces a collection                              | `collections:write`             |
-
-`GET /api/projects?include=workflows,members` also returns each project's
-workflows and its members, as `project-membership` records with their role and
-user, in the response's `included`. A relationship you didn't ask for is left
-out; one you asked for with nothing in it is `[]`. A project you can't open,
-such as one that requires MFA you haven't set up, comes without either. Any
-other `include` value is a 400 `invalid_parameter` with the entry code
-`invalid_include`.
 
 ### Credentials
 
