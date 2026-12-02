@@ -27,6 +27,9 @@ defmodule LightningWeb.API.Projects.ReadingTest do
                    "attributes" => %{
                      "name" => project.name,
                      "description" => nil,
+                     "env" => "main",
+                     "requires_mfa" => false,
+                     "retention_policy" => "retain_all",
                      "inserted_at" => DateTime.to_iso8601(project.inserted_at),
                      "updated_at" => DateTime.to_iso8601(project.updated_at)
                    },
@@ -112,6 +115,9 @@ defmodule LightningWeb.API.Projects.ReadingTest do
                  "attributes" => %{
                    "name" => project.name,
                    "description" => nil,
+                   "env" => "main",
+                   "requires_mfa" => false,
+                   "retention_policy" => "retain_all",
                    "inserted_at" => DateTime.to_iso8601(project.inserted_at),
                    "updated_at" => DateTime.to_iso8601(project.updated_at),
                    "members" => [%{"email" => user.email, "role" => "editor"}]
@@ -125,6 +131,28 @@ defmodule LightningWeb.API.Projects.ReadingTest do
                "links" => %{"self" => url}
              }
     end
+
+    test "a sandbox shows its own env, or null when it has none",
+         %{conn: conn, project: parent, user: user} do
+      envs =
+        for env <- ["dev", nil], into: %{} do
+          sandbox =
+            insert(:project,
+              parent: parent,
+              env: env,
+              project_users: [%{user_id: user.id, role: :editor}]
+            )
+
+          {sandbox.id, env}
+        end
+
+      for {id, env} <- envs do
+        assert conn
+               |> get(~p"/api/projects/#{id}")
+               |> json_response(200)
+               |> get_in(["data", "attributes", "env"]) == env
+      end
+    end
   end
 
   describe "showing, with a service account that has projects:write" do
@@ -137,7 +165,13 @@ defmodule LightningWeb.API.Projects.ReadingTest do
       conn: conn
     } do
       owner = insert(:user)
-      project = insert(:project, project_users: [%{user: owner, role: :owner}])
+
+      project =
+        insert(:project,
+          env: "production",
+          retention_policy: :retain_with_errors,
+          project_users: [%{user: owner, role: :owner}]
+        )
 
       conn = get(conn, ~p"/api/projects/#{project.id}")
 
@@ -149,6 +183,9 @@ defmodule LightningWeb.API.Projects.ReadingTest do
       assert attributes == %{
                "name" => project.name,
                "description" => project.description,
+               "env" => "production",
+               "requires_mfa" => false,
+               "retention_policy" => "retain_with_errors",
                "inserted_at" => DateTime.to_iso8601(project.inserted_at),
                "updated_at" => DateTime.to_iso8601(project.updated_at),
                "members" => [%{"email" => owner.email, "role" => "owner"}]
