@@ -107,9 +107,9 @@ and this project adheres to
   longer overlap when the panel is open.
   [#5285](https://github.com/OpenFn/lightning/pull/5285)
 - Submitting a form with an expired security token, such as a log-in form
-  re-submitted after pressing back or left open in a second tab, now returns you
-  to the log-in page with "Your session expired. Please try again." instead of a
-  "Forbidden" error page.
+  re-submitted after pressing back or left open in a second tab, now takes you
+  back to the page you were on (or the log-in page) with "This form has expired.
+  Please try again." instead of a "Forbidden" error page.
   [#4809](https://github.com/OpenFn/lightning/issues/4809)
 
 ### Security

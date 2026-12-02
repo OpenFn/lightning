@@ -278,10 +278,17 @@ defmodule LightningWeb.UserSessionControllerTest do
   # Phoenix.ConnTest skips CSRF checks by default; these tests turn them back
   # on to exercise what a browser with a stale or missing token sees.
   describe "POST /users/log_in with CSRF protection on" do
-    @session_expired "Your session expired. Please try again."
+    @session_expired "This form has expired. Please try again."
 
+    # A browser posts the log-in form as application/x-www-form-urlencoded.
+    # Map params in tests otherwise go out as multipart/mixed.
     setup %{conn: conn} do
-      %{conn: put_private(conn, :plug_skip_csrf_protection, false)}
+      %{
+        conn:
+          conn
+          |> put_private(:plug_skip_csrf_protection, false)
+          |> put_req_header("content-type", "application/x-www-form-urlencoded")
+      }
     end
 
     test "a stale CSRF token redirects back to log in with a message", %{
