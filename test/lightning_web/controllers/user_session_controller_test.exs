@@ -275,6 +275,70 @@ defmodule LightningWeb.UserSessionControllerTest do
     end
   end
 
+  # Phoenix.ConnTest skips CSRF checks by default; these tests turn them back
+  # on to exercise what a browser with a stale or missing token sees.
+  describe "POST /users/log_in with CSRF protection on" do
+    @session_expired "Your session expired. Please try again."
+
+    setup %{conn: conn} do
+      %{conn: put_private(conn, :plug_skip_csrf_protection, false)}
+    end
+
+    test "a stale CSRF token redirects back to log in with a message", %{
+      conn: conn,
+      user: user
+    } do
+      conn =
+        post(conn, "/users/log_in", %{
+          "_csrf_token" => "stale-token-from-an-earlier-session",
+          "user" => %{"email" => user.email, "password" => valid_user_password()}
+        })
+
+      assert redirected_to(conn) == "/users/log_in"
+      assert Phoenix.Flash.get(conn.assigns.flash, :error) == @session_expired
+      refute get_session(conn, :user_token)
+
+      conn = conn |> recycle() |> get("/users/log_in")
+      assert html_response(conn, 200) =~ @session_expired
+    end
+
+    test "a missing CSRF token redirects back to log in with a message", %{
+      conn: conn,
+      user: user
+    } do
+      conn =
+        post(conn, "/users/log_in", %{
+          "user" => %{"email" => user.email, "password" => valid_user_password()}
+        })
+
+      assert redirected_to(conn) == "/users/log_in"
+      assert Phoenix.Flash.get(conn.assigns.flash, :error) == @session_expired
+      refute get_session(conn, :user_token)
+    end
+
+    test "a valid CSRF token still logs the user in", %{conn: conn, user: user} do
+      conn = get(conn, "/users/log_in")
+
+      [_, token] =
+        Regex.run(
+          ~r/name="_csrf_token"[^>]*value="([^"]+)"/,
+          html_response(conn, 200)
+        )
+
+      conn =
+        conn
+        |> recycle()
+        |> put_private(:plug_skip_csrf_protection, false)
+        |> post("/users/log_in", %{
+          "_csrf_token" => token,
+          "user" => %{"email" => user.email, "password" => valid_user_password()}
+        })
+
+      assert redirected_to(conn) == "/projects"
+      assert get_session(conn, :user_token)
+    end
+  end
+
   describe "DELETE /users/log_out" do
     test "logs the user out", %{conn: conn, user: user} do
       conn =

@@ -106,6 +106,11 @@ and this project adheres to
   smaller laptops, and the workflow editor's header and job editor toolbar no
   longer overlap when the panel is open.
   [#5285](https://github.com/OpenFn/lightning/pull/5285)
+- Submitting a form with an expired security token, such as a log-in form
+  re-submitted after pressing back or left open in a second tab, now returns you
+  to the log-in page with "Your session expired. Please try again." instead of a
+  "Forbidden" error page.
+  [#4809](https://github.com/OpenFn/lightning/issues/4809)
 
 ### Security
 
