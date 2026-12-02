@@ -52,6 +52,7 @@ and this project adheres to
   `PUT /api/projects/:id` carry `env`, `requires_mfa` and `retention_policy`.
   `env` is the environment the project's credentials resolve in: `"main"` for a
   root project with none set, and `null` for a sandbox with none set.
+  [#5291](https://github.com/OpenFn/lightning/pull/5291)
 - Lightning's own web app can sign in to the API and call it as the person using
   it. `POST /api/session` signs in with an email and password, and an MFA code
   or backup code where the account has MFA; `GET /api/session` reads the session
