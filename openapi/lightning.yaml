@@ -190,13 +190,32 @@ components:
         attributes:
           type: object
           additionalProperties: false
-          required: [name, description, inserted_at, updated_at]
+          required:
+            - name
+            - description
+            - env
+            - requires_mfa
+            - retention_policy
+            - inserted_at
+            - updated_at
           properties:
             name:
               type: string
             description:
               type: string
               nullable: true
+            env:
+              type: string
+              nullable: true
+              description: >
+                The environment the project's credentials resolve in. A root
+                project with none set is "main"; a sandbox with none set is
+                null.
+            requires_mfa:
+              type: boolean
+            retention_policy:
+              type: string
+              enum: [retain_all, retain_with_errors, erase_all]
             inserted_at:
               type: string
               format: date-time

@@ -47,7 +47,10 @@ defmodule LightningWeb.API.Projects.ReplacingTest do
                "type" => "projects",
                "attributes" => %{
                  "name" => "acme",
-                 "description" => "The acme project"
+                 "description" => "The acme project",
+                 "env" => "main",
+                 "requires_mfa" => false,
+                 "retention_policy" => "retain_all"
                },
                "links" => %{
                  "self" => ^self_link
@@ -164,6 +167,9 @@ defmodule LightningWeb.API.Projects.ReplacingTest do
       assert response["data"]["attributes"] == %{
                "name" => "after",
                "description" => "new",
+               "env" => "main",
+               "requires_mfa" => false,
+               "retention_policy" => "retain_all",
                "inserted_at" => DateTime.to_iso8601(project.inserted_at),
                "updated_at" => DateTime.to_iso8601(project.updated_at),
                "members" => [%{"email" => owner.email, "role" => "owner"}]

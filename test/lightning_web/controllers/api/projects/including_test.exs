@@ -92,6 +92,9 @@ defmodule LightningWeb.API.Projects.IncludingTest do
                      "attributes" => %{
                        "name" => project.name,
                        "description" => nil,
+                       "env" => "main",
+                       "requires_mfa" => false,
+                       "retention_policy" => "retain_all",
                        "inserted_at" => DateTime.to_iso8601(project.inserted_at),
                        "updated_at" => DateTime.to_iso8601(project.updated_at)
                      },
@@ -247,6 +250,9 @@ defmodule LightningWeb.API.Projects.IncludingTest do
                  "attributes" => %{
                    "name" => "locked",
                    "description" => nil,
+                   "env" => "main",
+                   "requires_mfa" => true,
+                   "retention_policy" => "retain_all",
                    "inserted_at" => DateTime.to_iso8601(locked.inserted_at),
                    "updated_at" => DateTime.to_iso8601(locked.updated_at)
                  },

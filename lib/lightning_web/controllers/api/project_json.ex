@@ -3,9 +3,10 @@ defmodule LightningWeb.API.ProjectJSON do
 
   import LightningWeb.API.Helpers
 
+  alias Lightning.Projects.Environment
   alias LightningWeb.Router.Helpers, as: Routes
 
-  @fields ~w(name description inserted_at updated_at)a
+  @fields ~w(name description requires_mfa retention_policy inserted_at updated_at)a
 
   def render("index.json", %{
         page: page,
@@ -57,8 +58,17 @@ defmodule LightningWeb.API.ProjectJSON do
       relationships: %{},
       links: %{self: Routes.api_project_url(conn, :show, project)},
       id: project.id,
-      attributes: Map.take(project, @fields)
+      attributes: Map.put(Map.take(project, @fields), :env, env(project))
     }
+  end
+
+  # The environment its credentials resolve in, so a root project with no `env`
+  # set reads "main", as it runs, and a sandbox without one reads null.
+  defp env(project) do
+    case Environment.fetch(project) do
+      {:ok, env} -> env
+      {:error, :environment_not_configured} -> nil
+    end
   end
 
   defp related(%{workflows: workflows}, :workflows) when is_list(workflows),
