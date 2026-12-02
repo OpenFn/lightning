@@ -303,6 +303,20 @@ defmodule LightningWeb.API.Projects.RefusingABodyTest do
           "detail" => "should be at most 240 character(s)"
         }
       ])
+
+      conn_long_name =
+        put_project(conn, Ecto.UUID.generate(), %{
+          "name" => String.duplicate("a", 256),
+          "members" => four_members()
+        })
+
+      assert_problem(conn_long_name, 422, :invalid, [
+        %{
+          "pointer" => "#/name",
+          "code" => "too_long",
+          "detail" => "should be at most 255 character(s)"
+        }
+      ])
     end
   end
 

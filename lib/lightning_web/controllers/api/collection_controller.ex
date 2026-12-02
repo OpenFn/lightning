@@ -64,7 +64,7 @@ defmodule LightningWeb.API.CollectionController do
            ),
          {:ok, id} <- Request.id(Request.param(conn, "id")),
          {:ok, target} <- update_target(id, project),
-         {:ok, entries} <- Request.check(body, id, @accepted) do
+         {:ok, entries} <- Request.check(conn, id, @accepted) do
       attrs = %{"name" => body["name"]}
 
       case target do

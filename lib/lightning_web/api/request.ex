@@ -7,22 +7,36 @@ defmodule LightningWeb.API.Request do
   alias Ecto.Changeset
   alias LightningWeb.API.Errors
   alias LightningWeb.API.Problem
+  alias LightningWeb.API.Version
 
   @mismatch {"does not match the id in the path", code: :mismatch}
 
   @doc """
-  Checks `body` against the keys the route accepts and the id in its path.
+  Checks a v2 request's flat body against the keys the route accepts and the
+  id in its path.
 
   `id` is the id the URL names, already known to be a UUID.
+
+  Raises `ArgumentError` on a v3 request (`LightningWeb.API.Version`), whose
+  body is a resource document: a v3 route reads it with `document/3` or
+  `resource/3`.
 
   Returns `{:error, problem}` with a 400 `malformed` problem when the body is
   not a JSON object. Otherwise returns `{:ok, entries}`, empty when the body
   passes: one `unknown_key` entry for each key outside `accepted`, and a
   `mismatch` entry when the body's `id` names another.
   """
-  @spec check(map(), Ecto.UUID.t() | nil, [atom()]) ::
+  @spec check(Plug.Conn.t(), Ecto.UUID.t() | nil, [atom()]) ::
           {:ok, [Errors.entry()]} | {:error, Problem.t()}
-  def check(body, id, accepted) do
+  def check(conn, id, accepted) do
+    if Version.of(conn) != :v2 do
+      raise ArgumentError,
+            "Request.check/3 reads a v2 body, and this is a " <>
+              "#{Version.of(conn)} request. Read it with Request.document/3."
+    end
+
+    body = conn.body_params
+
     with :ok <- check_object(body) do
       {:ok, unknown_keys(body, [], accepted) ++ id_mismatch(body, [], id)}
     end
@@ -50,19 +64,20 @@ defmodule LightningWeb.API.Request do
            }, [Errors.entry()]}
           | {:error, Problem.t()}
   def document(conn, type, opts) do
-    case LightningWeb.API.Version.of(conn) do
-      :v2 -> flat(conn.body_params, opts)
+    case Version.of(conn) do
+      :v2 -> flat(conn, opts)
       :v3 -> resource_at(conn.body_params, type, opts)
     end
   end
 
-  defp flat(body, opts) do
+  defp flat(conn, opts) do
+    body = conn.body_params
     attributes = Keyword.fetch!(opts, :attributes)
     meta = Keyword.get(opts, :meta, [])
     id = Keyword.get(opts, :id)
     accepted = attributes ++ meta ++ if(id, do: [:id], else: [])
 
-    with {:ok, entries} <- check(body, id, accepted) do
+    with {:ok, entries} <- check(conn, id, accepted) do
       read = %{
         attributes: take(body, attributes),
         meta: take(body, meta),
@@ -124,7 +139,11 @@ defmodule LightningWeb.API.Request do
           type_entries(data, type) ++
           id_mismatch(data, [:data], id) ++
           attributes_entries ++
-          unknown_keys(attributes, [:data, :attributes], opts[:attributes]) ++
+          unknown_keys(
+            attributes,
+            [:data, :attributes],
+            Keyword.fetch!(opts, :attributes)
+          ) ++
           meta_entries
 
       {:ok, %{attributes: attributes, meta: meta}, entries}

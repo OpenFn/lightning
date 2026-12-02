@@ -53,6 +53,10 @@ defmodule LightningWeb.API.ProjectController do
 
   action_fallback FallbackController
 
+  # First, so every answer from this controller, refusals too, has the
+  # version's view.
+  plug Version, v3: LightningWeb.API.V3.ProjectJSON
+
   plug AuthorizeAction,
        {:project_users, :access_project}
        when action in [:index, :show]
@@ -64,8 +68,6 @@ defmodule LightningWeb.API.ProjectController do
   plug AuthorizeAction,
        {:provisioning, :create_own_project}
        when action == :create
-
-  plug Version, v3: LightningWeb.API.V3.ProjectJSON
 
   @accepted [:name, :description, :members]
   @member_types %{email: :string, role: ProjectUser.RolesEnum}
