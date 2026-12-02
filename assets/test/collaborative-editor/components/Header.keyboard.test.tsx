@@ -1251,6 +1251,82 @@ describe('Header - Submit Manual Run (Cmd+Enter / Ctrl+Enter)', () => {
 });
 
 // =============================================================================
+// RUN SHORTCUTS WHILE THE GITHUB SYNC MODAL IS OPEN (#4836)
+// =============================================================================
+
+describe('Header - run shortcuts while GitHub sync modal is open', () => {
+  beforeEach(() => {
+    urlState.reset();
+    vi.clearAllMocks();
+    mockSubmitManualRun.mockResolvedValue({ data: { run_id: 'run-123' } });
+  });
+
+  afterEach(async () => {
+    await act(async () => {
+      await new Promise(resolve => setTimeout(resolve, 50));
+    });
+  });
+
+  async function openSyncModal(user: ReturnType<typeof userEvent.setup>) {
+    const setup = await createRunSetup({
+      permissions: { can_edit_workflow: true, can_run_workflow: true },
+    });
+    const saveAndSyncSpy = vi
+      .spyOn(setup.stores.workflowStore, 'saveAndSyncWorkflow')
+      .mockResolvedValue({
+        saved_at: new Date().toISOString(),
+        lock_version: 2,
+        repo: 'openfn/demo',
+      });
+
+    const { unmount } = await setup.renderAndWait();
+
+    act(() => {
+      setup.stores.uiStore.openGitHubSyncModal();
+    });
+
+    // Focus the commit message as a user typing into it would
+    await user.click(await screen.findByLabelText('Commit message'));
+
+    return { ...setup, saveAndSyncSpy, unmount };
+  }
+
+  test.each([
+    ['Cmd+Enter (Mac)', '{Meta>}{Enter}{/Meta}'],
+    ['Ctrl+Enter (Windows)', '{Control>}{Enter}{/Control}'],
+  ])('%s saves and syncs without submitting a run', async (_, combo) => {
+    const user = userEvent.setup();
+    const { saveAndSyncSpy, unmount, cleanup } = await openSyncModal(user);
+
+    await user.keyboard(combo);
+
+    await waitFor(() => expect(saveAndSyncSpy).toHaveBeenCalledTimes(1));
+    await new Promise(resolve => setTimeout(resolve, 150));
+    expect(mockSubmitManualRun).not.toHaveBeenCalled();
+
+    unmount();
+    cleanup();
+  });
+
+  test('Cmd+Shift+Enter does not open the run panel behind the modal', async () => {
+    const user = userEvent.setup();
+    const { saveAndSyncSpy, unmount, cleanup } = await openSyncModal(user);
+
+    await user.keyboard('{Meta>}{Shift>}{Enter}{/Shift}{/Meta}');
+
+    await new Promise(resolve => setTimeout(resolve, 150));
+    expect(urlState.mockFns.updateSearchParams).not.toHaveBeenCalledWith(
+      expect.objectContaining({ panel: 'run' })
+    );
+    expect(mockSubmitManualRun).not.toHaveBeenCalled();
+    expect(saveAndSyncSpy).not.toHaveBeenCalled();
+
+    unmount();
+    cleanup();
+  });
+});
+
+// =============================================================================
 // CMD+SHIFT+ENTER – RUN WITH CUSTOM INPUT (no run loaded)
 // =============================================================================
 

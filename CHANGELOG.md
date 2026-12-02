@@ -106,6 +106,10 @@ and this project adheres to
   smaller laptops, and the workflow editor's header and job editor toolbar no
   longer overlap when the panel is open.
   [#5285](https://github.com/OpenFn/lightning/pull/5285)
+- Pressing Cmd+Enter (Ctrl+Enter) in the GitHub "Save and sync" dialog now only
+  saves and syncs. It no longer also runs the workflow behind the dialog, and
+  Cmd+Shift+Enter no longer opens the run panel while the dialog is open.
+  [#4836](https://github.com/OpenFn/lightning/issues/4836)
 
 ### Security
 

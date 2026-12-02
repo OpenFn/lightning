@@ -13,6 +13,7 @@ import {
 } from '../hooks/useSessionContext';
 import { useIsGitHubSyncModalOpen, useUICommands } from '../hooks/useUI';
 import { useWorkflowActions } from '../hooks/useWorkflow';
+import { useKeyboardShortcut } from '../keyboard';
 import { GITHUB_BASE_URL } from '../utils/constants';
 
 /**
@@ -70,12 +71,22 @@ export function GitHubSyncModal() {
     }
   };
 
-  const handleKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
-      e.preventDefault();
-      void handleSaveAndSync();
-    }
-  };
+  // Registered through the keyboard system at modal priority so the modal
+  // claims these keys while open. A plain onKeyDown lets the event carry on
+  // to the editor's own Cmd+Enter (run) and Cmd+Shift+Enter (run with custom
+  // input) shortcuts behind the modal.
+  useKeyboardShortcut(
+    'Control+Enter, Meta+Enter',
+    () => {
+      if (!isSaving) void handleSaveAndSync();
+    },
+    100,
+    { enabled: isOpen }
+  );
+
+  useKeyboardShortcut('Control+Shift+Enter, Meta+Shift+Enter', () => {}, 100, {
+    enabled: isOpen,
+  });
 
   return (
     <Dialog
@@ -162,7 +173,6 @@ export function GitHubSyncModal() {
                   placeholder="Describe your changes..."
                   value={commitMessage}
                   onChange={e => setCommitMessage(e.target.value)}
-                  onKeyDown={handleKeyDown}
                   // eslint-disable-next-line jsx-a11y/no-autofocus -- Modal primary action, user expects immediate typing
                   autoFocus
                 />

@@ -20,6 +20,7 @@ import { LiveViewActionsProvider } from '../../../js/collaborative-editor/contex
 import { SessionContext } from '../../../js/collaborative-editor/contexts/SessionProvider';
 import type { StoreContextValue } from '../../../js/collaborative-editor/contexts/StoreProvider';
 import { StoreContext } from '../../../js/collaborative-editor/contexts/StoreProvider';
+import { KeyboardProvider } from '../../../js/collaborative-editor/keyboard';
 import { createAdaptorStore } from '../../../js/collaborative-editor/stores/createAdaptorStore';
 import { createAwarenessStore } from '../../../js/collaborative-editor/stores/createAwarenessStore';
 import { createCredentialStore } from '../../../js/collaborative-editor/stores/createCredentialStore';
@@ -127,13 +128,15 @@ function createTestSetup(options: WrapperOptions = {}) {
   };
 
   const wrapper = ({ children }: { children: React.ReactNode }) => (
-    <SessionContext.Provider value={{ sessionStore, isNewWorkflow: false }}>
-      <LiveViewActionsProvider actions={mockLiveViewActions}>
-        <StoreContext.Provider value={mockStoreValue}>
-          {children}
-        </StoreContext.Provider>
-      </LiveViewActionsProvider>
-    </SessionContext.Provider>
+    <KeyboardProvider>
+      <SessionContext.Provider value={{ sessionStore, isNewWorkflow: false }}>
+        <LiveViewActionsProvider actions={mockLiveViewActions}>
+          <StoreContext.Provider value={mockStoreValue}>
+            {children}
+          </StoreContext.Provider>
+        </LiveViewActionsProvider>
+      </SessionContext.Provider>
+    </KeyboardProvider>
   );
 
   return {
