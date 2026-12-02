@@ -1308,18 +1308,55 @@ describe('Header - run shortcuts while GitHub sync modal is open', () => {
     cleanup();
   });
 
-  test('Cmd+Shift+Enter does not open the run panel behind the modal', async () => {
+  test.each([
+    ['Cmd+Shift+Enter (Mac)', '{Meta>}{Shift>}{Enter}{/Shift}{/Meta}'],
+    [
+      'Ctrl+Shift+Enter (Windows)',
+      '{Control>}{Shift>}{Enter}{/Shift}{/Control}',
+    ],
+  ])(
+    '%s saves and syncs without opening the run panel behind the modal',
+    async (_, combo) => {
+      const user = userEvent.setup();
+      const { saveAndSyncSpy, unmount, cleanup } = await openSyncModal(user);
+
+      await user.keyboard(combo);
+
+      await waitFor(() => expect(saveAndSyncSpy).toHaveBeenCalledTimes(1));
+      await new Promise(resolve => setTimeout(resolve, 150));
+      expect(urlState.mockFns.updateSearchParams).not.toHaveBeenCalledWith(
+        expect.objectContaining({ panel: 'run' })
+      );
+      expect(mockSubmitManualRun).not.toHaveBeenCalled();
+
+      unmount();
+      cleanup();
+    }
+  );
+
+  test('holding Cmd+Enter starts only one save and sync', async () => {
     const user = userEvent.setup();
     const { saveAndSyncSpy, unmount, cleanup } = await openSyncModal(user);
+    // Keep the save in flight so every repeated keydown lands during it
+    saveAndSyncSpy.mockImplementation(() => new Promise(() => {}));
 
-    await user.keyboard('{Meta>}{Shift>}{Enter}{/Shift}{/Meta}');
+    // OS key repeat can deliver keydowns before React re-renders. Dispatch
+    // plain DOM events back to back in one tick: userEvent and fireEvent
+    // wrap each event in act(), which re-renders in between and hides this.
+    const textarea = screen.getByLabelText('Commit message');
+    for (let i = 0; i < 3; i++) {
+      textarea.dispatchEvent(
+        new KeyboardEvent('keydown', {
+          key: 'Enter',
+          metaKey: true,
+          bubbles: true,
+        })
+      );
+    }
 
     await new Promise(resolve => setTimeout(resolve, 150));
-    expect(urlState.mockFns.updateSearchParams).not.toHaveBeenCalledWith(
-      expect.objectContaining({ panel: 'run' })
-    );
+    expect(saveAndSyncSpy).toHaveBeenCalledTimes(1);
     expect(mockSubmitManualRun).not.toHaveBeenCalled();
-    expect(saveAndSyncSpy).not.toHaveBeenCalled();
 
     unmount();
     cleanup();

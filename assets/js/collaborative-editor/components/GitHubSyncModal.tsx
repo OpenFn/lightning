@@ -4,7 +4,7 @@ import {
   DialogPanel,
   DialogTitle,
 } from '@headlessui/react';
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 
 import {
   useProject,
@@ -46,6 +46,9 @@ export function GitHubSyncModal() {
 
   const [commitMessage, setCommitMessage] = useState('');
   const [isSaving, setIsSaving] = useState(false);
+  // Set synchronously, unlike isSaving, so a repeated keydown that arrives
+  // before the next render can't start a second save.
+  const isSavingRef = useRef(false);
 
   // Set default commit message when modal opens
   useEffect(() => {
@@ -55,10 +58,11 @@ export function GitHubSyncModal() {
   }, [isOpen, user]);
 
   const handleSaveAndSync = async () => {
-    if (!commitMessage.trim()) {
+    if (!commitMessage.trim() || isSavingRef.current) {
       return;
     }
 
+    isSavingRef.current = true;
     setIsSaving(true);
     try {
       await saveAndSyncWorkflow(commitMessage.trim());
@@ -67,6 +71,7 @@ export function GitHubSyncModal() {
       // Error is already handled by useWorkflowActions with toast notification
       console.error('Failed to save and sync:', error);
     } finally {
+      isSavingRef.current = false;
       setIsSaving(false);
     }
   };
@@ -74,19 +79,15 @@ export function GitHubSyncModal() {
   // Registered through the keyboard system at modal priority so the modal
   // claims these keys while open. A plain onKeyDown lets the event carry on
   // to the editor's own Cmd+Enter (run) and Cmd+Shift+Enter (run with custom
-  // input) shortcuts behind the modal.
+  // input) shortcuts behind the modal. Shift is accepted as before.
   useKeyboardShortcut(
-    'Control+Enter, Meta+Enter',
+    'Control+Enter, Meta+Enter, Control+Shift+Enter, Meta+Shift+Enter',
     () => {
-      if (!isSaving) void handleSaveAndSync();
+      void handleSaveAndSync();
     },
     100,
     { enabled: isOpen }
   );
-
-  useKeyboardShortcut('Control+Shift+Enter, Meta+Shift+Enter', () => {}, 100, {
-    enabled: isOpen,
-  });
 
   return (
     <Dialog
