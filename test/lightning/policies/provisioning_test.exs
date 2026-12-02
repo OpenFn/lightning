@@ -245,6 +245,34 @@ defmodule Lightning.Policies.ProvisioningTest do
     end
   end
 
+  describe ":create_own_project" do
+    test "is allowed for any person, with or without a role anywhere" do
+      user = insert(:user, mfa_enabled: false)
+      superuser = insert(:user, role: :superuser)
+
+      for person <- [user, superuser] do
+        assert permit_own(person) == :ok
+      end
+    end
+
+    # A project needs a person as its owner.
+    test "is refused for the service account, whatever its grants" do
+      {account, _private_key} =
+        Lightning.ServiceAccountHelpers.service_account_with_key()
+
+      assert permit_own(%{account | grants: MapSet.new(["projects:write"])}) ==
+               {:error, :forbidden}
+
+      assert permit_own(%{account | grants: MapSet.new(["users:write"])}) ==
+               {:error, {:insufficient_scope, "projects:write"}}
+    end
+
+    test "is refused for a repo connection" do
+      assert permit_own(insert(:project_repo_connection)) ==
+               {:error, {:insufficient_scope, "projects:write"}}
+    end
+  end
+
   describe ":provision_new_project" do
     test "is allowed for a superuser" do
       superuser = insert(:user, role: :superuser, mfa_enabled: false)
@@ -334,6 +362,15 @@ defmodule Lightning.Policies.ProvisioningTest do
 
   defp permit_create(actor),
     do: Permissions.permit(:provisioning, :create_project, Scope.new(actor), nil)
+
+  defp permit_own(actor),
+    do:
+      Permissions.permit(
+        :provisioning,
+        :create_own_project,
+        Scope.new(actor),
+        nil
+      )
 
   defp permit_new(actor),
     do:

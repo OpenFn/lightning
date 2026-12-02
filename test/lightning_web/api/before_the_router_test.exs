@@ -305,7 +305,13 @@ defmodule LightningWeb.API.BeforeTheRouterTest do
     test "is 404 not_found as JSON, not HTML, with no Accept header", %{
       conn: conn
     } do
-      for path <- ["/api/nothing-here", "/api/users/a/b", "/collections/a/b/c"] do
+      for path <- [
+            "/api/nothing-here",
+            "/api/users/a/b",
+            "/api/v3/nothing-here",
+            "/api/v3/projects/a/b",
+            "/collections/a/b/c"
+          ] do
         conn = get(conn, path)
 
         assert_problem(conn, 404, :not_found, [])

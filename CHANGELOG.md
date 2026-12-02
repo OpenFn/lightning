@@ -43,6 +43,15 @@ and this project adheres to
 
 ### Added
 
+- `/api/v3`, beside `/api` (v2), which keeps its request and response shapes.
+  Projects come first: `GET /api/v3/projects` and `GET /api/v3/projects/:id`
+  answer as `/api` does, with links under `/api/v3`. `PUT /api/v3/projects/:id`
+  takes a JSON:API body, `{"data": {"type": "projects", "attributes": {...}}}`,
+  with `notify` in the top-level `meta`, and points errors into it, as in
+  `#/data/attributes/name`.
+- `POST /api/v3/projects` creates a project the caller owns, as the dashboard
+  does: any person may, the service account may not. It takes the name as typed
+  and stores its URL-safe form, and answers 201 with a `Location` header.
 - `GET /api/projects` takes `include=workflows,members` and returns each
   project's workflows and members alongside it. The list also gives
   `meta.total_entries`, and projects now carry `inserted_at` and `updated_at`,
@@ -80,6 +89,8 @@ and this project adheres to
 
 ### Changed
 
+- A project name longer than 255 characters is now refused with a 422 instead of
+  failing with a 500, on `PUT /api/projects/:id` too.
 - The web app's interactive pages now run on React 19, up from React 18. They
   look and behave the same.
   [#5256](https://github.com/OpenFn/lightning/pull/5256)

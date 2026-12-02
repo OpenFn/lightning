@@ -7,9 +7,22 @@ defmodule LightningWeb.API.ProjectController do
   (default 10, at most 100), and `include`, a comma-separated list of
   `workflows` and `members`.
 
-  `PUT /api/projects/:id` takes `name`, which is required, `description`,
-  `members` and `notify`, plus an optional `id` that must match the path. It
-  refuses any other key with a 422 `unknown_key` entry at that key.
+  Each route is in two versions (`LightningWeb.API.Version`), which share
+  these actions and differ only in the body they read and the view that
+  answers:
+
+    * `/api` (v2): `PUT /api/projects/:id` takes a flat object of `name`,
+      which is required, `description`, `members` and `notify`, plus an
+      optional `id` that must match the path, and points errors at those keys,
+      such as `#/name`.
+    * `/api/v3`: `POST` and `PUT` take a resource document,
+      `{"data": {"type": "projects", "attributes": {...}}}`, with `notify` in
+      the top-level `meta`, and point errors where the document sent the key,
+      such as `#/data/attributes/name`. Links name `/api/v3` URLs. `POST` is
+      v3's alone.
+
+  Either way, any key a route doesn't accept is a 422 `unknown_key` entry at
+  that key.
 
   `members` is a list of `{"email", "role"}` objects, where `role` is `viewer`,
   `editor`, `admin` or `owner`. Exactly one member is the `owner`, and each
@@ -26,6 +39,7 @@ defmodule LightningWeb.API.ProjectController do
   import Ecto.Changeset
 
   alias Lightning.Accounts
+  alias Lightning.Policies.Permissions
   alias Lightning.Projects
   alias Lightning.Projects.Project
   alias Lightning.Projects.ProjectUser
@@ -34,6 +48,7 @@ defmodule LightningWeb.API.ProjectController do
   alias LightningWeb.API.Filters
   alias LightningWeb.API.Request
   alias LightningWeb.API.Target
+  alias LightningWeb.API.Version
   alias LightningWeb.Plugs.AuthorizeAction
 
   action_fallback FallbackController
@@ -46,8 +61,13 @@ defmodule LightningWeb.API.ProjectController do
        {:project_users, :edit_project}
        when action == :update
 
-  @accepted [:id, :name, :description, :members, :notify]
-  @request_types %{members: {:array, :map}, notify: :boolean}
+  plug AuthorizeAction,
+       {:provisioning, :create_own_project}
+       when action == :create
+
+  plug Version, v3: LightningWeb.API.V3.ProjectJSON
+
+  @accepted [:name, :description, :members]
   @member_types %{email: :string, role: ProjectUser.RolesEnum}
 
   # The project changeset reports member errors under `owner` and
@@ -134,6 +154,58 @@ defmodule LightningWeb.API.ProjectController do
   end
 
   @doc """
+  Creates a project the caller owns, as the dashboard does: any person may.
+  Only `/api/v3` routes to it.
+
+  The body's attributes are `name`, as the person typed it, and
+  `description`. The project's name is the URL-safe form of `name`, and it
+  runs in the `main` environment. Any other key is refused, so a caller can't
+  set a parent, members or other settings.
+
+  Answers 201 with the project, and its URL in `location`.
+  """
+  @spec create(Plug.Conn.t(), map()) :: Plug.Conn.t() | {:error, term()}
+  def create(conn, _params) do
+    scope = conn.assigns.scope
+
+    with :ok <-
+           Permissions.permit(:provisioning, :create_own_project, scope, nil),
+         {:ok, %{attributes: attributes, at: at}, entries} <-
+           Request.document(conn, "projects", attributes: [:name, :description]) do
+      attrs = %{
+        name: url_safe_name(attributes["name"]),
+        description: attributes["description"],
+        env: "main",
+        project_users: [%{user_id: scope.actor.id, role: :owner}]
+      }
+
+      changeset = Project.project_with_users_changeset(%Project{}, attrs)
+
+      with :ok <-
+             Errors.refuse(entries ++ from_changeset(changeset, at.attributes)),
+           {:ok, project} <-
+             Projects.create_project(attrs, scope.actor, notify: false) do
+        conn
+        |> put_status(:created)
+        |> put_resp_header("location", ~p"/api/v3/projects/#{project}")
+        |> render_project(project)
+      else
+        {:error, %Ecto.Changeset{} = changeset} ->
+          {:error, problem(changeset, at.attributes)}
+
+        error ->
+          error
+      end
+    end
+  end
+
+  # A name that isn't a string is left for the changeset to refuse.
+  defp url_safe_name(name) when is_binary(name),
+    do: Lightning.Helpers.url_safe_name(name)
+
+  defp url_safe_name(name), do: name
+
+  @doc """
   Creates the project under the path's id, or replaces the name and description
   of the one that has it.
 
@@ -142,7 +214,6 @@ defmodule LightningWeb.API.ProjectController do
   """
   @spec update(Plug.Conn.t(), map()) :: Plug.Conn.t() | {:error, term()}
   def update(conn, _params) do
-    body = conn.body_params
     {_location, id} = param = Request.param(conn, "id")
 
     with {:ok, target} <-
@@ -152,30 +223,45 @@ defmodule LightningWeb.API.ProjectController do
              {:project_users, :edit_project},
              {:provisioning, :create_project}
            ),
-         {:ok, body_entries} <- Request.check(body, id, @accepted) do
-      request =
-        {%{notify: true}, @request_types}
-        |> cast(body, Map.keys(@request_types))
+         {:ok, %{attributes: attributes, meta: meta, at: at}, body_entries} <-
+           Request.document(conn, "projects",
+             id: id,
+             attributes: @accepted,
+             meta: [:notify]
+           ) do
+      members = cast({%{}, %{members: {:array, :map}}}, attributes, [:members])
+
+      notify =
+        {%{notify: true}, %{notify: :boolean}}
+        |> cast(meta, [:notify])
         |> validate_required(:notify)
 
-      fields = %{name: body["name"], description: body["description"]}
-      entries = body_entries ++ Errors.from_changeset(request)
+      fields = %{
+        name: attributes["name"],
+        description: attributes["description"]
+      }
+
+      entries =
+        body_entries ++
+          from_changeset(members, at.attributes) ++
+          Errors.from_changeset(notify, %{}, under: at.meta)
 
       case target do
         %Project{__meta__: %{state: :built}} ->
-          create(conn, Map.put(fields, :id, id), request, entries)
+          fields = Map.put(fields, :id, id)
+          notify = get_field(notify, :notify)
+          create_at(conn, fields, members, notify, entries, at.attributes)
 
         project ->
-          replace(conn, project, fields, entries)
+          replace(conn, project, fields, entries, at.attributes)
       end
     end
   end
 
-  defp replace(conn, project, fields, entries) do
+  defp replace(conn, project, fields, entries, at) do
     changeset = Project.changeset(project, fields)
 
-    with :ok <-
-           Errors.refuse(entries ++ Errors.from_changeset(changeset, @renames)),
+    with :ok <- Errors.refuse(entries ++ from_changeset(changeset, at)),
          {:ok, project} <-
            Projects.update_project(
              project,
@@ -184,17 +270,14 @@ defmodule LightningWeb.API.ProjectController do
            ) do
       render_project(conn, project)
     else
-      {:error, %Ecto.Changeset{} = changeset} ->
-        {:error, Errors.problem(changeset, @renames)}
-
-      error ->
-        error
+      {:error, %Ecto.Changeset{} = changeset} -> {:error, problem(changeset, at)}
+      error -> error
     end
   end
 
-  defp create(conn, fields, request, entries) do
+  defp create_at(conn, fields, members, notify, entries, at) do
     {member_entries, fields, changeset} =
-      case members(request) do
+      case resolve_members(members, at) do
         {:ok, project_users} ->
           fields = Map.put(fields, :project_users, project_users)
           {[], fields, Project.project_with_users_changeset(%Project{}, fields)}
@@ -207,22 +290,18 @@ defmodule LightningWeb.API.ProjectController do
 
     with :ok <-
            Errors.refuse(
-             entries ++
-               member_entries ++ Errors.from_changeset(changeset, @renames)
+             entries ++ member_entries ++ from_changeset(changeset, at)
            ) do
-      insert(conn, fields, notify: get_field(request, :notify))
+      insert(conn, fields, notify, at)
     end
   end
 
-  # A members list of the wrong type is already among the request's entries.
-  defp members(request) do
-    if Keyword.has_key?(request.errors, :members),
-      do: {:error, []},
-      else: resolve_members(get_field(request, :members) || [])
-  end
-
-  defp insert(conn, attrs, opts) do
-    case Projects.create_project(attrs, conn.assigns.current_resource, opts) do
+  defp insert(conn, attrs, notify, at) do
+    case Projects.create_project(
+           attrs,
+           conn.assigns.current_resource,
+           notify: notify
+         ) do
       {:ok, project} ->
         conn |> put_status(:created) |> render_project(project)
 
@@ -231,15 +310,27 @@ defmodule LightningWeb.API.ProjectController do
       {:error, changeset} ->
         if Request.id_taken?(changeset),
           do: update(conn, %{"id" => attrs.id}),
-          else: {:error, Errors.problem(changeset, @renames)}
+          else: {:error, problem(changeset, at)}
     end
   end
 
+  # `at` is where the request sent the project's own fields.
+  defp from_changeset(changeset, at),
+    do: Errors.from_changeset(changeset, @renames, under: at)
+
+  defp problem(changeset, at),
+    do: Errors.problem(changeset, @renames, under: at)
+
+  # A members list of the wrong type is already among the request's entries.
+  # The match holds because that changeset casts `members` alone.
+  defp resolve_members(%{errors: [members: _error]}, _at), do: {:error, []}
+
   # Resolves each member's email to its user. Errors point at the member's
   # position in the request, which the project changeset doesn't keep.
-  defp resolve_members(members) do
+  defp resolve_members(request, at) do
     changesets =
-      Enum.map(members, fn member ->
+      (get_field(request, :members) || [])
+      |> Enum.map(fn member ->
         {%{}, @member_types}
         |> cast(member, Map.keys(@member_types))
         |> validate_required(Map.keys(@member_types))
@@ -257,7 +348,7 @@ defmodule LightningWeb.API.ProjectController do
       changesets
       |> Enum.with_index()
       |> Enum.reduce({[], [], %{}}, fn {changeset, index}, acc ->
-        resolve_member(changeset, [:members, index], user_ids, acc)
+        resolve_member(changeset, at ++ [:members, index], user_ids, acc)
       end)
 
     if entries == [],

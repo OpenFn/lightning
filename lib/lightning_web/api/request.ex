@@ -20,13 +20,160 @@ defmodule LightningWeb.API.Request do
   passes: one `unknown_key` entry for each key outside `accepted`, and a
   `mismatch` entry when the body's `id` names another.
   """
-  @spec check(map(), Ecto.UUID.t(), [atom()]) ::
+  @spec check(map(), Ecto.UUID.t() | nil, [atom()]) ::
           {:ok, [Errors.entry()]} | {:error, Problem.t()}
   def check(body, id, accepted) do
     with :ok <- check_object(body) do
-      {:ok, unknown_keys(body, [], accepted) ++ id_mismatch(body, id)}
+      {:ok, unknown_keys(body, [], accepted) ++ id_mismatch(body, [], id)}
     end
   end
+
+  @doc """
+  Reads the body of a route that writes one record of `type`, in the shape the
+  request's API version (`LightningWeb.API.Version`) gives it:
+
+    * v2: one flat object, the attributes, the `meta` keys and the optional
+      `id` side by side, checked by `check/3`.
+    * v3: a resource document, read by `resource/3`.
+
+  Takes `resource/3`'s options. Returns what that returns, plus `at`: where
+  in the body the attributes and the `meta` keys sit, so an error on one is
+  placed where the request sent it (the `under:` option of
+  `Errors.from_changeset/3`).
+  """
+  @spec document(Plug.Conn.t(), String.t(), keyword()) ::
+          {:ok,
+           %{
+             attributes: map(),
+             meta: map(),
+             at: %{attributes: [atom()], meta: [atom()]}
+           }, [Errors.entry()]}
+          | {:error, Problem.t()}
+  def document(conn, type, opts) do
+    case LightningWeb.API.Version.of(conn) do
+      :v2 -> flat(conn.body_params, opts)
+      :v3 -> resource_at(conn.body_params, type, opts)
+    end
+  end
+
+  defp flat(body, opts) do
+    attributes = Keyword.fetch!(opts, :attributes)
+    meta = Keyword.get(opts, :meta, [])
+    id = Keyword.get(opts, :id)
+    accepted = attributes ++ meta ++ if(id, do: [:id], else: [])
+
+    with {:ok, entries} <- check(body, id, accepted) do
+      read = %{
+        attributes: take(body, attributes),
+        meta: take(body, meta),
+        at: %{attributes: [], meta: []}
+      }
+
+      {:ok, read, entries}
+    end
+  end
+
+  defp resource_at(body, type, opts) do
+    with {:ok, read, entries} <- resource(body, type, opts) do
+      at = %{attributes: [:data, :attributes], meta: [:meta]}
+      {:ok, Map.put(read, :at, at), entries}
+    end
+  end
+
+  defp take(body, keys), do: Map.take(body, Enum.map(keys, &Atom.to_string/1))
+
+  @doc """
+  Reads a JSON:API resource document, `{"data": {"type", "attributes"}}`, the
+  body of a route that writes one record of `type`.
+
+  Options:
+
+    * `:attributes` - the attribute keys the route accepts.
+    * `:id` - the id the URL names, already known to be a UUID. Without it,
+      `data` takes no `id`.
+    * `:meta` - the keys the route accepts in the top-level `meta`, for what
+      the request asks of the write rather than of the record. Without it, the
+      document takes no `meta`.
+
+  Returns `{:error, problem}` for a body that is not a JSON object (400
+  `malformed`), or that has no `data` object to read (422 `invalid`, its one
+  entry at `#/data`). Otherwise `{:ok, %{attributes: map, meta: map}, entries}`,
+  with an entry for each key the route doesn't accept, a missing or wrong
+  `type`, an `id` other than the URL's, and an `attributes` or `meta` that
+  isn't an object, read as empty.
+  """
+  @spec resource(map(), String.t(), keyword()) ::
+          {:ok, %{attributes: map(), meta: map()}, [Errors.entry()]}
+          | {:error, Problem.t()}
+  def resource(body, type, opts) do
+    id = opts[:id]
+    meta_keys = opts[:meta]
+
+    with :ok <- check_object(body),
+         {:ok, data} <- data(body) do
+      {attributes, attributes_entries} = object(data, [:data, :attributes])
+      {meta, meta_entries} = meta(body, meta_keys)
+
+      entries =
+        unknown_keys(body, [], if(meta_keys, do: [:data, :meta], else: [:data])) ++
+          unknown_keys(
+            data,
+            [:data],
+            if(id, do: [:type, :id, :attributes], else: [:type, :attributes])
+          ) ++
+          type_entries(data, type) ++
+          id_mismatch(data, [:data], id) ++
+          attributes_entries ++
+          unknown_keys(attributes, [:data, :attributes], opts[:attributes]) ++
+          meta_entries
+
+      {:ok, %{attributes: attributes, meta: meta}, entries}
+    end
+  end
+
+  # A route that takes no `meta` refuses it as an unknown key, not key by key.
+  defp meta(_body, nil), do: {%{}, []}
+
+  defp meta(body, accepted) do
+    {meta, entries} = object(body, [:meta])
+    {meta, entries ++ unknown_keys(meta, [:meta], accepted)}
+  end
+
+  # Without its `data` object a document has nothing to check the rest
+  # against, so that alone is the answer.
+  defp data(%{"data" => data}) when is_map(data), do: {:ok, data}
+
+  defp data(body) do
+    error =
+      if Map.has_key?(body, "data"),
+        do: {"is invalid", code: :type},
+        else: {"can't be blank", code: :required}
+
+    Errors.refuse([Errors.entry([:data], error)])
+  end
+
+  # The object at the end of `path`, or an empty one when it's absent or not
+  # an object, which is also an entry.
+  defp object(parent, path) do
+    case Map.fetch(parent, Atom.to_string(List.last(path))) do
+      {:ok, object} when is_map(object) -> {object, []}
+      {:ok, _other} -> {%{}, [Errors.entry(path, {"is invalid", code: :type})]}
+      :error -> {%{}, []}
+    end
+  end
+
+  defp type_entries(%{"type" => type}, type), do: []
+
+  defp type_entries(%{"type" => _other}, type),
+    do: [
+      Errors.entry(
+        [:data, :type],
+        {~s(must be "%{type}"), code: :not_allowed, type: type}
+      )
+    ]
+
+  defp type_entries(_data, _type),
+    do: [Errors.entry([:data, :type], {"can't be blank", code: :required})]
 
   @doc """
   One `unknown_key` entry for each key of `object` outside `accepted`, in key
@@ -124,10 +271,12 @@ defmodule LightningWeb.API.Request do
     end
   end
 
-  defp id_mismatch(body, id) do
-    if matches_path?(body, :id, id),
+  defp id_mismatch(_object, _path, nil), do: []
+
+  defp id_mismatch(object, path, id) do
+    if matches_path?(object, :id, id),
       do: [],
-      else: [Errors.entry([:id], @mismatch)]
+      else: [Errors.entry(path ++ [:id], @mismatch)]
   end
 
   defp matches_path?(body, field, id) do

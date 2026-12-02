@@ -48,6 +48,14 @@ in: read its CSRF token from `GET /api/session`, then post `mfa_code` or
 `too_many_requests` until the window ends; its `retry-after` header is the
 number of seconds left. Every node in a cluster shares the count.
 
+## Versions
+
+`/api` is version 2. Its requests and responses don't change, apart from fixes.
+New shapes go under `/api/v3`, beside it, with the same tokens and grants. A v3
+route writes a record from a JSON:API resource document,
+`{"data": {"type", "attributes"}}`, and its errors point into that document, as
+in `#/data/attributes/name`.
+
 ## Conventions
 
 - Send request bodies as JSON with `Content-Type: application/json`. Responses
@@ -170,6 +178,10 @@ with 403 `forbidden`.
 | `GET`  | `/api/projects`                             | Lists projects                                                | `projects:write`                |
 | `GET`  | `/api/projects/:id`                         | Reads a project                                               | `projects:write`                |
 | `PUT`  | `/api/projects/:id`                         | Creates or replaces a project                                 | `projects:write`                |
+| `GET`  | `/api/v3/projects`                          | Lists projects                                                | `projects:write`                |
+| `POST` | `/api/v3/projects`                          | Creates a project the caller owns                             | Not open to the service account |
+| `GET`  | `/api/v3/projects/:id`                      | Reads a project                                               | `projects:write`                |
+| `PUT`  | `/api/v3/projects/:id`                      | Creates or replaces a project                                 | `projects:write`                |
 | `GET`  | `/api/provision/:id`                        | Reads a project as a [provisioning](PROVISIONING.md) document | `projects:write`                |
 | `GET`  | `/api/provision/yaml`                       | Reads a project, named by `id`, as YAML                       | `projects:write`                |
 | `POST` | `/api/provision`                            | Applies a [provisioning](PROVISIONING.md) document            | Not open to the service account |

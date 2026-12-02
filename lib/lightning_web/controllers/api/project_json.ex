@@ -1,5 +1,8 @@
 defmodule LightningWeb.API.ProjectJSON do
-  @moduledoc false
+  @moduledoc """
+  The v2 projects view. `LightningWeb.API.V3.ProjectJSON` builds v3's with
+  `index/2` and `show/3`, giving its own URLs.
+  """
 
   import LightningWeb.API.Helpers
 
@@ -8,17 +11,26 @@ defmodule LightningWeb.API.ProjectJSON do
 
   @fields ~w(name description requires_mfa retention_policy inserted_at updated_at)a
 
-  def render("index.json", %{
-        page: page,
-        include: include,
-        filters: filters,
-        conn: conn
-      }) do
+  def render("index.json", assigns), do: index(assigns, &project_url/2)
+
+  def render("show.json", %{conn: conn} = assigns),
+    do: show(assigns, &project_url/2, self_url(conn))
+
+  defp project_url(conn, project),
+    do: Routes.api_project_url(conn, :show, project)
+
+  @doc """
+  A page of projects, each linked to by `project_url.(conn, project)`.
+  """
+  def index(
+        %{page: page, include: include, filters: filters, conn: conn},
+        project_url
+      ) do
     %{
       data:
         Enum.map(page.entries, fn project ->
           %{
-            resource(conn, project)
+            resource(project, project_url.(conn, project))
             | relationships: relationships(include, &related(project, &1))
           }
         end),
@@ -33,18 +45,20 @@ defmodule LightningWeb.API.ProjectJSON do
     }
   end
 
-  def render("show.json", %{project: project, conn: conn}) do
+  @doc """
+  One project with its members, linked to by `project_url.(conn, project)`,
+  in a document whose own link is `self`.
+  """
+  def show(%{project: project, conn: conn}, project_url, self) do
     %{
       data:
         put_in(
-          resource(conn, project),
+          resource(project, project_url.(conn, project)),
           [:attributes, :members],
           members(project)
         ),
       included: [],
-      links: %{
-        self: self_url(conn)
-      }
+      links: %{self: self}
     }
   end
 
@@ -52,11 +66,11 @@ defmodule LightningWeb.API.ProjectJSON do
     Enum.map(project.project_users, &%{email: &1.user.email, role: &1.role})
   end
 
-  defp resource(conn, project) do
+  defp resource(project, url) do
     %{
       type: "projects",
       relationships: %{},
-      links: %{self: Routes.api_project_url(conn, :show, project)},
+      links: %{self: url},
       id: project.id,
       attributes: Map.put(Map.take(project, @fields), :env, env(project))
     }
