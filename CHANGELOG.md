@@ -106,6 +106,11 @@ and this project adheres to
   smaller laptops, and the workflow editor's header and job editor toolbar no
   longer overlap when the panel is open.
   [#5285](https://github.com/OpenFn/lightning/pull/5285)
+- Cmd+E (Ctrl+E on Windows and Linux) now closes the code editor even while you
+  are typing in a job's code. Before, the code box used it for its own "find
+  with selection" command, so the editor stayed open. Escape still leaves the
+  code box first, and Cmd+F (Ctrl+F) still opens find.
+  [#4959](https://github.com/OpenFn/lightning/issues/4959)
 
 ### Security
 
