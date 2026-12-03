@@ -207,6 +207,20 @@ their own account, and for a superuser setting up single sign-on.
 | `PATCH`  | `/api/organizations/:organization_id/members/:user_id` | Changes a member's role                 | `organizations:write` |
 | `DELETE` | `/api/organizations/:organization_id/members/:user_id` | Removes a member                        | `organizations:write` |
 
+### X-Road
+
+The instance's one X-Road setting: its Security Server and OpenFn's client id
+there. Lightning calls only the Security Server's `listClients`, `listMethods`,
+`allowedMethods` and `getOpenAPI`, and a connection test's one `GET`, each on a
+path built from checked X-Road ids.
+
+| Method | Path                                       | What it does                                           | Token grant           |
+| ------ | ------------------------------------------ | ------------------------------------------------------ | --------------------- |
+| `GET`  | `/api/organization/xroad`                  | Reads the X-Road setting                               | `organizations:write` |
+| `PUT`  | `/api/organization/xroad`                  | Makes or replaces the X-Road setting, as a superuser   | `organizations:write` |
+| `GET`  | `/api/organization/xroad/directory`        | Lists the X-Road instance's members and their services | `organizations:write` |
+| `POST` | `/api/organization/xroad/connection_tests` | Tests one X-Road service with a single `GET`           | `organizations:write` |
+
 ### Projects
 
 | Method | Path                                        | What it does                                                  | Token grant                     |

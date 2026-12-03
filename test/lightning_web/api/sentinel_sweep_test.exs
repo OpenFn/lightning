@@ -344,6 +344,11 @@ defmodule LightningWeb.API.SentinelSweepTest do
   # before the body is read.
   defp expected(%{path: "/api/auth_provider"}, :array), do: @forbidden
 
+  # Only a superuser may change the X-Road setting, so the member is refused
+  # before the body is read.
+  defp expected(%{verb: :put, path: "/api/organization/xroad"}, :array),
+    do: @forbidden
+
   # Only a superuser may create an organization, so the member is refused
   # before the body is read.
   defp expected(%{verb: :post, path: "/api/organizations"}, :array),
