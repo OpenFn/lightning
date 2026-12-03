@@ -18,6 +18,18 @@ defmodule LightningWeb.API.UserJSON do
     %{data: resource(conn, user)}
   end
 
+  @doc """
+  A user as anyone who shares a project with them sees them: names and email
+  only. A user's `role` is the instance role, and would tell members who the
+  superusers are.
+  """
+  def member(user),
+    do: %{
+      type: "users",
+      id: user.id,
+      attributes: Map.take(user, [:first_name, :last_name, :email])
+    }
+
   defp resource(conn, user) do
     %{
       type: "users",

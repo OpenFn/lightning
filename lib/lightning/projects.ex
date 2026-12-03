@@ -18,6 +18,7 @@ defmodule Lightning.Projects do
   alias Lightning.Invocation.Dataclip
   alias Lightning.Invocation.Step
   alias Lightning.Policies.Permissions
+  alias Lightning.Policies.ProjectUsers
   alias Lightning.Projects
   alias Lightning.Projects.Audit
   alias Lightning.Projects.Events
@@ -1215,6 +1216,57 @@ defmodule Lightning.Projects do
        preload: [user: u]
      )}
   end
+
+  # What the signed-in user may do in a project, each the answer of one
+  # `Lightning.Policies.ProjectUsers` action. Adding an ability is one line.
+  @abilities [
+    can_edit_workflows: :edit_workflow,
+    can_run: :run_workflow,
+    can_manage_members: :add_project_user
+  ]
+
+  @doc """
+  Each ability `paginate_memberships_for/2` reports, with the
+  `Lightning.Policies.ProjectUsers` action that answers it.
+  """
+  @spec abilities() :: keyword(ProjectUsers.actions())
+  def abilities, do: @abilities
+
+  @doc """
+  A page of the caller's own memberships, in the projects
+  `paginate_projects_for/3` lists them (live and top-level), by project name.
+
+  Each entry is `{project_user, abilities}`, where `abilities` maps each name
+  in `abilities/0` to the policy's answer on the caller's scope in that
+  project. A project whose MFA the caller hasn't met answers `false` to each.
+  The scopes are read in one query, whatever the page size.
+  """
+  @spec paginate_memberships_for(Scope.t(), keyword()) :: Scrivener.Page.t()
+  def paginate_memberships_for(%Scope{actor: %User{id: user_id}} = scope, page) do
+    page =
+      from(pu in ProjectUser,
+        join: p in assoc(pu, :project),
+        where:
+          pu.user_id == ^user_id and is_nil(p.scheduled_deletion) and
+            is_nil(p.parent_id),
+        order_by: [p.name, p.id]
+      )
+      |> Repo.paginate(page)
+
+    scopes = Scope.fetch_all(scope, Enum.map(page.entries, & &1.project_id))
+
+    %{
+      page
+      | entries:
+          Enum.map(page.entries, &{&1, abilities_in(scopes[&1.project_id])})
+    }
+  end
+
+  defp abilities_in(project_scope),
+    do:
+      Map.new(@abilities, fn {name, action} ->
+        {name, ProjectUsers.permitted?(action, project_scope)}
+      end)
 
   defp live_top_level(project_ids) do
     from(p in Project,

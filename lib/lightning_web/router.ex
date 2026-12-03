@@ -215,6 +215,9 @@ defmodule LightningWeb.Router do
 
     resources "/projects", API.ProjectController, only: [:index, :show, :create]
     put "/projects/:id", API.ProjectController, :update
+
+    get "/me", API.MeController, :show
+    get "/me/memberships", API.MeController, :memberships
   end
 
   # An unmatched route is answered before authentication, so the catch-alls

@@ -54,6 +54,11 @@ and this project adheres to
   does: any person may, the service account may not. It takes the name as typed
   and stores its URL-safe form, and answers 201 with a `Location` header.
   [#5292](https://github.com/OpenFn/lightning/pull/5292)
+- `GET /api/v3/me` reads the signed-in person's account, and
+  `GET /api/v3/me/memberships` pages through their project memberships, each
+  with the abilities Lightning's policies give them there (`can_edit_workflows`,
+  `can_run`, `can_manage_members`). People only: the service account and a repo
+  connection get 403.
 - `GET /api/projects` takes `include=workflows,members` and returns each
   project's workflows and members alongside it. The list also gives
   `meta.total_entries`, and projects now carry `inserted_at` and `updated_at`,
