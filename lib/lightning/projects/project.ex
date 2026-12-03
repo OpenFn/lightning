@@ -105,6 +105,7 @@ defmodule Lightning.Projects.Project do
   def validate(changeset) do
     changeset
     |> validate_length(:description, max: 240)
+    |> validate_length(:name, max: 255)
     |> validate_format(:name, ~r/^[a-z\-\d]+$/)
     |> maybe_validate_dataclip_retention_period()
     |> validate_inclusion(:history_retention_period, data_retention_options())

@@ -14,7 +14,10 @@ defmodule Lightning.Policies.Provisioning do
   project, not even that it exists.
 
   Only a superuser or an operator holding `projects:write` can create a
-  project (`:create_project`), and only a superuser can create one by
+  project at an id it chooses (`:create_project`), since that tells it which
+  ids are taken. Any person can create one they will own
+  (`:create_own_project`), as on the dashboard; the service account can't,
+  since it can't be a project's owner. Only a superuser can create one by
   provisioning (`:provision_new_project`). Owners and admins can update an
   existing one. `:provision_project` and `:describe_project` on an existing
   project need `projects:write` or `projects:provision`, since a write grant
@@ -22,6 +25,7 @@ defmodule Lightning.Policies.Provisioning do
   """
   @behaviour Bodyguard.Policy
 
+  alias Lightning.Accounts.User
   alias Lightning.Policies.Decision
   alias Lightning.Policies.ProjectUsers
   alias Lightning.Projects.Project
@@ -31,6 +35,7 @@ defmodule Lightning.Policies.Provisioning do
 
   @type actions ::
           :create_project
+          | :create_own_project
           | :provision_new_project
           | :provision_project
           | :describe_project
@@ -57,6 +62,15 @@ defmodule Lightning.Policies.Provisioning do
       subject,
       "projects:write",
       Scope.instance_wide?(scope)
+    ) || {:error, :forbidden}
+  end
+
+  def authorize(:create_own_project, %Scope{} = scope, subject) do
+    Decision.instance(
+      scope,
+      subject,
+      "projects:write",
+      match?(%Scope{actor: %User{}}, scope)
     ) || {:error, :forbidden}
   end
 

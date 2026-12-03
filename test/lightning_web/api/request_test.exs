@@ -13,6 +13,21 @@ defmodule LightningWeb.API.RequestTest do
     detail: "does not match the id in the path"
   }
 
+  # check/3 reads a request's body, and a bare conn is a v2 request.
+  defp check(body, id, accepted),
+    do: Request.check(%Plug.Conn{body_params: body}, id, accepted)
+
+  test "check/3 refuses to read a v3 request's body, which is a resource document" do
+    conn = %Plug.Conn{
+      body_params: %{"name" => "n"},
+      private: %{api_version: :v3}
+    }
+
+    assert_raise ArgumentError, ~r/Request.document\/3/, fn ->
+      Request.check(conn, @id, @accepted)
+    end
+  end
+
   test "passes a body holding only accepted keys, with the path's id in either case or left out" do
     for body <- [
           %{"id" => @id, "name" => "n"},
@@ -20,7 +35,7 @@ defmodule LightningWeb.API.RequestTest do
           %{"id" => String.upcase(@id)}
         ],
         path_id <- [@id, String.upcase(@id)] do
-      assert Request.check(body, path_id, @accepted) == {:ok, []},
+      assert check(body, path_id, @accepted) == {:ok, []},
              inspect({body, path_id})
     end
   end
@@ -30,14 +45,14 @@ defmodule LightningWeb.API.RequestTest do
   end
 
   test "answers 400 malformed for a body that is not a JSON object" do
-    assert Request.check(%{"_json" => [1, 2]}, @id, @accepted) ==
+    assert check(%{"_json" => [1, 2]}, @id, @accepted) ==
              {:error, Problem.new(:malformed)}
   end
 
   test "gives one unknown_key entry per key the route does not accept, in key order" do
     body = %{"id" => @id, "name" => "n", "colour" => "red", "a/b" => 1}
 
-    assert Request.check(body, @id, @accepted) ==
+    assert check(body, @id, @accepted) ==
              {:ok,
               [
                 %{
@@ -61,7 +76,7 @@ defmodule LightningWeb.API.RequestTest do
           {42, @id},
           {raw, Ecto.UUID.cast!(raw)}
         ] do
-      assert Request.check(%{"id" => body_id}, path_id, @accepted) ==
+      assert check(%{"id" => body_id}, path_id, @accepted) ==
                {:ok, [@mismatch]},
              inspect(body_id)
     end
@@ -70,7 +85,7 @@ defmodule LightningWeb.API.RequestTest do
   test "gives unknown keys and a mismatch together" do
     body = %{"id" => "0b9e0a5e-7d55-4d8e-8f7e-4a0b1c2d3e4f", "colour" => "red"}
 
-    assert Request.check(body, @id, @accepted) ==
+    assert check(body, @id, @accepted) ==
              {:ok,
               [
                 %{
@@ -150,6 +165,112 @@ defmodule LightningWeb.API.RequestTest do
       assert Request.id_taken?(refused(:id, constraint: :unique))
       refute Request.id_taken?(refused(:name, constraint: :unique))
       refute Request.id_taken?(refused(:id, validation: :required))
+    end
+  end
+
+  describe "resource/3" do
+    @document %{
+      "data" => %{
+        "type" => "projects",
+        "id" => @id,
+        "attributes" => %{"name" => "n"}
+      },
+      "meta" => %{"notify" => false}
+    }
+
+    @at_most [id: @id, attributes: [:name], meta: [:notify]]
+
+    defp entry(pointer, code, detail),
+      do: %{pointer: pointer, code: code, detail: detail}
+
+    defp unknown(pointer), do: entry(pointer, :unknown_key, "is not accepted")
+
+    test "reads a document's attributes and meta" do
+      assert Request.resource(@document, "projects", @at_most) ==
+               {:ok, %{attributes: %{"name" => "n"}, meta: %{"notify" => false}},
+                []}
+
+      assert Request.resource(
+               %{"data" => %{"type" => "projects"}},
+               "projects",
+               attributes: [:name]
+             ) == {:ok, %{attributes: %{}, meta: %{}}, []}
+    end
+
+    test "answers 400 malformed for a body that is not a JSON object" do
+      assert Request.resource(%{"_json" => [@document]}, "projects", @at_most) ==
+               {:error, Problem.new(:malformed)}
+    end
+
+    test "answers 422 with only the one entry at data when there is no data object to read" do
+      for {body, entry} <- [
+            {%{"attributes" => %{"name" => "n"}},
+             entry("#/data", :required, "can't be blank")},
+            {%{"data" => nil}, entry("#/data", :type, "is invalid")},
+            {%{"data" => [%{"type" => "projects"}]},
+             entry("#/data", :type, "is invalid")}
+          ] do
+        assert Request.resource(body, "projects", @at_most) ==
+                 {:error, Problem.new(:invalid, errors: [entry])},
+               inspect(body)
+      end
+    end
+
+    test "gives an entry for a missing or wrong type, and for attributes or meta that aren't objects" do
+      for {data, meta, entries} <- [
+            {%{}, %{}, [entry("#/data/type", :required, "can't be blank")]},
+            {%{"type" => "workflows"}, %{},
+             [entry("#/data/type", :not_allowed, ~s(must be "projects"))]},
+            {%{"type" => "projects", "attributes" => "n"}, %{},
+             [entry("#/data/attributes", :type, "is invalid")]},
+            {%{"type" => "projects"}, [1],
+             [entry("#/meta", :type, "is invalid")]}
+          ] do
+        assert {:ok, _resource, ^entries} =
+                 Request.resource(
+                   %{"data" => data, "meta" => meta},
+                   "projects",
+                   @at_most
+                 )
+      end
+    end
+
+    test "gives one unknown_key entry per key the route does not accept, at each level" do
+      body = %{
+        "data" => %{
+          "type" => "projects",
+          "relationships" => %{},
+          "attributes" => %{"name" => "n", "colour" => "red"}
+        },
+        "meta" => %{"notify" => true, "dry_run" => true},
+        "jsonapi" => %{}
+      }
+
+      assert {:ok, _resource, entries} =
+               Request.resource(body, "projects", @at_most)
+
+      assert entries == [
+               unknown("#/jsonapi"),
+               unknown("#/data/relationships"),
+               unknown("#/data/attributes/colour"),
+               unknown("#/meta/dry_run")
+             ]
+    end
+
+    test "refuses an id and a meta as whole keys on a route that takes neither" do
+      assert {:ok, %{meta: %{}}, entries} =
+               Request.resource(@document, "projects", attributes: [:name])
+
+      assert entries == [unknown("#/meta"), unknown("#/data/id")]
+    end
+
+    test "gives a mismatch at data/id for an id other than the path's" do
+      body = put_in(@document, ["data", "id"], Ecto.UUID.generate())
+
+      assert {:ok, _resource, entries} =
+               Request.resource(body, "projects", @at_most)
+
+      assert entries == [%{@mismatch | pointer: "#/data/id"}]
     end
   end
 end

@@ -12,6 +12,18 @@ paths:
 
 Tests for these files follow `.claude/rules/api-tests.md`. Policies and `Lightning.Scope` follow `.claude/rules/policies.md`.
 
+## Versions
+
+- `/api` is v2 and frozen. A new request or response shape goes under `/api/v3`, never into a v2 route.
+- Breaking, so never in a released version: removing or renaming a field; changing a field's type or a body's shape; a new required input; tighter validation; a different status or error format, codes included (see Codes).
+- Allowed in a released version: new endpoints, new optional inputs, new response fields, and security fixes. A request that used to crash with a 500 may get a 4xx instead.
+- The router decides the version once: the `/api/v3` scope sets `private: %{api_version: :v3}`, and `LightningWeb.API.Version.of/1` reads it. Versions share controllers, so permission (`AuthorizeAction`, `Target`), context calls and audit can't drift between them. They differ only in:
+  - the body read: `Request.document/3` reads v2's flat object or v3's resource document, and returns `at`, where the attributes and `meta` sit, for the `under:` option of `Errors.from_changeset/3` and `Errors.problem/3`;
+  - the view: `plug LightningWeb.API.Version, v3: LightningWeb.API.V3.<Name>JSON` as the controller's first plug, so refusals get it too. A v3 view calls the v2 view's public builders with its own URLs, as `LightningWeb.API.V3.ProjectJSON` does.
+- Two guards hold this: `test/lightning_web/api/versions_test.exs` walks every `/api/v3` route and fails when its controller answers with a view outside `LightningWeb.API.V3`, and `Request.check/3`, v2's flat reader, raises on a v3 request.
+- An action never asks which version it is in. An action only v3 has, such as `ProjectController.create`, sits in the shared controller and is routed only from the `/api/v3` scope.
+- To add a v3 route: add it to the `/api/v3` scope in `router.ex`; read its body with `Request.document/3`, never `Request.check/3`; give the controller the `Version` plug and a `V3.<Name>JSON`; add its `API.md` row; and add it wherever `sentinel_sweep_test.exs` names its v2 path. The `/api` catch-all already answers an unmatched `/api/v3` path.
+
 ## Problem documents
 
 - Every error on `/api/*` (except the OAuth token endpoint), `/collections/*` and `/adaptors/catalogue` is an RFC 9457 problem document built by `LightningWeb.API.Problem`; `LightningWeb.API.ErrorFormat` lists those paths. Answer an error by returning it to `FallbackController`, or with `Problem.new/2` and `Problem.respond/2` in a controller without the fallback. `Lightning.Credo.Check.ApiErrorsAsProblems` refuses an error status set with `put_status`, `send_resp` or `resp`.

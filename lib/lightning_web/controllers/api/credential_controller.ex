@@ -232,7 +232,7 @@ defmodule LightningWeb.API.CredentialController do
     with {:ok, id} <- Request.id(Request.param(conn, "id")),
          {:ok, target} <- update_target(id, scope),
          {:ok, naming} <- owner_naming(body["owner"], scope),
-         {:ok, key_entries} <- Request.check(body, id, @accepted),
+         {:ok, key_entries} <- Request.check(conn, id, @accepted),
          :ok <- Credentials.check_catalogue(schema(body, target)),
          {:ok, {owner, project_ids}} <-
            check_put_body(body, key_entries, naming, target, scope) do

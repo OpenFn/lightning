@@ -2,8 +2,9 @@ openapi: 3.0.3
 info:
   title: Lightning API
   description: >
-    Lightning's HTTP API under /api. This file starts with the projects list and
-    grows a route at a time.
+    Lightning's HTTP API: /api is version 2, and /api/v3 is where new request
+    and response shapes go. This file starts with projects and grows a route at
+    a time.
   version: 0.1.0
   license:
     name: LGPL-3.0-only
@@ -133,6 +134,295 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
 
+  /api/v3/projects:
+    get:
+      tags: [projects]
+      operationId: listProjectsV3
+      summary: List the caller's projects
+      description: >
+        As GET /api/projects, with every link under /api/v3.
+      parameters:
+        - name: include
+          in: query
+          description: >
+            Comma-separated list of workflows and members. Any other value
+            refuses the whole request.
+          schema:
+            type: string
+          example: workflows,members
+        - name: page
+          in: query
+          description: >
+            Read as its leading number. A value below 1, or one with no number,
+            is ignored.
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: page_size
+          in: query
+          description: >
+            Read as its leading number. A value below 1, or one with no number,
+            is ignored. The server cuts a value above 100 to 100, and the page
+            links and meta carry the size applied.
+          schema:
+            type: integer
+            minimum: 1
+            default: 10
+      responses:
+        '200':
+          description: A page of projects.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectList'
+        '400':
+          description: >
+            invalid_parameter for an include other than workflows and members,
+            with one invalid_include entry at parameter include; invalid_request
+            for a malformed Authorization header.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/InsufficientScope'
+        '406':
+          $ref: '#/components/responses/NotAcceptable'
+        default:
+          $ref: '#/components/responses/Unexpected'
+
+    post:
+      tags: [projects]
+      operationId: createProjectV3
+      summary: Create a project the caller owns
+      description: >
+        Any person may, as on the dashboard; the service account may not. The
+        project's name is the URL-safe form of the name sent, the project runs
+        in the main environment, and the caller is its owner. Errors point into
+        the document, such as #/data/attributes/name.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateProjectDocument'
+            example:
+              data:
+                type: projects
+                attributes:
+                  name: Clinic Intake
+                  description: Patient intake to DHIS2
+      responses:
+        '201':
+          description: The project, as GET /api/v3/projects/{id} reads it.
+          headers:
+            Location:
+              description: The project's path.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectDocument'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '402':
+          $ref: '#/components/responses/ExceedsLimit'
+        '403':
+          description: >
+            insufficient_scope for a token without projects:write, named in
+            scope and in the WWW-Authenticate challenge; forbidden for the
+            service account.
+          headers:
+            WWW-Authenticate:
+              description: Sent with insufficient_scope only.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '406':
+          $ref: '#/components/responses/NotAcceptable'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/Invalid'
+        default:
+          $ref: '#/components/responses/Unexpected'
+
+  /api/v3/projects/{id}:
+    get:
+      tags: [projects]
+      operationId: getProjectV3
+      summary: Read a project
+      description: >
+        The project and its members, for a caller who may open it.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: The project.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectDocument'
+        '400':
+          description: >
+            invalid_parameter, with an entry at path id, when the id isn't a
+            UUID and the caller may learn which projects exist; invalid_request
+            for a malformed Authorization header.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          description: >
+            insufficient_scope for a token without projects:write; forbidden for
+            a caller who may not open the project, whether or not it exists.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          description: >
+            not_found, only to a superuser or the service account, for an id no
+            project has.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '406':
+          $ref: '#/components/responses/NotAcceptable'
+        '409':
+          description:
+            scheduled_for_deletion for a project scheduled for deletion.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        default:
+          $ref: '#/components/responses/Unexpected'
+
+    put:
+      tags: [projects]
+      operationId: putProjectV3
+      summary: Create a project at an id, or replace one's name and description
+      description: >
+        Replaces the name and description of the project with this id, for its
+        owner or an admin. When no project has the id, a superuser or the
+        service account creates one there, with the members sent; members and
+        meta.notify apply only then. The name is taken as sent. Errors point
+        into the document, such as #/data/attributes/name.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PutProjectDocument'
+      responses:
+        '200':
+          description: The replaced project.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectDocument'
+        '201':
+          description: The created project.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectDocument'
+        '400':
+          description: >
+            invalid_parameter, with an entry at path id, when the id isn't a
+            UUID and the caller may create projects; otherwise as for any write
+            (malformed, invalid_header, invalid_request).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '402':
+          $ref: '#/components/responses/ExceedsLimit'
+        '403':
+          description: >
+            insufficient_scope for a token without projects:write; forbidden for
+            a caller who may not replace this project, or may not create one at
+            a free or malformed id.
+          headers:
+            WWW-Authenticate:
+              description: Sent with insufficient_scope only.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '406':
+          $ref: '#/components/responses/NotAcceptable'
+        '409':
+          description: >
+            scheduled_for_deletion for a project scheduled for deletion;
+            concurrent_edit when another request deleted it mid-replace.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/Invalid'
+        default:
+          $ref: '#/components/responses/Unexpected'
+
 components:
   securitySchemes:
     bearer:
@@ -150,6 +440,107 @@ components:
         has no Authorization header. It counts only on a request from
         Lightning's own pages, once its person is fully signed in. A write also
         needs the session's x-csrf-token header.
+
+  responses:
+    BadRequest:
+      description: >
+        malformed for a body that isn't a JSON object; invalid_header for a
+        session write without the x-csrf-token header; invalid_request, with a
+        WWW-Authenticate challenge, for a malformed Authorization header.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    Unauthenticated:
+      description: >
+        unauthenticated when the request sent no credentials, invalid_token for
+        a bearer token that isn't valid. Carries a WWW-Authenticate challenge.
+      headers:
+        WWW-Authenticate:
+          description: The challenge for the bearer scheme.
+          schema:
+            type: string
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    ExceedsLimit:
+      description: >
+        exceeds_limit when the plan refuses the project, with entries saying
+        where.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    InsufficientScope:
+      description: >
+        insufficient_scope for a token without the grant this route needs
+        (projects:write), named in scope and in the WWW-Authenticate challenge.
+      headers:
+        WWW-Authenticate:
+          description: The bearer challenge, naming the missing scope.
+          schema:
+            type: string
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    NotAcceptable:
+      description: >
+        not_acceptable when Accept names no JSON type.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    UnsupportedMediaType:
+      description: >
+        unsupported_media_type for a body that isn't JSON.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    Invalid:
+      description: >
+        invalid, with an entry for each thing wrong with the document, each with
+        a pointer into it: unknown_key for a key the route doesn't take,
+        required or not_allowed at #/data/type, and the attribute's own errors
+        at #/data/attributes/<name>. A body with no data object has one entry,
+        at #/data.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    Unexpected:
+      description: >
+        Any other failure, such as 500 internal.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
 
   schemas:
     ProjectList:
@@ -222,6 +613,13 @@ components:
             updated_at:
               type: string
               format: date-time
+            members:
+              type: array
+              description: >
+                Only on a single project's document, such as the one POST and
+                PUT answer with.
+              items:
+                $ref: '#/components/schemas/Member'
         relationships:
           type: object
           additionalProperties: false
@@ -257,6 +655,116 @@ components:
             self:
               type: string
               format: uri
+
+    ProjectDocument:
+      type: object
+      additionalProperties: false
+      required: [data, included, links]
+      properties:
+        data:
+          $ref: '#/components/schemas/Project'
+        included:
+          type: array
+          maxItems: 0
+          items: {}
+        links:
+          type: object
+          additionalProperties: false
+          required: [self]
+          properties:
+            self:
+              type: string
+              format: uri
+
+    Member:
+      type: object
+      additionalProperties: false
+      required: [email, role]
+      properties:
+        email:
+          type: string
+          format: email
+        role:
+          type: string
+          enum: [owner, admin, editor, viewer]
+
+    CreateProjectDocument:
+      type: object
+      additionalProperties: false
+      required: [data]
+      properties:
+        data:
+          type: object
+          additionalProperties: false
+          required: [type, attributes]
+          properties:
+            type:
+              type: string
+              enum: [projects]
+            attributes:
+              type: object
+              additionalProperties: false
+              required: [name]
+              properties:
+                name:
+                  type: string
+                  description: >
+                    As the person typed it. The project's name is its URL-safe
+                    form: lower case, with each run of other characters turned
+                    into one hyphen.
+                  example: Clinic Intake
+                description:
+                  type: string
+                  nullable: true
+                  maxLength: 240
+
+    PutProjectDocument:
+      type: object
+      additionalProperties: false
+      required: [data]
+      properties:
+        data:
+          type: object
+          additionalProperties: false
+          required: [type, attributes]
+          properties:
+            type:
+              type: string
+              enum: [projects]
+            id:
+              type: string
+              format: uuid
+              description: Must match the id in the path.
+            attributes:
+              type: object
+              additionalProperties: false
+              required: [name]
+              properties:
+                name:
+                  type: string
+                  pattern: '^[a-z0-9-]+$'
+                  maxLength: 255
+                description:
+                  type: string
+                  nullable: true
+                  maxLength: 240
+                members:
+                  type: array
+                  description: >
+                    Only when the PUT creates the project. Exactly one owner,
+                    and each email an existing user's.
+                  items:
+                    $ref: '#/components/schemas/Member'
+        meta:
+          type: object
+          additionalProperties: false
+          properties:
+            notify:
+              type: boolean
+              default: true
+              description: >
+                Only when the PUT creates the project: whether to email each
+                member added.
 
     ProjectIdentifier:
       type: object

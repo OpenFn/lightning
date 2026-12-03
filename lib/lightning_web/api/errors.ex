@@ -63,18 +63,25 @@ defmodule LightningWeb.API.Errors do
   `path:` lists the top-level request keys the request sent as path segments
   rather than in its body, so their errors name the segment: `path: [:key]`.
 
+  `under:` is where in the body the changeset's fields sit, for a body that
+  wraps them: `under: [:data, :attributes]` places a `name` error at
+  `#/data/attributes/name`.
+
   Raises `ArgumentError` for an error with no code, and for an error on a
   child the request didn't send, since neither can be placed in the request.
   """
-  @spec from_changeset(Changeset.t(), %{atom() => atom()}, path: [atom()]) ::
-          [entry()]
+  @spec from_changeset(Changeset.t(), %{atom() => atom()},
+          path: [atom()],
+          under: [segment()]
+        ) :: [entry()]
   def from_changeset(%Changeset{} = changeset, renames \\ %{}, opts \\ []) do
     path_keys = Keyword.get(opts, :path, [])
+    under = Keyword.get(opts, :under, [])
 
     changeset
     |> walk([], renames, nil)
     |> Enum.map(fn {location, error} ->
-      entry(in_path(location, path_keys), error)
+      entry(place(location, path_keys, under), error)
     end)
   end
 
@@ -91,8 +98,10 @@ defmodule LightningWeb.API.Errors do
   entry in the 422 like any other problem with the body. 409 is only for the
   state of the record the URL names.
   """
-  @spec problem(Changeset.t(), %{atom() => atom()}, path: [atom()]) ::
-          Problem.t()
+  @spec problem(Changeset.t(), %{atom() => atom()},
+          path: [atom()],
+          under: [segment()]
+        ) :: Problem.t()
   def problem(changeset, renames \\ %{}, opts \\ [])
 
   def problem(%Changeset{valid?: true}, _renames, _opts) do
@@ -335,11 +344,13 @@ defmodule LightningWeb.API.Errors do
       )
   end
 
-  defp in_path([key] = location, path_keys) do
-    if key in path_keys, do: {:path, to_string(key)}, else: location
+  # A key the request sent in the path names its segment; anything else sits
+  # in the body, under `under`.
+  defp place([key], path_keys, under) do
+    if key in path_keys, do: {:path, to_string(key)}, else: under ++ [key]
   end
 
-  defp in_path(location, _path_keys), do: location
+  defp place(location, _path_keys, under), do: under ++ location
 
   # assoc_constraint puts its error on the association, but the request sent
   # the foreign key, and an entry points at what the request sent.

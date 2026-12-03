@@ -111,6 +111,24 @@ defmodule LightningWeb.API.ErrorsTest do
              ]
     end
 
+    test "places every entry under the key a wrapped body sends the fields in, a child's too" do
+      changeset = project_with("", [:boss])
+
+      assert Errors.from_changeset(
+               changeset,
+               %{project_users: :members, owner: :members},
+               under: [:data, :attributes]
+             ) == [
+               entry_at("#/data/attributes/name", :required, "can't be blank"),
+               entry_at("#/data/attributes/members", :one_owner, @one_owner),
+               entry_at(
+                 "#/data/attributes/members/0/role",
+                 :not_allowed,
+                 "is invalid"
+               )
+             ]
+    end
+
     test "names the path segment for a top-level key the request sent in its path, and only there" do
       changeset = project_with("", [:boss])
 
@@ -118,6 +136,23 @@ defmodule LightningWeb.API.ErrorsTest do
                %{path: "name", code: :required, detail: "can't be blank"},
                entry_at("#/owner", :one_owner, @one_owner),
                entry_at("#/project_users/0/role", :not_allowed, "is invalid")
+             ]
+    end
+
+    test "names the path segment for a key sent in the path even when the body wraps the rest" do
+      changeset = project_with("", [:boss])
+
+      assert Errors.from_changeset(changeset, %{},
+               path: [:name],
+               under: [:data, :attributes]
+             ) == [
+               %{path: "name", code: :required, detail: "can't be blank"},
+               entry_at("#/data/attributes/owner", :one_owner, @one_owner),
+               entry_at(
+                 "#/data/attributes/project_users/0/role",
+                 :not_allowed,
+                 "is invalid"
+               )
              ]
     end
 
