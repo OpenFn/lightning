@@ -106,6 +106,9 @@ and this project adheres to
   smaller laptops, and the workflow editor's header and job editor toolbar no
   longer overlap when the panel is open.
   [#5285](https://github.com/OpenFn/lightning/pull/5285)
+- `.env.example` now names the CORS setting `CORS_ORIGIN`, the variable the app
+  reads. It said `CORS_ORIGINS`, which is ignored, so a copied line left every
+  origin allowed. If your environment sets `CORS_ORIGINS`, rename it.
 
 ### Security
 
