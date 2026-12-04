@@ -5,7 +5,6 @@ defmodule LightningWeb.API.V3.Me.MembershipsTest do
   import Lightning.Factories
 
   alias Lightning.Policies.ProjectUsers
-  alias Lightning.Projects
   alias Lightning.Scope
 
   @roles [:owner, :admin, :editor, :viewer]
@@ -37,9 +36,28 @@ defmodule LightningWeb.API.V3.Me.MembershipsTest do
                    "attributes" => %{
                      "role" => "owner",
                      "abilities" => %{
-                       "can_edit_workflows" => true,
-                       "can_run" => true,
-                       "can_manage_members" => true
+                       "access_project" => true,
+                       "add_project_user" => true,
+                       "create_channel" => true,
+                       "create_project_credential" => true,
+                       "create_workflow" => true,
+                       "delete_channel" => true,
+                       "delete_project" => true,
+                       "delete_workflow" => true,
+                       "edit_data_retention" => true,
+                       "edit_digest_alerts" => true,
+                       "edit_failure_alerts" => true,
+                       "edit_project" => true,
+                       "edit_run_settings" => true,
+                       "edit_workflow" => true,
+                       "initiate_github_sync" => true,
+                       "list_project_credentials" => true,
+                       "publish_template" => false,
+                       "remove_project_user" => true,
+                       "run_workflow" => true,
+                       "update_channel" => true,
+                       "write_github_connection" => true,
+                       "write_webhook_auth_method" => true
                      }
                    },
                    "relationships" => %{
@@ -191,9 +209,10 @@ defmodule LightningWeb.API.V3.Me.MembershipsTest do
         {:ok, scope} = Scope.fetch(user, project)
 
         expected =
-          Map.new(Projects.abilities(), fn {name, action} ->
-            {Atom.to_string(name), ProjectUsers.permitted?(action, scope)}
-          end)
+          Map.new(
+            ProjectUsers.actions(),
+            &{Atom.to_string(&1), ProjectUsers.permitted?(&1, scope)}
+          )
 
         assert by_project[project.id] == expected,
                "#{scope.role}: #{inspect(by_project[project.id])}, policy says #{inspect(expected)}"
@@ -216,9 +235,22 @@ defmodule LightningWeb.API.V3.Me.MembershipsTest do
       assert membership["attributes"]["role"] == "owner"
 
       assert membership["attributes"]["abilities"] ==
-               Map.new(Projects.abilities(), fn {name, _action} ->
-                 {Atom.to_string(name), false}
-               end)
+               Map.new(ProjectUsers.actions(), &{Atom.to_string(&1), false})
+    end
+
+    test "are listed in the OpenAPI, each a required boolean, exactly as the policy names its actions" do
+      %{"components" => %{"schemas" => %{"Abilities" => schema}}} =
+        YamlElixir.read_from_file!("openapi/lightning.yaml")
+
+      names =
+        ProjectUsers.actions() |> Enum.map(&Atom.to_string/1) |> Enum.sort()
+
+      assert Enum.sort(schema["required"]) == names
+      assert schema["properties"] |> Map.keys() |> Enum.sort() == names
+
+      assert schema["properties"] |> Map.values() |> Enum.uniq() == [
+               %{"type" => "boolean"}
+             ]
     end
   end
 end
