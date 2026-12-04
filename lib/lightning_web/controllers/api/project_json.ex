@@ -7,6 +7,7 @@ defmodule LightningWeb.API.ProjectJSON do
   import LightningWeb.API.Helpers
 
   alias Lightning.Projects.Environment
+  alias LightningWeb.API.UserJSON
   alias LightningWeb.Router.Helpers, as: Routes
 
   @fields ~w(name description requires_mfa retention_policy inserted_at updated_at)a
@@ -104,7 +105,7 @@ defmodule LightningWeb.API.ProjectJSON do
   end
 
   defp riders(project, :members),
-    do: Enum.map(project.project_users, &user(&1.user))
+    do: Enum.map(project.project_users, &UserJSON.member(&1.user))
 
   defp riders(_project, _name), do: []
 
@@ -115,8 +116,12 @@ defmodule LightningWeb.API.ProjectJSON do
       attributes: Map.take(workflow, [:name])
     }
 
-  # Abilities are left out: they are only ever the signed-in user's own.
-  defp membership(project_user) do
+  @doc """
+  A `project-membership` resource object: the member's `role` in the project,
+  and the project and user it joins. Abilities are left out: they are only ever
+  the signed-in user's own, which `LightningWeb.API.V3.MeJSON` adds.
+  """
+  def membership(project_user) do
     %{
       type: "project-membership",
       id: project_user.id,
@@ -127,13 +132,4 @@ defmodule LightningWeb.API.ProjectJSON do
       }
     }
   end
-
-  # Names and email only: a user's `role` is the instance role, and would tell
-  # members who the superusers are.
-  defp user(user),
-    do: %{
-      type: "users",
-      id: user.id,
-      attributes: Map.take(user, [:first_name, :last_name, :email])
-    }
 end

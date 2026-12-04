@@ -17,6 +17,8 @@ security:
 tags:
   - name: projects
     description: Projects the caller belongs to.
+  - name: me
+    description: The signed-in person, and what they may do in each project.
 
 paths:
   /api/projects:
@@ -420,6 +422,95 @@ paths:
           $ref: '#/components/responses/UnsupportedMediaType'
         '422':
           $ref: '#/components/responses/Invalid'
+        default:
+          $ref: '#/components/responses/Unexpected'
+
+  /api/v3/me:
+    get:
+      tags: [me]
+      operationId: getMe
+      summary: Read the signed-in person's account
+      responses:
+        '200':
+          description: The caller's account.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MeDocument'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          description: >
+            forbidden for the service account and a repo connection, whatever
+            their grants: only a person has an account of their own.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '406':
+          $ref: '#/components/responses/NotAcceptable'
+        default:
+          $ref: '#/components/responses/Unexpected'
+
+  /api/v3/me/memberships:
+    get:
+      tags: [me]
+      operationId: listMyMemberships
+      summary: List the signed-in person's project memberships
+      description: >
+        The caller's own memberships, in the projects GET /api/v3/projects
+        lists, ordered by project name. Each carries the abilities the project's
+        policy gives the caller there. In a project whose MFA requirement the
+        caller hasn't met, the membership is listed with every ability false.
+      parameters:
+        - name: page
+          in: query
+          description: >
+            Read as its leading number. A value below 1, or one with no number,
+            is ignored.
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: page_size
+          in: query
+          description: >
+            Read as its leading number. A value below 1, or one with no number,
+            is ignored. The server cuts a value above 100 to 100, and the page
+            links and meta carry the size applied.
+          schema:
+            type: integer
+            minimum: 1
+            default: 10
+      responses:
+        '200':
+          description: A page of memberships.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MyMembershipList'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          description: >
+            forbidden for the service account and a repo connection, whatever
+            their grants: only a person has an account of their own.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '406':
+          $ref: '#/components/responses/NotAcceptable'
         default:
           $ref: '#/components/responses/Unexpected'
 
@@ -856,24 +947,164 @@ components:
               type: string
               enum: [owner, admin, editor, viewer]
         relationships:
+          $ref: '#/components/schemas/ProjectMembershipRelationships'
+
+    ProjectMembershipRelationships:
+      type: object
+      additionalProperties: false
+      required: [project, user]
+      properties:
+        project:
           type: object
           additionalProperties: false
-          required: [project, user]
+          required: [data]
           properties:
-            project:
-              type: object
-              additionalProperties: false
-              required: [data]
-              properties:
-                data:
-                  $ref: '#/components/schemas/ProjectIdentifier'
-            user:
-              type: object
-              additionalProperties: false
-              required: [data]
-              properties:
-                data:
-                  $ref: '#/components/schemas/UserIdentifier'
+            data:
+              $ref: '#/components/schemas/ProjectIdentifier'
+        user:
+          type: object
+          additionalProperties: false
+          required: [data]
+          properties:
+            data:
+              $ref: '#/components/schemas/UserIdentifier'
+
+    MyMembershipList:
+      type: object
+      additionalProperties: false
+      required: [data, included, links, meta]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/MyMembership'
+        included:
+          type: array
+          description: Always empty; this route takes no include.
+          maxItems: 0
+          items: {}
+        meta:
+          $ref: '#/components/schemas/PageMeta'
+        links:
+          $ref: '#/components/schemas/PageLinks'
+
+    MyMembership:
+      type: object
+      description: >
+        One of the signed-in person's memberships, with the same id as the
+        project-membership include=members gives, and what it lets them do.
+      additionalProperties: false
+      required: [type, id, attributes, relationships]
+      properties:
+        type:
+          type: string
+          enum: [project-membership]
+        id:
+          type: string
+          format: uuid
+        attributes:
+          type: object
+          additionalProperties: false
+          required: [role, abilities]
+          properties:
+            role:
+              type: string
+              enum: [owner, admin, editor, viewer]
+            abilities:
+              $ref: '#/components/schemas/Abilities'
+        relationships:
+          $ref: '#/components/schemas/ProjectMembershipRelationships'
+
+    Abilities:
+      type: object
+      description: >
+        What the signed-in person may do in the project, each the answer of
+        Lightning's project policy, whatever the reason (role, unmet MFA). New
+        keys may be added; renaming or removing one is a breaking change.
+      additionalProperties: false
+      required:
+        - can_edit_project
+        - can_edit_workflows
+        - can_run
+        - can_manage_members
+      properties:
+        can_edit_project:
+          type: boolean
+        can_edit_workflows:
+          type: boolean
+        can_run:
+          type: boolean
+        can_manage_members:
+          type: boolean
+
+    MeDocument:
+      type: object
+      additionalProperties: false
+      required: [data, links]
+      properties:
+        data:
+          $ref: '#/components/schemas/Me'
+        links:
+          $ref: '#/components/schemas/SelfLink'
+
+    Me:
+      type: object
+      description: >
+        The signed-in person: the users resource, with what only they see of
+        themselves added: their instance role, whether MFA is set up, and
+        whether they are support staff.
+      additionalProperties: false
+      required: [type, id, attributes, relationships, links]
+      properties:
+        type:
+          type: string
+          enum: [users]
+        id:
+          type: string
+          format: uuid
+        attributes:
+          type: object
+          additionalProperties: false
+          required:
+            [email, first_name, last_name, mfa_enabled, role, support_user]
+          properties:
+            email:
+              type: string
+              format: email
+            first_name:
+              type: string
+              nullable: true
+            last_name:
+              type: string
+              nullable: true
+            mfa_enabled:
+              type: boolean
+              nullable: true
+              description: Only true counts as set up.
+            role:
+              type: string
+              enum: [user, superuser]
+            support_user:
+              type: boolean
+              nullable: true
+              description: >
+                Whether the person is support staff, who may open a project that
+                allows support access without being its member. Only true
+                counts.
+        relationships:
+          type: object
+          additionalProperties: false
+        links:
+          $ref: '#/components/schemas/SelfLink'
+
+    SelfLink:
+      type: object
+      additionalProperties: false
+      required: [self]
+      properties:
+        self:
+          type: string
+          format: uri
 
     User:
       type: object
@@ -896,8 +1127,10 @@ components:
           properties:
             first_name:
               type: string
+              nullable: true
             last_name:
               type: string
+              nullable: true
             email:
               type: string
               format: email
