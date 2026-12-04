@@ -90,6 +90,68 @@ defmodule LightningWeb.API.V3.Projects.ReadingTest do
     end
   end
 
+  describe "listing, for support staff" do
+    test "lists their own projects and every live, top-level one that allows support access, once each, by name, with includes",
+         %{conn: conn} do
+      support = insert(:user, support_user: true)
+      other = insert(:user)
+
+      own =
+        insert(:project,
+          name: "alpha",
+          allow_support_access: true,
+          project_users: [%{user: support, role: :viewer}]
+        )
+
+      supported =
+        insert(:project,
+          name: "bravo",
+          allow_support_access: true,
+          project_users: [%{user: other, role: :owner}]
+        )
+
+      insert(:project, name: "charlie", project_users: [%{user: other}])
+
+      insert(:project,
+        name: "delta",
+        allow_support_access: true,
+        scheduled_deletion: DateTime.utc_now()
+      )
+
+      insert(:project,
+        name: "echo",
+        allow_support_access: true,
+        parent: supported
+      )
+
+      [membership] = supported.project_users
+
+      %{"data" => data} =
+        conn
+        |> assign_bearer(support)
+        |> get(~p"/api/v3/projects?include=members")
+        |> json_response(200)
+
+      assert Enum.map(data, & &1["id"]) == [own.id, supported.id]
+
+      assert List.last(data)["relationships"] == %{
+               "members" => %{
+                 "data" => [
+                   %{"type" => "project-membership", "id" => membership.id}
+                 ]
+               }
+             }
+    end
+
+    test "a person who isn't support staff doesn't see a project that allows support access",
+         %{conn: conn} do
+      insert(:project, allow_support_access: true)
+
+      assert %{"data" => []} =
+               conn |> get(~p"/api/v3/projects") |> json_response(200)
+    end
+  end
+
   describe "reading one" do
     test "answers with the project and its members, linked under /api/v3 without the request's query",
          %{conn: conn, user: user} do

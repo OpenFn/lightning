@@ -82,6 +82,34 @@ defmodule LightningWeb.API.RunControllerIndexTest do
                [run.id]
     end
 
+    test "lists a support user's runs in every project that allows support access, sandboxes included",
+         %{conn: conn} do
+      support = insert(:user, support_user: true)
+      supported = insert(:project, allow_support_access: true)
+
+      sandbox =
+        insert(:project, parent: supported, allow_support_access: true)
+
+      run = insert_run(supported)
+      sandbox_run = insert_run(sandbox)
+      insert_run(insert(:project))
+
+      assert conn
+             |> assign_bearer(support)
+             |> get(~p"/api/runs")
+             |> ids()
+             |> Enum.sort() ==
+               Enum.sort([run.id, sandbox_run.id])
+    end
+
+    test "lists none of a support project's runs to a person who isn't support staff",
+         %{conn: conn} do
+      insert_run(insert(:project, allow_support_access: true))
+
+      assert conn |> assign_bearer(insert(:user)) |> get(~p"/api/runs") |> ids() ==
+               []
+    end
+
     test "narrows by inserted_after", %{conn: conn, project: project} do
       insert_run(project, inserted_at: ~U[2024-01-01 10:00:00Z])
       new = insert_run(project, inserted_at: ~U[2024-01-01 12:00:00Z])

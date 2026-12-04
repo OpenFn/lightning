@@ -16,7 +16,9 @@ security:
   - session: []
 tags:
   - name: projects
-    description: Projects the caller belongs to.
+    description: >
+      Projects the caller belongs to and, to support staff, those that allow
+      support access.
   - name: me
     description: The signed-in person, and what they may do in each project.
 
@@ -27,9 +29,10 @@ paths:
       operationId: listProjects
       summary: List the caller's projects
       description: >
-        A page of the live, top-level projects the caller belongs to, by name.
-        include adds each project's workflows or memberships, as JSON:API
-        relationships with the records in included.
+        A page of the live, top-level projects the caller belongs to, by name,
+        and to support staff every live, top-level project that allows support
+        access too. include adds each project's workflows or memberships, as
+        JSON:API relationships with the records in included.
       parameters:
         - name: include
           in: query
@@ -463,10 +466,13 @@ paths:
       operationId: listMyMemberships
       summary: List the signed-in person's project memberships
       description: >
-        The caller's own memberships, in the projects GET /api/v3/projects
+        The caller's memberships, one in each project GET /api/v3/projects
         lists, ordered by project name. Each carries the abilities the project's
         policy gives the caller there. In a project whose MFA requirement the
         caller hasn't met, the membership is listed with every ability false.
+        Support staff also get one with role support in each project they reach
+        through support access alone; where they hold a membership too, that
+        membership is listed instead.
       parameters:
         - name: page
           in: query
@@ -992,7 +998,9 @@ components:
       type: object
       description: >
         One of the signed-in person's memberships, with the same id as the
-        project-membership include=members gives, and what it lets them do.
+        project-membership include=members gives, and what it lets them do. A
+        support membership (role support) has no such record: its id is the
+        project's.
       additionalProperties: false
       required: [type, id, attributes, relationships]
       properties:
@@ -1002,6 +1010,8 @@ components:
         id:
           type: string
           format: uuid
+          description: >
+            The membership's id, or the project's id when role is support.
         attributes:
           type: object
           additionalProperties: false
@@ -1009,7 +1019,10 @@ components:
           properties:
             role:
               type: string
-              enum: [owner, admin, editor, viewer]
+              enum: [owner, admin, editor, viewer, support]
+              description: >
+                The caller's role in the project, or support for support staff
+                reaching it through support access alone.
             abilities:
               $ref: '#/components/schemas/Abilities'
         relationships:

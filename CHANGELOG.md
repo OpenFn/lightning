@@ -60,6 +60,12 @@ and this project adheres to
   `can_edit_workflows`, `can_run` and `can_manage_members`. People only: the
   service account and a repo connection get 403.
   [#5299](https://github.com/OpenFn/lightning/pull/5299)
+- Support staff see every project that allows support access in the API's lists
+  across projects, as the dashboard lists them: `GET /api/projects` and
+  `GET /api/v3/projects` (live, top-level ones), and the workflows, jobs, runs,
+  work orders and log lines lists (sandboxes too). `GET /api/v3/me/memberships`
+  gives each such project a membership with role `support` and the project's id;
+  where they also hold a membership, that one is listed instead.
 - `GET /api/projects` takes `include=workflows,members` and returns each
   project's workflows and members alongside it. The list also gives
   `meta.total_entries`, and projects now carry `inserted_at` and `updated_at`,
