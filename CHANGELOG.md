@@ -95,6 +95,10 @@ and this project adheres to
 
 ### Fixed
 
+- A sandbox you're a collaborator on now shows on the Projects page even if
+  you're not on its parent project, marked with the sandbox icon. Before, you
+  could only reach it through the project picker.
+  [#5007](https://github.com/OpenFn/lightning/issues/5007)
 - Collaborator cursor labels in the job editor show names with quotes or
   backslashes as written, and each collaborator's cursor color now comes from
   their user ID, so it is the same on every screen.
