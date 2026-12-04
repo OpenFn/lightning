@@ -1018,28 +1018,23 @@ components:
     Abilities:
       type: object
       description: >
-        What the signed-in person may do in the project: each key is an action
-        of Lightning's project policy, under its own name, with the policy's
-        answer, whatever the reason (role, unmet MFA). access_project is false
-        only when the person hasn't met the project's MFA requirement. New keys
-        may be added; renaming or removing one is a breaking change.
+        What the signed-in person may do in the project, each the answer of
+        Lightning's project policy, whatever the reason (role, unmet MFA). New
+        keys may be added; renaming or removing one is a breaking change.
       additionalProperties: false
       required:
-        - access_project
-        - edit_project
-        - edit_workflow
-        - run_workflow
-        - add_project_user
+        - can_edit_project
+        - can_edit_workflows
+        - can_run
+        - can_manage_members
       properties:
-        access_project:
+        can_edit_project:
           type: boolean
-        edit_project:
+        can_edit_workflows:
           type: boolean
-        edit_workflow:
+        can_run:
           type: boolean
-        run_workflow:
-          type: boolean
-        add_project_user:
+        can_manage_members:
           type: boolean
 
     MeDocument:

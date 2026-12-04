@@ -1217,35 +1217,32 @@ defmodule Lightning.Projects do
      )}
   end
 
-  # The project actions the API reports as each membership's `abilities`,
-  # under their own names. Each one is an API key, so renaming or removing one
-  # is a breaking API change; adding one is not.
+  # Each membership's `abilities`: the name the API sends, and the
+  # `Lightning.Policies.ProjectUsers` action that answers it. The names are API
+  # keys, so renaming or removing one breaks clients; adding one doesn't. The
+  # actions can be renamed freely, as long as this list follows.
   @abilities [
-    :access_project,
-    :edit_project,
-    :edit_workflow,
-    :run_workflow,
-    :add_project_user
+    can_edit_project: :edit_project,
+    can_edit_workflows: :edit_workflow,
+    can_run: :run_workflow,
+    can_manage_members: :add_project_user
   ]
 
   @doc """
-  The `Lightning.Policies.ProjectUsers` actions `paginate_memberships_for/2`
-  answers for each membership, as its `abilities`.
+  Each ability `paginate_memberships_for/2` answers for a membership, with the
+  `Lightning.Policies.ProjectUsers` action that answers it.
   """
-  @spec abilities() :: [ProjectUsers.actions()]
+  @spec abilities() :: keyword(ProjectUsers.actions())
   def abilities, do: @abilities
 
   @doc """
   A page of the caller's own memberships, in the projects
   `paginate_projects_for/3` lists them (live and top-level), by project name.
 
-  Each entry is `{project_user, abilities}`, where `abilities` maps each
-  action in `abilities/0` to its answer on the caller's scope in that project.
-  A project whose MFA the caller hasn't met answers `false` to each, so for
-  these memberships `access_project: false` means exactly that the caller is
-  blocked by MFA: every listed row gives standing, and no listed project is
-  scheduled for deletion. The scopes are read in one query, whatever the page
-  size.
+  Each entry is `{project_user, abilities}`, where `abilities` maps each name
+  in `abilities/0` to its action's answer on the caller's scope in that
+  project. A project whose MFA the caller hasn't met answers `false` to each.
+  The scopes are read in one query, whatever the page size.
   """
   @spec paginate_memberships_for(Scope.t(), keyword()) :: Scrivener.Page.t()
   def paginate_memberships_for(%Scope{actor: %User{id: user_id}} = scope, page) do
@@ -1269,7 +1266,10 @@ defmodule Lightning.Projects do
   end
 
   defp abilities_in(project_scope),
-    do: Map.new(@abilities, &{&1, ProjectUsers.permitted?(&1, project_scope)})
+    do:
+      Map.new(@abilities, fn {name, action} ->
+        {name, ProjectUsers.permitted?(action, project_scope)}
+      end)
 
   defp live_top_level(project_ids) do
     from(p in Project,

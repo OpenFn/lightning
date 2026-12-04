@@ -17,12 +17,6 @@ defmodule Lightning.Policies.ProjectUsers do
   `@editor_actions`. It inherits the guards; there is nothing to remember.
 
   We deny by default: an action in none of the lists is refused.
-
-  The actions in `Lightning.Projects.abilities/0` are also API keys: the
-  `abilities` the API sends on each of the signed-in user's memberships
-  (`GET /api/v3/me/memberships`), under their own names. Renaming or removing
-  one of those is a breaking API change; a test fails when one of them is no
-  longer an action here.
   """
   @behaviour Bodyguard.Policy
 

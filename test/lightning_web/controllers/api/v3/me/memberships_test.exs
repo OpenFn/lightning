@@ -37,11 +37,10 @@ defmodule LightningWeb.API.V3.Me.MembershipsTest do
                    "attributes" => %{
                      "role" => "owner",
                      "abilities" => %{
-                       "access_project" => true,
-                       "edit_project" => true,
-                       "edit_workflow" => true,
-                       "run_workflow" => true,
-                       "add_project_user" => true
+                       "can_edit_project" => true,
+                       "can_edit_workflows" => true,
+                       "can_run" => true,
+                       "can_manage_members" => true
                      }
                    },
                    "relationships" => %{
@@ -193,15 +192,9 @@ defmodule LightningWeb.API.V3.Me.MembershipsTest do
         {:ok, scope} = Scope.fetch(user, project)
 
         expected =
-          Map.new(
-            Projects.abilities(),
-            &{Atom.to_string(&1), ProjectUsers.permitted?(&1, scope)}
-          )
-
-        # Every listed membership gives standing, so only MFA closes the
-        # project to its member.
-        assert expected["access_project"] ==
-                 not ProjectUsers.blocked_by_mfa?(scope)
+          Map.new(Projects.abilities(), fn {name, action} ->
+            {Atom.to_string(name), ProjectUsers.permitted?(action, scope)}
+          end)
 
         assert by_project[project.id] == expected,
                "#{scope.role}: #{inspect(by_project[project.id])}, policy says #{inspect(expected)}"
@@ -224,22 +217,24 @@ defmodule LightningWeb.API.V3.Me.MembershipsTest do
       assert membership["attributes"]["role"] == "owner"
 
       assert membership["attributes"]["abilities"] ==
-               Map.new(Projects.abilities(), &{Atom.to_string(&1), false})
-
-      {:ok, scope} = Scope.fetch(user, project)
-      assert ProjectUsers.blocked_by_mfa?(scope)
+               Map.new(Projects.abilities(), fn {name, _action} ->
+                 {Atom.to_string(name), false}
+               end)
     end
 
-    test "are each an action the project policy decides, so renaming one fails here" do
-      assert Projects.abilities() -- ProjectUsers.actions() == []
+    test "are each answered by an action the project policy decides, so renaming one fails here" do
+      assert Keyword.values(Projects.abilities()) -- ProjectUsers.actions() == []
     end
 
-    test "are listed in the OpenAPI, each a required boolean, under the action's name" do
+    test "are listed in the OpenAPI, each a required boolean" do
       %{"components" => %{"schemas" => %{"Abilities" => schema}}} =
         YamlElixir.read_from_file!("openapi/lightning.yaml")
 
       names =
-        Projects.abilities() |> Enum.map(&Atom.to_string/1) |> Enum.sort()
+        Projects.abilities()
+        |> Keyword.keys()
+        |> Enum.map(&Atom.to_string/1)
+        |> Enum.sort()
 
       assert Enum.sort(schema["required"]) == names
       assert schema["properties"] |> Map.keys() |> Enum.sort() == names
