@@ -7,6 +7,7 @@ defmodule Lightning.SentryEventFilter do
     Phoenix.NotAcceptableError,
     Phoenix.Router.NoRouteError,
     Plug.Conn.InvalidQueryError,
+    Plug.CSRFProtection.InvalidCSRFTokenError,
     Plug.Parsers.BadEncodingError,
     Plug.Parsers.ParseError,
     Plug.Parsers.RequestTooLargeError,

@@ -19,12 +19,15 @@ defmodule LightningWeb.Router do
                  {LightningWeb.Layouts, :root}
                )
 
+  # CSRFProtectionWithFallback runs Plug.CSRFProtection unchanged and only
+  # turns its failure into a redirect, which Sobelow can't see.
+  # sobelow_skip ["Config.CSRF"]
   pipeline :browser do
     plug :accepts, ["html"]
     plug :fetch_session
     plug :fetch_live_flash
     plug :put_root_layout, @root_layout
-    plug :protect_from_forgery
+    plug LightningWeb.Plugs.CSRFProtectionWithFallback
     plug :put_secure_browser_headers
     plug :fetch_current_user
     plug LightningWeb.Plugs.FirstSetup

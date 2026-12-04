@@ -113,9 +113,16 @@ and this project adheres to
 - `.env.example` now names the CORS setting `CORS_ORIGIN`, the variable the app
   reads. It said `CORS_ORIGINS`, which is ignored, so a copied line left every
   origin allowed. If your environment sets `CORS_ORIGINS`, rename it.
+- Submitting a form with an expired security token, such as a log-in form
+  re-submitted after pressing back or left open in a second tab, now takes you
+  back to the page you were on (or the log-in page) with "This form has expired.
+  Please try again." instead of a "Forbidden" error page.
+  [#4809](https://github.com/OpenFn/lightning/issues/4809)
 
 ### Security
 
+- Bumps yaml_elixir to 2.13.0 for CVE-2026-140436, where a YAML file with nested
+  aliases could use up the server's memory.
 - Removes the unused MDEx Markdown library, and with it the advisories published
   for MDEx 0.13.3 (CVE-2026-136129, CVE-2026-134916, CVE-2026-136268,
   CVE-2026-136130 and CVE-2026-131906). Nothing has called it since the legacy
