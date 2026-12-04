@@ -23,6 +23,7 @@ import type { AwarenessStoreInstance } from '../../../../js/collaborative-editor
 import { createAwarenessStore } from '../../../../js/collaborative-editor/stores/createAwarenessStore';
 import type { AwarenessUser } from '../../../../js/collaborative-editor/types/awareness';
 import { RemoteCursors } from '../../../../js/collaborative-editor/components/diagram/RemoteCursor';
+import { generateUserColor } from '../../../../js/collaborative-editor/utils/userColor';
 
 // Mock the @xyflow/react hooks
 vi.mock('@xyflow/react', async () => {
@@ -249,7 +250,7 @@ describe('RemoteCursors', () => {
     expect(screen.getByText('Charlie')).toBeInTheDocument();
   });
 
-  test('applies user color to cursor', () => {
+  test('colors the cursor from the user ID', () => {
     const users: AwarenessUser[] = [
       {
         clientId: 1,
@@ -265,14 +266,15 @@ describe('RemoteCursors', () => {
     setAwarenessUsers(users);
 
     const { container } = renderWithProviders(<RemoteCursors />);
+    const color = generateUserColor('user-1');
 
     // Check that the SVG path has the fill color
     const svg = container.querySelector('svg path');
-    expect(svg).toHaveAttribute('fill', '#FF0000');
+    expect(svg).toHaveAttribute('fill', color);
 
     // Check that the label div has the background color
     const labelDiv = container.querySelector('.text-xs.font-medium.text-white');
-    expect(labelDiv).toHaveStyle({ backgroundColor: 'rgb(255, 0, 0)' });
+    expect(labelDiv).toHaveStyle({ backgroundColor: color });
   });
 
   test('cursor has correct CSS classes for pointer-events-none', () => {

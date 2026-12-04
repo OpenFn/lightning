@@ -95,6 +95,10 @@ and this project adheres to
 
 ### Fixed
 
+- Collaborator cursor labels in the job editor show names with quotes or
+  backslashes as written, and each collaborator's cursor color now comes from
+  their user ID, so it is the same on every screen.
+  [#5300](https://github.com/OpenFn/lightning/pull/5300)
 - A form that loses a save race with another user, or saves a record someone
   else deleted, shows a message instead of crashing.
   [#5272](https://github.com/OpenFn/lightning/pull/5272)
