@@ -118,6 +118,7 @@ and this project adheres to
 
 - Bumps yaml_elixir to 2.13.0 for CVE-2026-140436, where a YAML file with nested
   aliases could use up the server's memory.
+  [#5303](https://github.com/OpenFn/lightning/pull/5303)
 - Removes the unused MDEx Markdown library, and with it the advisories published
   for MDEx 0.13.3 (CVE-2026-136129, CVE-2026-134916, CVE-2026-136268,
   CVE-2026-136130 and CVE-2026-131906). Nothing has called it since the legacy
