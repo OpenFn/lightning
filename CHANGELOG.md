@@ -113,9 +113,15 @@ and this project adheres to
 - `.env.example` now names the CORS setting `CORS_ORIGIN`, the variable the app
   reads. It said `CORS_ORIGINS`, which is ignored, so a copied line left every
   origin allowed. If your environment sets `CORS_ORIGINS`, rename it.
+- Pressing Cmd+Enter (Ctrl+Enter) in the GitHub "Save and sync" dialog now only
+  saves and syncs. It no longer also runs the workflow behind the dialog, and
+  Cmd+Shift+Enter no longer opens the run panel while the dialog is open.
+  [#4836](https://github.com/OpenFn/lightning/issues/4836)
 
 ### Security
 
+- Bumps yaml_elixir to 2.13.0 for CVE-2026-140436, where a YAML file with nested
+  aliases could use up the server's memory.
 - Removes the unused MDEx Markdown library, and with it the advisories published
   for MDEx 0.13.3 (CVE-2026-136129, CVE-2026-134916, CVE-2026-136268,
   CVE-2026-136130 and CVE-2026-131906). Nothing has called it since the legacy
