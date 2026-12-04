@@ -95,6 +95,10 @@ and this project adheres to
 
 ### Fixed
 
+- Collaborator cursor labels in the job editor show names with quotes or
+  backslashes as written, and each collaborator's cursor color now comes from
+  their user ID, so it is the same on every screen.
+  [#5300](https://github.com/OpenFn/lightning/pull/5300)
 - A form that loses a save race with another user, or saves a record someone
   else deleted, shows a message instead of crashing.
   [#5272](https://github.com/OpenFn/lightning/pull/5272)
@@ -106,6 +110,9 @@ and this project adheres to
   smaller laptops, and the workflow editor's header and job editor toolbar no
   longer overlap when the panel is open.
   [#5285](https://github.com/OpenFn/lightning/pull/5285)
+- `.env.example` now names the CORS setting `CORS_ORIGIN`, the variable the app
+  reads. It said `CORS_ORIGINS`, which is ignored, so a copied line left every
+  origin allowed. If your environment sets `CORS_ORIGINS`, rename it.
 - Submitting a form with an expired security token, such as a log-in form
   re-submitted after pressing back or left open in a second tab, now takes you
   back to the page you were on (or the log-in page) with "This form has expired.
