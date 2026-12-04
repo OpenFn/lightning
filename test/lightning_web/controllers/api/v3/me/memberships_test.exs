@@ -169,6 +169,114 @@ defmodule LightningWeb.API.V3.Me.MembershipsTest do
     end
   end
 
+  describe "listing, for support staff" do
+    setup %{conn: conn} do
+      support = insert(:user, support_user: true)
+      %{conn: session_conn(conn, support), support: support}
+    end
+
+    test "answers a project reached by support access alone as a support membership with the project's id",
+         %{conn: conn, support: support} do
+      project =
+        insert(:project,
+          allow_support_access: true,
+          project_users: [%{user: insert(:user), role: :owner}]
+        )
+
+      {:ok, scope} = Scope.fetch(support, project)
+
+      assert %{"data" => [membership]} = memberships(conn)
+
+      assert membership == %{
+               "type" => "project-membership",
+               "id" => project.id,
+               "attributes" => %{
+                 "role" => "support",
+                 "abilities" =>
+                   Map.new(Projects.abilities(), fn {name, action} ->
+                     {Atom.to_string(name),
+                      ProjectUsers.permitted?(action, scope)}
+                   end)
+               },
+               "relationships" => %{
+                 "project" => %{
+                   "data" => %{"type" => "projects", "id" => project.id}
+                 },
+                 "user" => %{"data" => %{"type" => "users", "id" => support.id}}
+               }
+             }
+
+      assert membership["attributes"]["abilities"] == %{
+               "can_edit_project" => false,
+               "can_edit_workflows" => true,
+               "can_run" => true,
+               "can_manage_members" => false
+             }
+    end
+
+    test "a membership row wins over support access", %{
+      conn: conn,
+      support: support
+    } do
+      project =
+        insert(:project,
+          allow_support_access: true,
+          project_users: [%{user: support, role: :viewer}]
+        )
+
+      [row] = project.project_users
+
+      assert %{"data" => [membership]} = memberships(conn)
+      assert membership["id"] == row.id
+      assert membership["attributes"]["role"] == "viewer"
+
+      assert membership["attributes"]["abilities"] == %{
+               "can_edit_project" => false,
+               "can_edit_workflows" => false,
+               "can_run" => false,
+               "can_manage_members" => false
+             }
+    end
+
+    test "lists memberships in exactly the projects /api/v3/projects lists them in",
+         %{conn: conn, support: support} do
+      live = insert(:project, name: "c", allow_support_access: true)
+      insert(:project, name: "a", project_users: [%{user: support}])
+      insert(:project, name: "b")
+
+      insert(:project,
+        allow_support_access: true,
+        scheduled_deletion: DateTime.utc_now()
+      )
+
+      insert(:project, allow_support_access: true, parent: live)
+
+      project_ids =
+        for %{"id" => id} <-
+              conn
+              |> get(~p"/api/v3/projects")
+              |> json_response(200)
+              |> Map.fetch!("data"),
+            do: id
+
+      membership_project_ids =
+        for %{"relationships" => %{"project" => %{"data" => %{"id" => id}}}} <-
+              memberships(conn)["data"],
+            do: id
+
+      assert length(project_ids) == 2
+      assert membership_project_ids == project_ids
+    end
+
+    test "a person who isn't support staff gets nothing from support access",
+         %{user: user} do
+      insert(:project, allow_support_access: true)
+
+      assert %{"data" => []} =
+               build_conn() |> session_conn(user) |> memberships()
+    end
+  end
+
   describe "abilities" do
     test "each equals the policy's answer for its action, for every role", %{
       conn: conn,

@@ -61,6 +61,25 @@ defmodule LightningWeb.API.Workflows.ReadingTest do
       refute other_workflow.id in workflow_ids
     end
 
+    test "lists a support user the workflows of every project that allows support access, and a person who isn't support staff none of them",
+         %{conn: conn} do
+      supported = insert(:project, allow_support_access: true)
+      workflow = insert(:workflow, project: supported)
+      insert(:trigger, workflow: workflow)
+
+      ids = fn user ->
+        conn
+        |> assign_bearer(user)
+        |> get(~p"/api/workflows")
+        |> json_response(200)
+        |> Map.fetch!("workflows")
+        |> Enum.map(& &1["id"])
+      end
+
+      assert ids.(insert(:user, support_user: true)) == [workflow.id]
+      assert ids.(insert(:user)) == []
+    end
+
     test "narrows to one project by the project_id query parameter or by the nested route",
          %{conn: conn, user: user} do
       project1 =

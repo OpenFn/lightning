@@ -1131,8 +1131,12 @@ defmodule Lightning.Projects do
 
   @doc """
   The ids of the projects the caller may list: a repo connection's own project,
-  every project to an operator, and otherwise those the caller is a member of.
-  A superuser is a member like anyone else here. For use in a `subquery/1`.
+  every project to an operator, and otherwise those the caller is a member of,
+  plus, to a support user, every project that allows support access, sandboxes
+  included, as `Lightning.Scope` lets them open each. A superuser is a member
+  like anyone else here. Every list across projects (projects, memberships,
+  workflows, jobs, runs, work orders, log lines) reads this one rule. For use
+  in a `subquery/1`.
   """
   @spec visible_project_ids(Scope.t()) :: Ecto.Query.t()
   def visible_project_ids(%Scope{actor: %ProjectRepoConnection{project_id: id}}),
@@ -1140,6 +1144,11 @@ defmodule Lightning.Projects do
 
   def visible_project_ids(%Scope{instance_role: :operator}),
     do: from(p in Project, select: p.id)
+
+  def visible_project_ids(%Scope{support_user?: true, actor: %User{} = user}),
+    do:
+      from(p in Project, where: p.allow_support_access, select: p.id)
+      |> union(^member_project_ids_query(user))
 
   def visible_project_ids(%Scope{actor: %User{} = user}),
     do: member_project_ids_query(user)
@@ -1152,7 +1161,8 @@ defmodule Lightning.Projects do
       )
 
   @doc """
-  A page of the live, top-level projects the caller may list, by name.
+  A page of the live, top-level projects the caller may list
+  (`visible_project_ids/1`), by name.
 
   `include` names what to load on the projects of the page the caller may
   open: `:workflows`, their live workflows by name, and `:members`, their
@@ -1236,34 +1246,49 @@ defmodule Lightning.Projects do
   def abilities, do: @abilities
 
   @doc """
-  A page of the caller's own memberships, in the projects
-  `paginate_projects_for/3` lists them (live and top-level), by project name.
+  A page of the caller's memberships, one in each project
+  `paginate_projects_for/3` lists, by project name.
 
-  Each entry is `{project_user, abilities}`, where `abilities` maps each name
-  in `abilities/0` to its action's answer on the caller's scope in that
-  project. A project whose MFA the caller hasn't met answers `false` to each.
-  The scopes are read in one query, whatever the page size.
+  Each entry is `{membership, abilities}`. The membership is the caller's
+  `%ProjectUser{}` row, or, in a project a support user reaches through support
+  access alone, a map with the `ProjectUser` fields the API sends: `role:
+  :support`, and the project's id as its `id`, since there is no row. A row wins
+  over support access, as it does in the policy.
+
+  `abilities` maps each name in `abilities/0` to its action's answer on the
+  caller's scope in that project. A project whose MFA the caller hasn't met
+  answers `false` to each. The scopes are read in one query, whatever the page
+  size.
   """
   @spec paginate_memberships_for(Scope.t(), keyword()) :: Scrivener.Page.t()
   def paginate_memberships_for(%Scope{actor: %User{id: user_id}} = scope, page) do
     page =
-      from(pu in ProjectUser,
-        join: p in assoc(pu, :project),
-        where:
-          pu.user_id == ^user_id and is_nil(p.scheduled_deletion) and
-            is_nil(p.parent_id),
-        order_by: [p.name, p.id]
+      from(p in live_top_level(visible_project_ids(scope)),
+        left_join: pu in ProjectUser,
+        on: pu.project_id == p.id and pu.user_id == ^user_id,
+        select: {p.id, pu}
       )
       |> Repo.paginate(page)
 
-    scopes = Scope.fetch_all(scope, Enum.map(page.entries, & &1.project_id))
+    scopes = Scope.fetch_all(scope, Enum.map(page.entries, &elem(&1, 0)))
 
     %{
       page
       | entries:
-          Enum.map(page.entries, &{&1, abilities_in(scopes[&1.project_id])})
+          Enum.map(page.entries, fn {project_id, project_user} ->
+            {project_user || support_membership(project_id, user_id),
+             abilities_in(scopes[project_id])}
+          end)
     }
   end
+
+  defp support_membership(project_id, user_id),
+    do: %{
+      id: project_id,
+      project_id: project_id,
+      user_id: user_id,
+      role: :support
+    }
 
   defp abilities_in(project_scope),
     do:
@@ -1277,7 +1302,7 @@ defmodule Lightning.Projects do
         p.id in subquery(project_ids) and
           is_nil(p.scheduled_deletion) and
           is_nil(p.parent_id),
-      order_by: p.name
+      order_by: [p.name, p.id]
     )
   end
 

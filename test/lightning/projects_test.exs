@@ -5232,10 +5232,10 @@ defmodule Lightning.ProjectsTest do
       %{user: user, member_of: member_of, other: other}
     end
 
-    test "is the projects a person is a member of", %{
-      user: user,
-      member_of: member_of
-    } do
+    test "is the projects a person is a member of, not those that allow support access",
+         %{user: user, member_of: member_of} do
+      insert(:project, allow_support_access: true)
+
       assert visible_ids(Scope.new(user)) == MapSet.new([member_of.id])
     end
 
@@ -5255,6 +5255,18 @@ defmodule Lightning.ProjectsTest do
 
       assert visible_ids(Scope.new(account)) ==
                MapSet.new([member_of.id, other.id])
+    end
+
+    test "is the projects a support user is a member of, and every project that allows support access, sandboxes included",
+         %{member_of: member_of} do
+      support = insert(:user, support_user: true)
+      insert(:project_user, project: member_of, user: support)
+      supported = insert(:project, allow_support_access: true)
+      sandbox = insert(:project, parent: supported, allow_support_access: true)
+      insert(:project, parent: supported)
+
+      assert visible_ids(Scope.new(support)) ==
+               MapSet.new([member_of.id, supported.id, sandbox.id])
     end
 
     test "is its own project to a repo connection", %{member_of: member_of} do
