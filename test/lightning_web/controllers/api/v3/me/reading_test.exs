@@ -42,7 +42,8 @@ defmodule LightningWeb.API.V3.Me.ReadingTest do
                    "first_name" => "Ada",
                    "last_name" => "Lovelace",
                    "mfa_enabled" => true,
-                   "role" => "user"
+                   "role" => "user",
+                   "support_user" => false
                  },
                  "relationships" => %{},
                  "links" => %{"self" => self}
@@ -51,10 +52,12 @@ defmodule LightningWeb.API.V3.Me.ReadingTest do
              }
     end
 
-    test "answers a personal token's owner, a superuser's role included", %{
-      conn: conn
-    } do
-      user = insert(:user, role: :superuser, mfa_enabled: false)
+    test "answers a personal token's owner, a superuser's role and support staff included",
+         %{
+           conn: conn
+         } do
+      user =
+        insert(:user, role: :superuser, mfa_enabled: false, support_user: true)
 
       response =
         conn
@@ -69,7 +72,8 @@ defmodule LightningWeb.API.V3.Me.ReadingTest do
                "first_name" => user.first_name,
                "last_name" => user.last_name,
                "mfa_enabled" => false,
-               "role" => "superuser"
+               "role" => "superuser",
+               "support_user" => true
              }
     end
   end

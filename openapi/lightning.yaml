@@ -1056,7 +1056,8 @@ components:
       type: object
       description: >
         The signed-in person: the users resource, with what only they see of
-        themselves added, their instance role and whether MFA is set up.
+        themselves added: their instance role, whether MFA is set up, and
+        whether they are support staff.
       additionalProperties: false
       required: [type, id, attributes, relationships, links]
       properties:
@@ -1069,7 +1070,8 @@ components:
         attributes:
           type: object
           additionalProperties: false
-          required: [email, first_name, last_name, mfa_enabled, role]
+          required:
+            [email, first_name, last_name, mfa_enabled, role, support_user]
           properties:
             email:
               type: string
@@ -1087,6 +1089,13 @@ components:
             role:
               type: string
               enum: [user, superuser]
+            support_user:
+              type: boolean
+              nullable: true
+              description: >
+                Whether the person is support staff, who may open a project that
+                allows support access without being its member. Only true
+                counts.
         relationships:
           type: object
           additionalProperties: false

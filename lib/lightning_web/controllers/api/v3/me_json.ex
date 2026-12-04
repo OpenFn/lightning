@@ -2,7 +2,7 @@ defmodule LightningWeb.API.V3.MeJSON do
   @moduledoc """
   The signed-in person's own documents. Their user is the `users` resource
   every response shows, with what only they may see of themselves added: their
-  instance `role` and whether MFA is set up. Their memberships are the
+  instance `role`, whether MFA is set up, and whether they are support staff. Their memberships are the
   `project-membership` resources `include=members` shows, with their
   `abilities` added.
   """
@@ -22,7 +22,7 @@ defmodule LightningWeb.API.V3.MeJSON do
         |> UserJSON.member()
         |> Map.update!(
           :attributes,
-          &Map.merge(&1, Map.take(user, [:mfa_enabled, :role]))
+          &Map.merge(&1, Map.take(user, [:mfa_enabled, :role, :support_user]))
         )
         |> Map.merge(%{relationships: %{}, links: %{self: self}}),
       links: %{self: self}
