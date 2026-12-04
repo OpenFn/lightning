@@ -95,6 +95,10 @@ and this project adheres to
 
 ### Fixed
 
+- A sandbox you're a collaborator on now shows on the Projects page even if
+  you're not on its parent project, marked with the sandbox icon. Before, you
+  could only reach it through the project picker.
+  [#5007](https://github.com/OpenFn/lightning/issues/5007)
 - Collaborator cursor labels in the job editor show names with quotes or
   backslashes as written, and each collaborator's cursor color now comes from
   their user ID, so it is the same on every screen.
@@ -116,6 +120,8 @@ and this project adheres to
 
 ### Security
 
+- Bumps yaml_elixir to 2.13.0 for CVE-2026-140436, where a YAML file with nested
+  aliases could use up the server's memory.
 - Removes the unused MDEx Markdown library, and with it the advisories published
   for MDEx 0.13.3 (CVE-2026-136129, CVE-2026-134916, CVE-2026-136268,
   CVE-2026-136130 and CVE-2026-131906). Nothing has called it since the legacy

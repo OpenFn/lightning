@@ -3354,6 +3354,101 @@ defmodule Lightning.ProjectsTest do
                %ProjectOverviewRow{id: ^zebra_id}
              ] = asc
     end
+
+    # #5007: a sandbox the user is on, with nothing above it they can open,
+    # is where they start, so it is listed like a top-level project.
+    test "lists a sandbox the user is on when they are not on its parent" do
+      user = insert(:user)
+      parent = insert(:project, name: "Parent")
+
+      %{id: sandbox_id} =
+        insert(:project,
+          name: "Sandbox",
+          parent: parent,
+          project_users: [%{user_id: user.id, role: :editor}]
+        )
+
+      assert [
+               %ProjectOverviewRow{
+                 id: ^sandbox_id,
+                 name: "Sandbox",
+                 role: :editor,
+                 sandbox?: true
+               }
+             ] = Projects.get_projects_overview(user)
+    end
+
+    test "lists only the topmost project the user is on in a sandbox tree" do
+      user = insert(:user)
+      root = insert(:project, name: "Root")
+
+      %{id: sandbox_id} =
+        sandbox =
+        insert(:project,
+          name: "Sandbox",
+          parent: root,
+          project_users: [%{user_id: user.id}]
+        )
+
+      insert(:project,
+        name: "Nested",
+        parent: sandbox,
+        project_users: [%{user_id: user.id}]
+      )
+
+      assert [%ProjectOverviewRow{id: ^sandbox_id}] =
+               Projects.get_projects_overview(user)
+    end
+
+    test "keeps sandboxes off the list when the user is on the parent" do
+      user = insert(:user)
+
+      %{id: parent_id} =
+        parent =
+        insert(:project, name: "Parent", project_users: [%{user_id: user.id}])
+
+      insert(:project,
+        name: "Sandbox",
+        parent: parent,
+        project_users: [%{user_id: user.id}]
+      )
+
+      assert [%ProjectOverviewRow{id: ^parent_id, sandbox?: false}] =
+               Projects.get_projects_overview(user)
+    end
+
+    test "leaves out sandboxes the user is not on, and ones being deleted" do
+      user = insert(:user)
+      parent = insert(:project)
+      insert(:project, parent: parent)
+
+      insert(:project,
+        parent: parent,
+        scheduled_deletion: DateTime.utc_now(),
+        project_users: [%{user_id: user.id}]
+      )
+
+      assert Projects.get_projects_overview(user) == []
+    end
+
+    test "lists a support user's own sandbox alongside support projects" do
+      user = insert(:user, support_user: true)
+
+      %{id: support_id} =
+        insert(:project, name: "Alpha Support", allow_support_access: true)
+
+      %{id: sandbox_id} =
+        insert(:project,
+          name: "Beta Sandbox",
+          parent: insert(:project),
+          project_users: [%{user_id: user.id}]
+        )
+
+      assert [
+               %ProjectOverviewRow{id: ^support_id, sandbox?: false},
+               %ProjectOverviewRow{id: ^sandbox_id, sandbox?: true}
+             ] = Projects.get_projects_overview(user)
+    end
   end
 
   describe "create_project/3 audit and notification" do

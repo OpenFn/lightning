@@ -114,7 +114,15 @@ defmodule LightningWeb.DashboardLive.Components do
                 onclick={JS.navigate(~p"/projects/#{project.id}/w")}
               >
                 <.td>
-                  {project.name}
+                  <span class="inline-flex items-center gap-1.5">
+                    <.icon
+                      :if={project.sandbox?}
+                      name="hero-beaker"
+                      class="h-4 w-4 shrink-0 text-gray-500"
+                      aria-label="Sandbox"
+                    />
+                    {project.name}
+                  </span>
                 </.td>
                 <.td class="wrap-break-word max-w-[25rem]">
                   {String.capitalize(to_string(project.role))}

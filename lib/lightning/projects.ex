@@ -65,10 +65,14 @@ defmodule Lightning.Projects do
   defmodule ProjectOverviewRow do
     @moduledoc """
     Represents a summarized view of a project for a user, used in the project overview table.
+
+    `sandbox?` is true for a sandbox listed in its own right because the user
+    is on it but not on any project above it.
     """
     defstruct [
       :id,
       :name,
+      :sandbox?,
       :role,
       :workflows_count,
       :collaborators_count,
@@ -102,7 +106,7 @@ defmodule Lightning.Projects do
 
   def get_projects_overview(user, opts \\ [])
 
-  def get_projects_overview(%User{id: user_id, support_user: true}, opts) do
+  def get_projects_overview(%User{id: user_id, support_user: true} = user, opts) do
     support_projects =
       from(p in Project,
         left_join: w in assoc(p, :workflows),
@@ -113,6 +117,7 @@ defmodule Lightning.Projects do
         select: %ProjectOverviewRow{
           id: p.id,
           name: p.name,
+          sandbox?: false,
           role: fragment("'support' as role"),
           workflows_count: count(w.id, :distinct),
           collaborators_count: count(pu_all.user_id, :distinct),
@@ -123,7 +128,7 @@ defmodule Lightning.Projects do
 
     user_projects =
       user_id
-      |> projects_overview_query()
+      |> projects_overview_query(sandbox_access_root_ids(user))
       |> Repo.all()
 
     {sort_key, sort_direction} = Keyword.get(opts, :order_by, {:name, :asc})
@@ -134,11 +139,11 @@ defmodule Lightning.Projects do
     |> Enum.sort_by(&overview_sort_key(&1, sort_key), sort_direction)
   end
 
-  def get_projects_overview(%User{id: user_id}, opts) do
+  def get_projects_overview(%User{id: user_id} = user, opts) do
     order_by = Keyword.get(opts, :order_by, {:name, :asc})
 
     user_id
-    |> projects_overview_query()
+    |> projects_overview_query(sandbox_access_root_ids(user))
     |> order_by(^dynamic_order_by(order_by))
     |> Repo.all()
   end
@@ -157,23 +162,34 @@ defmodule Lightning.Projects do
     end
   end
 
-  defp projects_overview_query(user_id) do
+  # Top-level projects, plus sandboxes the user is on without being on any
+  # project above them: with nothing above to open, the sandbox is where
+  # they start, as in the project picker (see get_project_tree_for_user/1).
+  defp projects_overview_query(user_id, sandbox_root_ids) do
     from(p in Project,
       left_join: w in assoc(p, :workflows),
       inner_join: pu in assoc(p, :project_users),
       left_join: pu_all in assoc(p, :project_users),
       where:
-        pu.user_id == ^user_id and is_nil(w.deleted_at) and is_nil(p.parent_id),
+        pu.user_id == ^user_id and is_nil(w.deleted_at) and
+          (is_nil(p.parent_id) or p.id in ^sandbox_root_ids),
       group_by: [p.id, pu.role],
       select: %ProjectOverviewRow{
         id: p.id,
         name: p.name,
+        sandbox?: not is_nil(p.parent_id),
         role: pu.role,
         workflows_count: count(w.id, :distinct),
         collaborators_count: count(pu_all.user_id, :distinct),
         last_updated_at: max(w.updated_at)
       }
     )
+  end
+
+  defp sandbox_access_root_ids(%User{} = user) do
+    for %Project{parent_id: parent_id, id: id} <- roots_for_user_tree(user),
+        not is_nil(parent_id),
+        do: id
   end
 
   defp dynamic_order_by({:name, :asc}),
