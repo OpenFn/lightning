@@ -18,12 +18,11 @@ defmodule Lightning.Policies.ProjectUsers do
 
   We deny by default: an action in none of the lists is refused.
 
-  Every action here is also a key in the `abilities` the API sends on each of
-  the signed-in user's memberships (`GET /api/v3/me/memberships`), under its
-  own name. Adding an action adds a key, which is allowed. Renaming or
-  removing one breaks API clients: treat it as a breaking API change, and
-  update the `Abilities` schema in `openapi/lightning.yaml`, which a test
-  holds to `actions/0`.
+  The actions in `Lightning.Projects.abilities/0` are also API keys: the
+  `abilities` the API sends on each of the signed-in user's memberships
+  (`GET /api/v3/me/memberships`), under their own names. Renaming or removing
+  one of those is a breaking API change; a test fails when one of them is no
+  longer an action here.
   """
   @behaviour Bodyguard.Policy
 

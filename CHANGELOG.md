@@ -56,10 +56,12 @@ and this project adheres to
   [#5292](https://github.com/OpenFn/lightning/pull/5292)
 - `GET /api/v3/me` reads the signed-in person's account, and
   `GET /api/v3/me/memberships` pages through their project memberships, each
-  with `abilities`: every action in the project policy, under its own name
-  (`edit_workflow`, `run_workflow`, `add_project_user` and so on), with the
-  policy's answer for them there. People only: the service account and a repo
-  connection get 403. [#5299](https://github.com/OpenFn/lightning/pull/5299)
+  with `abilities`: five project policy actions under their own names
+  (`access_project`, `edit_project`, `edit_workflow`, `run_workflow`,
+  `add_project_user`), each with the policy's answer for them there.
+  `access_project` is `false` only when they haven't met the project's MFA
+  requirement. People only: the service account and a repo connection get 403.
+  [#5299](https://github.com/OpenFn/lightning/pull/5299)
 - `GET /api/projects` takes `include=workflows,members` and returns each
   project's workflows and members alongside it. The list also gives
   `meta.total_entries`, and projects now carry `inserted_at` and `updated_at`,

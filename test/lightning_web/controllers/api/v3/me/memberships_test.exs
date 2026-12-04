@@ -5,6 +5,7 @@ defmodule LightningWeb.API.V3.Me.MembershipsTest do
   import Lightning.Factories
 
   alias Lightning.Policies.ProjectUsers
+  alias Lightning.Projects
   alias Lightning.Scope
 
   @roles [:owner, :admin, :editor, :viewer]
@@ -37,27 +38,10 @@ defmodule LightningWeb.API.V3.Me.MembershipsTest do
                      "role" => "owner",
                      "abilities" => %{
                        "access_project" => true,
-                       "add_project_user" => true,
-                       "create_channel" => true,
-                       "create_project_credential" => true,
-                       "create_workflow" => true,
-                       "delete_channel" => true,
-                       "delete_project" => true,
-                       "delete_workflow" => true,
-                       "edit_data_retention" => true,
-                       "edit_digest_alerts" => true,
-                       "edit_failure_alerts" => true,
                        "edit_project" => true,
-                       "edit_run_settings" => true,
                        "edit_workflow" => true,
-                       "initiate_github_sync" => true,
-                       "list_project_credentials" => true,
-                       "publish_template" => false,
-                       "remove_project_user" => true,
                        "run_workflow" => true,
-                       "update_channel" => true,
-                       "write_github_connection" => true,
-                       "write_webhook_auth_method" => true
+                       "add_project_user" => true
                      }
                    },
                    "relationships" => %{
@@ -210,9 +194,14 @@ defmodule LightningWeb.API.V3.Me.MembershipsTest do
 
         expected =
           Map.new(
-            ProjectUsers.actions(),
+            Projects.abilities(),
             &{Atom.to_string(&1), ProjectUsers.permitted?(&1, scope)}
           )
+
+        # Every listed membership gives standing, so only MFA closes the
+        # project to its member.
+        assert expected["access_project"] ==
+                 not ProjectUsers.blocked_by_mfa?(scope)
 
         assert by_project[project.id] == expected,
                "#{scope.role}: #{inspect(by_project[project.id])}, policy says #{inspect(expected)}"
@@ -235,15 +224,22 @@ defmodule LightningWeb.API.V3.Me.MembershipsTest do
       assert membership["attributes"]["role"] == "owner"
 
       assert membership["attributes"]["abilities"] ==
-               Map.new(ProjectUsers.actions(), &{Atom.to_string(&1), false})
+               Map.new(Projects.abilities(), &{Atom.to_string(&1), false})
+
+      {:ok, scope} = Scope.fetch(user, project)
+      assert ProjectUsers.blocked_by_mfa?(scope)
     end
 
-    test "are listed in the OpenAPI, each a required boolean, exactly as the policy names its actions" do
+    test "are each an action the project policy decides, so renaming one fails here" do
+      assert Projects.abilities() -- ProjectUsers.actions() == []
+    end
+
+    test "are listed in the OpenAPI, each a required boolean, under the action's name" do
       %{"components" => %{"schemas" => %{"Abilities" => schema}}} =
         YamlElixir.read_from_file!("openapi/lightning.yaml")
 
       names =
-        ProjectUsers.actions() |> Enum.map(&Atom.to_string/1) |> Enum.sort()
+        Projects.abilities() |> Enum.map(&Atom.to_string/1) |> Enum.sort()
 
       assert Enum.sort(schema["required"]) == names
       assert schema["properties"] |> Map.keys() |> Enum.sort() == names

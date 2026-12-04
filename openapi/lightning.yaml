@@ -1018,79 +1018,28 @@ components:
     Abilities:
       type: object
       description: >
-        What the signed-in person may do in the project: one key for each action
-        in Lightning's project policy, named as the action, with the policy's
-        answer, whatever the reason (role, unmet MFA). New keys may be added;
-        renaming or removing one is a breaking change. A test holds this list to
-        the policy's actions.
+        What the signed-in person may do in the project: each key is an action
+        of Lightning's project policy, under its own name, with the policy's
+        answer, whatever the reason (role, unmet MFA). access_project is false
+        only when the person hasn't met the project's MFA requirement. New keys
+        may be added; renaming or removing one is a breaking change.
       additionalProperties: false
       required:
         - access_project
-        - add_project_user
-        - create_channel
-        - create_project_credential
-        - create_workflow
-        - delete_channel
-        - delete_project
-        - delete_workflow
-        - edit_data_retention
-        - edit_digest_alerts
-        - edit_failure_alerts
         - edit_project
-        - edit_run_settings
         - edit_workflow
-        - initiate_github_sync
-        - list_project_credentials
-        - publish_template
-        - remove_project_user
         - run_workflow
-        - update_channel
-        - write_github_connection
-        - write_webhook_auth_method
+        - add_project_user
       properties:
         access_project:
           type: boolean
-        add_project_user:
-          type: boolean
-        create_channel:
-          type: boolean
-        create_project_credential:
-          type: boolean
-        create_workflow:
-          type: boolean
-        delete_channel:
-          type: boolean
-        delete_project:
-          type: boolean
-        delete_workflow:
-          type: boolean
-        edit_data_retention:
-          type: boolean
-        edit_digest_alerts:
-          type: boolean
-        edit_failure_alerts:
-          type: boolean
         edit_project:
-          type: boolean
-        edit_run_settings:
           type: boolean
         edit_workflow:
           type: boolean
-        initiate_github_sync:
-          type: boolean
-        list_project_credentials:
-          type: boolean
-        publish_template:
-          type: boolean
-        remove_project_user:
-          type: boolean
         run_workflow:
           type: boolean
-        update_channel:
-          type: boolean
-        write_github_connection:
-          type: boolean
-        write_webhook_auth_method:
+        add_project_user:
           type: boolean
 
     MeDocument:
