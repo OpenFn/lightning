@@ -58,7 +58,7 @@ and this project adheres to
   `GET /api/v3/me/memberships` pages through their project memberships, each
   with the abilities Lightning's policies give them there (`can_edit_workflows`,
   `can_run`, `can_manage_members`). People only: the service account and a repo
-  connection get 403.
+  connection get 403. [#5299](https://github.com/OpenFn/lightning/pull/5299)
 - `GET /api/projects` takes `include=workflows,members` and returns each
   project's workflows and members alongside it. The list also gives
   `meta.total_entries`, and projects now carry `inserted_at` and `updated_at`,
