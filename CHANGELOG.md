@@ -95,6 +95,10 @@ and this project adheres to
 
 ### Fixed
 
+- Collaborator cursor labels in the job editor show names with quotes or
+  backslashes as written, and each collaborator's cursor color now comes from
+  their user ID, so it is the same on every screen.
+  [#5300](https://github.com/OpenFn/lightning/pull/5300)
 - A form that loses a save race with another user, or saves a record someone
   else deleted, shows a message instead of crashing.
   [#5272](https://github.com/OpenFn/lightning/pull/5272)
@@ -106,6 +110,9 @@ and this project adheres to
   smaller laptops, and the workflow editor's header and job editor toolbar no
   longer overlap when the panel is open.
   [#5285](https://github.com/OpenFn/lightning/pull/5285)
+- `.env.example` now names the CORS setting `CORS_ORIGIN`, the variable the app
+  reads. It said `CORS_ORIGINS`, which is ignored, so a copied line left every
+  origin allowed. If your environment sets `CORS_ORIGINS`, rename it.
 - Pressing Cmd+Enter (Ctrl+Enter) in the GitHub "Save and sync" dialog now only
   saves and syncs. It no longer also runs the workflow behind the dialog, and
   Cmd+Shift+Enter no longer opens the run panel while the dialog is open.
