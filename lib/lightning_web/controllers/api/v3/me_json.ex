@@ -10,8 +10,27 @@ defmodule LightningWeb.API.V3.MeJSON do
 
   import LightningWeb.API.Helpers
 
+  alias Lightning.Policies.ProjectUsers
   alias LightningWeb.API.ProjectJSON
   alias LightningWeb.API.UserJSON
+
+  # Each membership's `abilities`: the name the API sends, and the
+  # `Lightning.Policies.ProjectUsers` action that answers it. The names are API
+  # keys, so renaming or removing one breaks clients; adding one doesn't. The
+  # actions can be renamed freely, as long as this list follows.
+  @abilities [
+    can_edit_project: :edit_project,
+    can_edit_workflows: :edit_workflow,
+    can_run: :run_workflow,
+    can_manage_members: :add_project_user
+  ]
+
+  @doc """
+  Each ability a membership carries, with the `Lightning.Policies.ProjectUsers`
+  action that answers it.
+  """
+  @spec abilities() :: keyword(ProjectUsers.actions())
+  def abilities, do: @abilities
 
   def render("show.json", %{user: user, conn: conn}) do
     self = url(conn, ~p"/api/v3/me")
@@ -32,11 +51,11 @@ defmodule LightningWeb.API.V3.MeJSON do
   def render("memberships.json", %{page: page, conn: conn}) do
     %{
       data:
-        Enum.map(page.entries, fn {project_user, abilities} ->
+        Enum.map(page.entries, fn {project_user, project_scope} ->
           put_in(
             ProjectJSON.membership(project_user),
             [:attributes, :abilities],
-            abilities
+            abilities_in(project_scope)
           )
         end),
       included: [],
@@ -44,4 +63,12 @@ defmodule LightningWeb.API.V3.MeJSON do
       links: pagination_links(conn, page, %{})
     }
   end
+
+  # Each ability's answer on the caller's scope in the project. A project
+  # whose MFA the caller hasn't met answers `false` to each.
+  defp abilities_in(project_scope),
+    do:
+      Map.new(@abilities, fn {name, action} ->
+        {name, ProjectUsers.permitted?(action, project_scope)}
+      end)
 end

@@ -160,52 +160,41 @@ defmodule LightningWeb.API.ProjectController do
   Only `/api/v3` routes to it.
 
   The body's attributes are `name`, as the person typed it, and
-  `description`. The project's name is the URL-safe form of `name`, and it
-  runs in the `main` environment. Any other key is refused, so a caller can't
-  set a parent, members or other settings.
+  `description`. `Lightning.Projects.create_own_project/2` holds what the
+  project gets from them. Any other key is refused, so a caller can't set a
+  parent, members or other settings.
+
+  The plug checks only the token grant, so the rule, which refuses the
+  service account, is asked here, still before the body is read: a caller who
+  may not create gets 403 whatever they sent.
 
   Answers 201 with the project, and its URL in `location`.
   """
   @spec create(Plug.Conn.t(), map()) :: Plug.Conn.t() | {:error, term()}
   def create(conn, _params) do
-    scope = conn.assigns.scope
+    %{actor: user} = scope = conn.assigns.scope
 
     with :ok <-
            Permissions.permit(:provisioning, :create_own_project, scope, nil),
          {:ok, %{attributes: attributes, at: at}, entries} <-
-           Request.document(conn, "projects", attributes: [:name, :description]) do
-      attrs = %{
-        name: url_safe_name(attributes["name"]),
-        description: attributes["description"],
-        env: "main",
-        project_users: [%{user_id: scope.actor.id, role: :owner}]
-      }
+           Request.document(conn, "projects", attributes: [:name, :description]),
+         # Checked here too, so the body's own errors and the project's fields
+         # answer together in one 422.
+         changeset = Projects.change_own_project(user, attributes),
+         :ok <-
+           Errors.refuse(entries ++ from_changeset(changeset, at.attributes)) do
+      case Projects.create_own_project(user, attributes) do
+        {:ok, project} ->
+          conn
+          |> put_status(:created)
+          |> put_resp_header("location", ~p"/api/v3/projects/#{project}")
+          |> render_project(project)
 
-      changeset = Project.project_with_users_changeset(%Project{}, attrs)
-
-      with :ok <-
-             Errors.refuse(entries ++ from_changeset(changeset, at.attributes)),
-           {:ok, project} <-
-             Projects.create_project(attrs, scope.actor, notify: false) do
-        conn
-        |> put_status(:created)
-        |> put_resp_header("location", ~p"/api/v3/projects/#{project}")
-        |> render_project(project)
-      else
-        {:error, %Ecto.Changeset{} = changeset} ->
+        {:error, changeset} ->
           {:error, problem(changeset, at.attributes)}
-
-        error ->
-          error
       end
     end
   end
-
-  # A name that isn't a string is left for the changeset to refuse.
-  defp url_safe_name(name) when is_binary(name),
-    do: Lightning.Helpers.url_safe_name(name)
-
-  defp url_safe_name(name), do: name
 
   @doc """
   Creates the project under the path's id, or replaces the name and description
