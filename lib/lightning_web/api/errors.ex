@@ -344,8 +344,6 @@ defmodule LightningWeb.API.Errors do
       )
   end
 
-  # A key the request sent in the path names its segment; anything else sits
-  # in the body, under `under`.
   defp request_location([key], path_keys, under) do
     if key in path_keys, do: {:path, to_string(key)}, else: under ++ [key]
   end

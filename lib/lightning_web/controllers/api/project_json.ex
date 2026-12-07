@@ -95,8 +95,6 @@ defmodule LightningWeb.API.ProjectJSON do
 
   defp related(_project, _name), do: :not_loaded
 
-  # What a relationship puts in `included`: its records, and with members,
-  # each one's user.
   defp included_for(project, name) do
     case {related(project, name), name} do
       {:not_loaded, _name} -> []

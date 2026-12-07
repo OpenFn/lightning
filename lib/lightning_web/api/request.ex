@@ -193,8 +193,6 @@ defmodule LightningWeb.API.Request do
     Errors.refuse([Errors.entry([:data], error)])
   end
 
-  # The object at the end of `path`, or an empty one when it's absent or not
-  # an object, which is also an entry.
   defp object(parent, path) do
     case Map.fetch(parent, Atom.to_string(List.last(path))) do
       {:ok, object} when is_map(object) -> {object, []}

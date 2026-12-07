@@ -1234,15 +1234,12 @@ defmodule Lightning.Projects do
     Enum.map(projects, &Map.get(loaded, &1.id, &1))
   end
 
-  # The projects the caller may open, by the rule `GET /api/projects/:id`
-  # asks, with their scopes read in one query.
   defp accessible(scope, projects) do
     scopes = Scope.fetch_all(scope, Enum.map(projects, & &1.id))
 
     Enum.filter(projects, &may_access?(scopes[&1.id]))
   end
 
-  # A project `fetch_all/2` couldn't read for the caller is closed to them.
   defp may_access?(nil), do: false
 
   defp may_access?(project_scope),

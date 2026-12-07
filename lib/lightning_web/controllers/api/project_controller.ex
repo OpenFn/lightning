@@ -312,7 +312,6 @@ defmodule LightningWeb.API.ProjectController do
     end
   end
 
-  # `under` is where the request sent the project's own fields.
   defp from_changeset(changeset, under),
     do: Errors.from_changeset(changeset, @renames, under: under)
 

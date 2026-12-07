@@ -64,8 +64,7 @@ defmodule LightningWeb.API.V3.MeJSON do
     }
   end
 
-  # Each ability's answer on the caller's scope in the project. A project
-  # whose MFA the caller hasn't met answers `false` to each.
+  # False for each in a project whose MFA the caller hasn't met.
   defp abilities_in(project_scope),
     do:
       Map.new(@abilities, fn {name, action} ->
