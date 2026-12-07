@@ -162,6 +162,34 @@ defmodule LightningWeb.DashboardLiveTest do
       assert_project_listed(view, project_4, user, ~N[2025-03-28 12:00:00])
     end
 
+    test "a sandbox the user is on without its parent is listed, marked as a sandbox",
+         %{conn: conn, user: user} do
+      parent =
+        insert(:project, project_users: [%{user: build(:user), role: :owner}])
+
+      sandbox =
+        insert(:project,
+          name: "My sandbox",
+          parent: parent,
+          project_users: [%{user: user, role: :editor}]
+        )
+
+      {:ok, view, _html} = live(conn, ~p"/projects")
+
+      refute has_element?(view, "#projects-table-row-#{parent.id}")
+
+      assert has_element?(
+               view,
+               "#projects-table-row-#{sandbox.id} [aria-label='Sandbox']"
+             )
+
+      assert view
+             |> element("#projects-table-row-#{sandbox.id} > td:first-child")
+             |> render() =~ "My sandbox"
+
+      refute render(view) =~ parent.name
+    end
+
     test "User's projects are listed in the project combobox", %{
       conn: conn,
       user: user
