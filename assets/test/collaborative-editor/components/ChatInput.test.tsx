@@ -352,33 +352,39 @@ describe('ChatInput', () => {
       );
     });
 
-    it('should stop attaching the run once detached', async () => {
-      render(
-        <ChatInput onSendMessage={mockSendMessage} selectedRunId="run-123" />
-      );
+    it('should report the run detached from its chip', async () => {
+      const onDetachRun = vi.fn();
+      render(<ChatInput selectedRunId="run-123" onDetachRun={onDetachRun} />);
 
       await userEvent.click(screen.getByRole('button', { name: 'Detach run' }));
+
+      expect(onDetachRun).toHaveBeenCalledWith('run-123');
+    });
+
+    it('should not attach the detached run', async () => {
+      render(
+        <ChatInput
+          onSendMessage={mockSendMessage}
+          selectedRunId="run-123"
+          detachedRunId="run-123"
+        />
+      );
+
       expect(screen.queryByTestId('attached-context')).not.toBeInTheDocument();
 
       const textarea = screen.getByPlaceholderText('Ask me anything...');
-      await userEvent.type(textarea, 'First{Enter}');
-      await userEvent.type(textarea, 'Second{Enter}');
+      await userEvent.type(textarea, 'Test{Enter}');
 
-      expect(mockSendMessage).toHaveBeenNthCalledWith(1, 'First', {});
-      expect(mockSendMessage).toHaveBeenNthCalledWith(2, 'Second', {});
+      expect(mockSendMessage).toHaveBeenCalledWith('Test', {});
     });
 
-    it('should attach a detached run again once it is selected anew', async () => {
-      const { rerender } = render(
-        <ChatInput onSendMessage={mockSendMessage} selectedRunId="run-123" />
-      );
-
-      await userEvent.click(screen.getByRole('button', { name: 'Detach run' }));
-      rerender(
-        <ChatInput onSendMessage={mockSendMessage} selectedRunId="run-456" />
-      );
-      rerender(
-        <ChatInput onSendMessage={mockSendMessage} selectedRunId="run-123" />
+    it('should attach a selected run other than the detached one', async () => {
+      render(
+        <ChatInput
+          onSendMessage={mockSendMessage}
+          selectedRunId="run-456"
+          detachedRunId="run-123"
+        />
       );
 
       const textarea = screen.getByPlaceholderText('Ask me anything...');
@@ -387,7 +393,7 @@ describe('ChatInput', () => {
       expect(mockSendMessage).toHaveBeenCalledWith('Test', {
         attach_logs: true,
         attach_io_data: true,
-        follow_run_id: 'run-123',
+        follow_run_id: 'run-456',
       });
     });
   });

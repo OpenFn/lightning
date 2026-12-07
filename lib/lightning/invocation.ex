@@ -1242,10 +1242,12 @@ defmodule Lightning.Invocation do
   long lists keep two samples. Field names survive as they are, capped in
   number. See `Lightning.Scrubber.scrub_values/2`.
 
-  Every step in the run comes back, in the order it ran. A dataclip that was
-  never set comes back as nil; one that is erased, too large to read, or past
-  the point where the run stopped fitting comes back as a short sentence saying
-  so, because a reader that is told nothing assumes it saw everything.
+  Every step in the run comes back, in the order it ran. When the run doesn't
+  all fit, the latest steps are the ones read, since a failure usually sits at
+  the end. A dataclip that was never set comes back as nil; one that is erased,
+  too large to read, or in an earlier step that didn't fit comes back as a short
+  sentence saying so, because a reader that is told nothing assumes it saw
+  everything.
   """
   @spec scrubbed_io_for_run(Ecto.UUID.t() | String.t(), Ecto.UUID.t() | nil) ::
           [map()]
@@ -1261,8 +1263,10 @@ defmodule Lightning.Invocation do
   defp scrubbed_io_for_run_id(run_id, project_id) do
     run_id
     |> io_steps_for_run(project_id)
+    |> Enum.reverse()
     |> Enum.map_reduce(0, &take_io_within_budget/2)
     |> elem(0)
+    |> Enum.reverse()
   end
 
   defp io_steps_for_run(run_id, project_id) do
@@ -1284,8 +1288,9 @@ defmodule Lightning.Invocation do
     |> Repo.all()
   end
 
-  # Like the log, the data stops at the first step that doesn't fit, and the
-  # steps from there on still appear, saying why they were not read.
+  # Walked newest first, so like the log the newest end is kept: the first step
+  # that doesn't fit and every earlier one still appear, saying why they were
+  # not read.
   defp take_io_within_budget(step, :full), do: {over_budget_entry(step), :full}
 
   defp take_io_within_budget(step, size) do

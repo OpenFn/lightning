@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 
 import { cn } from '#/utils/cn';
 import truncateUid from '#/utils/truncateUID';
@@ -28,6 +28,9 @@ interface ChatInputProps {
   disabledMessage?: string | undefined;
   /** The run whose logs and data are attached to every message */
   selectedRunId?: string | null;
+  /** The selected run the user detached, which is then not attached */
+  detachedRunId?: string | null;
+  onDetachRun?: (runId: string) => void;
   /** Skills a leading slash command can invoke */
   skills?: AISkill[] | undefined;
 }
@@ -39,9 +42,10 @@ interface MessageOptions {
 }
 
 const ATTACHED_RUN_DESCRIPTION =
-  "The assistant sees the latest part of this run's logs, and the shape of " +
-  "each step's input and output: the field names, with the values replaced " +
-  'by their types.';
+  "The assistant sees the latest part of this run's logs as they were " +
+  'written, including any records they print. For each step it sees only ' +
+  'the shape of the input and output: the field names, with the values ' +
+  'replaced by their types.';
 
 const MIN_TEXTAREA_HEIGHT = 52;
 const MAX_TEXTAREA_HEIGHT = 200;
@@ -61,19 +65,16 @@ export function ChatInput({
   placeholder = 'Ask me anything...',
   disabledMessage,
   selectedRunId,
+  detachedRunId,
+  onDetachRun,
   skills = [],
 }: ChatInputProps) {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const slash = useSlashCommand(skills, textareaRef);
   const { input, skill, content } = slash;
 
-  const [detachedRunId, setDetachedRunId] = useState<string | null>(null);
   const attachedRunId =
     selectedRunId && selectedRunId !== detachedRunId ? selectedRunId : null;
-
-  useEffect(() => {
-    setDetachedRunId(null);
-  }, [selectedRunId]);
 
   const tooLong = content.length > MAX_MESSAGE_LENGTH;
   const showCount = content.length >= COUNT_FROM;
@@ -179,7 +180,7 @@ export function ChatInput({
                       </Tooltip>
                       <button
                         type="button"
-                        onClick={() => setDetachedRunId(attachedRunId)}
+                        onClick={() => onDetachRun?.(attachedRunId)}
                         className="-mr-0.5 flex items-center justify-center rounded-sm hover:bg-gray-200"
                         aria-label="Detach run"
                         title="Detach run"

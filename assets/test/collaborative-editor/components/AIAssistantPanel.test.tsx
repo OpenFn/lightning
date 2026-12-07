@@ -627,6 +627,26 @@ describe('AIAssistantPanel', () => {
 
       expect(screen.getByTestId('attached-context')).toBeInTheDocument();
     });
+
+    it('should keep a detached run detached after the panel closes', async () => {
+      const panel = (
+        <AIAssistantPanel
+          isOpen={true}
+          onClose={mockOnClose}
+          page="workflow_template"
+        />
+      );
+      mockHistoryStore = createMockHistoryStore({}, {
+        id: 'run-123',
+      } as never);
+
+      const first = renderWithStore(panel);
+      await userEvent.click(screen.getByRole('button', { name: 'Detach run' }));
+      first.unmount();
+
+      renderWithStore(panel);
+      expect(screen.queryByTestId('attached-context')).not.toBeInTheDocument();
+    });
   });
 
   describe('Session List Loading', () => {

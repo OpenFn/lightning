@@ -5,7 +5,7 @@
  * Follows the same pattern as other store hooks (useUI, useWorkflow, etc.)
  */
 
-import { useSyncExternalStore, useContext } from 'react';
+import { useSyncExternalStore, useContext, useEffect } from 'react';
 
 import { StoreContext } from '../contexts/StoreProvider';
 import type { AIAssistantStoreInstance } from '../stores/createAIAssistantStore';
@@ -32,6 +32,7 @@ export const useAICommands = () => {
     setMessageSending: store.setMessageSending,
     retryMessage: store.retryMessage,
     clearSession: store.clearSession,
+    setDetachedRunId: store.setDetachedRunId,
   };
 };
 
@@ -273,6 +274,29 @@ export const useAIHasCompletedSessionLoad = () => {
     store.subscribe,
     store.withSelector(state => state.sessionListPagination !== null)
   );
+};
+
+/**
+ * Get the selected run the user detached from their messages
+ */
+export const useAIDetachedRunId = () => {
+  const store = useAIStore();
+  return useSyncExternalStore(
+    store.subscribe,
+    store.withSelector(state => state.detachedRunId)
+  );
+};
+
+/**
+ * Forget the detach whenever another run is selected. It also clears on mount,
+ * so call it from something that stays mounted while the panel is closed, or
+ * every reopen would undo the detach.
+ */
+export const useClearDetachedRunOnChange = (selectedRunId: string | null) => {
+  const store = useAIStore();
+  useEffect(() => {
+    store.setDetachedRunId(null);
+  }, [store, selectedRunId]);
 };
 
 /**

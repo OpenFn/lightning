@@ -4,6 +4,8 @@ import { cn } from '#/utils/cn';
 
 import { Tooltip } from '../../components/Tooltip';
 import {
+  useAICommands,
+  useAIDetachedRunId,
   useAISessionType,
   useAIHasSessionContext,
   useAIHasCompletedSessionLoad,
@@ -121,6 +123,8 @@ export function AIAssistantPanel({
   const hasCompletedSessionLoad = useAIHasCompletedSessionLoad();
   const { loadSessionList } = useAISessionListCommands();
   const selectedRunId = useSelectedRunId();
+  const detachedRunId = useAIDetachedRunId();
+  const { setDetachedRunId } = useAICommands();
   const isNewWorkflow = useIsNewWorkflow();
   const contentLocked = useContentLocked();
 
@@ -478,6 +482,8 @@ export function AIAssistantPanel({
         placeholder={placeholderText}
         disabledMessage={disabledMessage}
         selectedRunId={selectedRunId}
+        detachedRunId={detachedRunId}
+        onDetachRun={setDetachedRunId}
         skills={skills}
       />
 
@@ -619,7 +625,8 @@ export function AIAssistantPanel({
             <p>
               <strong>What you attach:</strong> with a run selected, the latest
               part of its logs and the shape of each step's input and output go
-              with your message until you detach it. In the shape, the field
+              with your message until you detach it. Logs go as they were
+              written, including any records they print. In the shape, the field
               names go as they are and the values are replaced by their types.
             </p>
             <p>

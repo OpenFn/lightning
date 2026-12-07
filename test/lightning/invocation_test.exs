@@ -3239,7 +3239,7 @@ defmodule Lightning.InvocationTest do
                Invocation.scrubbed_io_for_run(ctx.run.id, ctx.project.id)
     end
 
-    test "keeps the run a sequence once the budget is spent", ctx do
+    test "keeps the latest steps once the budget is spent", ctx do
       # As much as one dataclip can carry once the key budget has had its say,
       # repeated until the run's own budget runs out.
       dense =
@@ -3279,12 +3279,9 @@ defmodule Lightning.InvocationTest do
                output: nil
              }
 
-      assert Enum.any?(entries, &is_map(&1.input))
-
-      assert Enum.any?(
-               entries,
-               &(is_binary(&1.input) and &1.input =~ "ran past")
-             )
+      assert %{step_name: "step-8", input: %{}} = Enum.at(entries, 7)
+      assert %{step_name: "step-1", input: earliest} = hd(entries)
+      assert earliest =~ "ran past"
     end
 
     test "marks a step too large to fit rather than sending it whole", ctx do
@@ -3310,10 +3307,35 @@ defmodule Lightning.InvocationTest do
 
       assert [
                %{step_name: "too wide", input: input, output: output},
-               %{step_name: "after", input: later}
+               %{step_name: "after", input: %{"a" => "number"}}
              ] = Invocation.scrubbed_io_for_run(ctx.run.id, ctx.project.id)
 
-      for marked <- [input, output, later], do: assert(marked =~ "ran past")
+      for marked <- [input, output], do: assert(marked =~ "ran past")
+    end
+
+    test "measures non-Latin keys as Apollo renders them, escaped and pretty",
+         ctx do
+      # Sized to fit escaped but compact, and not once indented too, so it
+      # fails if either half of Apollo's rendering is dropped.
+      accented = String.duplicate("\u00e9", 39)
+
+      body =
+        for i <- 1..8, into: %{} do
+          {"g#{i}", for(j <- 1..50, into: %{}, do: {"#{j}-#{accented}", "v"})}
+        end
+
+      entry = %{
+        step_name: "accented",
+        input: Lightning.Scrubber.scrub_values(body),
+        output: nil
+      }
+
+      assert byte_size(Jason.encode!(entry, escape: :unicode_safe)) < 100_000
+
+      add_step(ctx, "accented", input_dataclip: clip(ctx.project, body))
+
+      assert [%{input: "[not read" <> _}] =
+               Invocation.scrubbed_io_for_run(ctx.run.id, ctx.project.id)
     end
 
     test "caps how many keys a wide map carries out", ctx do

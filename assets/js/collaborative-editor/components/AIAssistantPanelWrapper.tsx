@@ -37,6 +37,7 @@ import {
   useAISnapshotsByMessageId,
   useAIStreamingStatus,
   useAIWorkflowTemplateContext,
+  useClearDetachedRunOnChange,
 } from '../hooks/useAIAssistant';
 import { useAISessionCommands } from '../hooks/useAIChannelRegistry';
 import { useAIInitialMessage } from '../hooks/useAIInitialMessage';
@@ -48,6 +49,7 @@ import { useAIWorkflowApplications } from '../hooks/useAIWorkflowApplications';
 import { useAIWorkflowUndo } from '../hooks/useAIWorkflowUndo';
 import { useAppliedCanvas } from '../hooks/useAppliedCanvas';
 import { useAutoPreview } from '../hooks/useAutoPreview';
+import { useSelectedRunId } from '../hooks/useHistory';
 import { useResizablePanel } from '../hooks/useResizablePanel';
 import {
   selectIsConnected,
@@ -160,6 +162,8 @@ export function AIAssistantPanelWrapper({
   );
 
   const aiStore = useAIStore();
+  useClearDetachedRunOnChange(useSelectedRunId());
+
   const {
     sendMessage: sendMessageToChannel,
     loadSessions,
