@@ -1219,15 +1219,15 @@ defmodule Lightning.Projects do
       |> live_top_level()
       |> Repo.paginate(page)
 
-    %{page | entries: preload_openable(scope, page.entries, include)}
+    %{page | entries: preload_accessible(scope, page.entries, include)}
   end
 
-  defp preload_openable(_scope, projects, []), do: projects
+  defp preload_accessible(_scope, projects, []), do: projects
 
-  defp preload_openable(scope, projects, include) do
+  defp preload_accessible(scope, projects, include) do
     loaded =
       scope
-      |> openable(projects)
+      |> accessible(projects)
       |> Repo.preload(Enum.map(include, &project_preload/1))
       |> Map.new(&{&1.id, &1})
 
@@ -1236,16 +1236,16 @@ defmodule Lightning.Projects do
 
   # The projects the caller may open, by the rule `GET /api/projects/:id`
   # asks, with their scopes read in one query.
-  defp openable(scope, projects) do
+  defp accessible(scope, projects) do
     scopes = Scope.fetch_all(scope, Enum.map(projects, & &1.id))
 
-    Enum.filter(projects, &may_open?(scopes[&1.id]))
+    Enum.filter(projects, &may_access?(scopes[&1.id]))
   end
 
   # A project `fetch_all/2` couldn't read for the caller is closed to them.
-  defp may_open?(nil), do: false
+  defp may_access?(nil), do: false
 
-  defp may_open?(project_scope),
+  defp may_access?(project_scope),
     do:
       Permissions.permit(
         :project_users,
