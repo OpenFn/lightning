@@ -48,6 +48,7 @@ defmodule Lightning.Credentials.Resolver do
   alias Lightning.Projects.ProjectCredential
   alias Lightning.Repo
   alias Lightning.Run
+  alias Lightning.Runs
   alias Lightning.Workflows.Workflow
 
   require Logger
@@ -158,6 +159,11 @@ defmodule Lightning.Credentials.Resolver do
     Map.new(keychain_ids, &{&1, select_external_id(dataclip_id, &1)})
   end
 
+  # Webhook and Kafka input is stored as the raw payload, but shown in the
+  # inspector, and handed to the job, wrapped as `{"data": ..., "request": ...}`
+  # (see `Lightning.Invocation.Query.select_as_input_text/1`). A path written
+  # against either shape should work, so the raw payload is tried first, as it
+  # always was, and the wrapped shape only when that finds nothing.
   defp select_external_id(dataclip_id, keychain_id) do
     from(k in KeychainCredential,
       join: d in Dataclip,
@@ -166,8 +172,22 @@ defmodule Lightning.Credentials.Resolver do
       select: %{
         external_id:
           fragment(
-            "jsonb_path_query_first(?, ?::jsonpath) #>> '{}'",
+            """
+            COALESCE(
+              jsonb_path_query_first(?, ?::jsonpath) #>> '{}',
+              CASE WHEN ? IN ('http_request', 'kafka') THEN
+                jsonb_path_query_first(
+                  jsonb_build_object('data', ?, 'request', ?),
+                  ?::jsonpath
+                ) #>> '{}'
+              END
+            )
+            """,
             d.body,
+            k.path,
+            d.type,
+            d.body,
+            d.request,
             k.path
           )
       }
@@ -195,9 +215,14 @@ defmodule Lightning.Credentials.Resolver do
   defp select_credential(%KeychainCredential{} = keychain, run, selectors) do
     case Map.fetch!(selectors, keychain.id) do
       {:ok, external_id} ->
-        {:ok,
-         find_credential_by_external_id(run, external_id) ||
-           keychain.default_credential}
+        case find_credential_by_external_id(run, external_id) do
+          nil ->
+            log_keychain_fallback(run, keychain, external_id)
+            {:ok, keychain.default_credential}
+
+          credential ->
+            {:ok, credential}
+        end
 
       {:error, reason} = error ->
         log_resolution_error(reason,
@@ -207,6 +232,31 @@ defmodule Lightning.Credentials.Resolver do
 
         error
     end
+  end
+
+  # Without this line a miss is silent: the step runs with the default
+  # credential, or none, and fails inside the adaptor with no hint why. The
+  # selected value comes from the run's input, so it stays out of the message.
+  defp log_keychain_fallback(run, keychain, external_id) do
+    missed =
+      if is_nil(external_id),
+        do: "found no value in this run's input",
+        else:
+          "selected a value that no credential in this project has as its external ID"
+
+    outcome =
+      case keychain.default_credential do
+        %Credential{name: name} -> ~s(Using the default credential "#{name}".)
+        nil -> "It has no default credential, so the step gets no credential."
+      end
+
+    Runs.append_run_log(run, %{
+      message:
+        ~s(Keychain "#{keychain.name}": the path #{keychain.path} #{missed}. #{outcome}),
+      level: :warn,
+      source: "KEYCHAIN",
+      timestamp: DateTime.utc_now()
+    })
   end
 
   defp resolve_credential_with_env(%Credential{} = credential, _run, project_env) do

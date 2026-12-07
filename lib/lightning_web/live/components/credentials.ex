@@ -274,7 +274,11 @@ defmodule LightningWeb.Components.Credentials do
                     placeholder="$.user_id"
                   />
                   <p class="mt-1 text-sm text-gray-500">
-                    JSONPath expression to extract credential selector from run data
+                    JSONPath expression to extract credential selector from run data.
+                    For webhook and Kafka runs, <code>$.country</code>
+                    and <code>$.data.country</code>
+                    both read the request body's <code>country</code>
+                    field.
                   </p>
                 </div>
 

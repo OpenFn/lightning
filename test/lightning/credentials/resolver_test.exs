@@ -771,6 +771,134 @@ defmodule ResolverTest do
     @tag skip: true
     test "handles nested JSONPath expressions in keychain" do
     end
+
+    # #5051: the inspector shows webhook and Kafka input wrapped as
+    # {"data": body, "request": request}, so a path written by looking at it
+    # starts with $.data or $.request. Those must select the same credential.
+    test "matches a path written against the wrapped webhook input", %{
+      credential_a: credential_a,
+      keychain_credential: keychain,
+      job: job,
+      workflow: workflow
+    } do
+      set_path(keychain, "$.data.user_id")
+
+      run =
+        run_with_input(workflow, job,
+          type: :http_request,
+          body: %{"user_id" => "alice_dhis2"}
+        )
+
+      assert {:ok, %{credential: %{id: id}}} =
+               Resolver.resolve_credential(run, keychain.id)
+
+      assert id == credential_a.id
+      assert run_log_lines(run) == []
+    end
+
+    test "matches a path into the wrapped request of a Kafka run", %{
+      credential_b: credential_b,
+      keychain_credential: keychain,
+      job: job,
+      workflow: workflow
+    } do
+      set_path(keychain, "$.request.headers.tenant")
+
+      run =
+        run_with_input(workflow, job,
+          type: :kafka,
+          body: %{},
+          request: %{"headers" => %{"tenant" => 123}}
+        )
+
+      assert {:ok, %{credential: %{id: id}}} =
+               Resolver.resolve_credential(run, keychain.id)
+
+      assert id == credential_b.id
+    end
+
+    test "prefers the raw payload when both shapes give a value", %{
+      credential_b: credential_b,
+      keychain_credential: keychain,
+      job: job,
+      workflow: workflow
+    } do
+      # Raw $.data.user_id is "123"; wrapped, the same path reads the
+      # top-level user_id. Existing paths must keep selecting what they did.
+      set_path(keychain, "$.data.user_id")
+
+      run =
+        run_with_input(workflow, job,
+          type: :http_request,
+          body: %{"user_id" => "alice_dhis2", "data" => %{"user_id" => "123"}}
+        )
+
+      assert {:ok, %{credential: %{id: id}}} =
+               Resolver.resolve_credential(run, keychain.id)
+
+      assert id == credential_b.id
+    end
+
+    test "does not wrap input that was never wrapped", %{
+      default_credential: default_credential,
+      keychain_credential: keychain,
+      job: job,
+      workflow: workflow
+    } do
+      set_path(keychain, "$.data.user_id")
+
+      run =
+        run_with_input(workflow, job,
+          type: :saved_input,
+          body: %{"user_id" => "alice_dhis2"}
+        )
+
+      assert {:ok, %{credential: %{id: id}}} =
+               Resolver.resolve_credential(run, keychain.id)
+
+      assert id == default_credential.id
+    end
+
+    test "logs to the run when the selected value matches no credential", %{
+      keychain_credential: keychain,
+      job: job,
+      workflow: workflow
+    } do
+      run =
+        run_with_input(workflow, job, body: %{"user_id" => "charlie_dhis2"})
+
+      assert {:ok, _} = Resolver.resolve_credential(run, keychain.id)
+
+      assert [line] = run_log_lines(run)
+      assert line.level == :warn
+      assert line.source == "KEYCHAIN"
+
+      assert line.message ==
+               ~s(Keychain "DHIS2 Multi-User Keychain": the path $.user_id ) <>
+                 "selected a value that no credential in this project has " <>
+                 ~s(as its external ID. Using the default credential "System DHIS2".)
+
+      # The value comes from the run's input, which may be sensitive
+      refute line.message =~ "charlie_dhis2"
+    end
+
+    test "logs to the run when the path finds nothing and there is no default",
+         %{keychain_credential: keychain, job: job, workflow: workflow} do
+      keychain
+      |> Ecto.Changeset.change(default_credential_id: nil)
+      |> Repo.update!()
+
+      run = run_with_input(workflow, job, body: %{"other" => "value"})
+
+      assert {:ok, nil} = Resolver.resolve_credential(run, keychain.id)
+
+      assert [%{message: message}] = run_log_lines(run)
+
+      assert message ==
+               ~s(Keychain "DHIS2 Multi-User Keychain": the path $.user_id ) <>
+                 "found no value in this run's input. It has no default " <>
+                 "credential, so the step gets no credential."
+    end
   end
 
   describe "resolve_credential/2 with run and credential id" do
@@ -1030,6 +1158,24 @@ defmodule ResolverTest do
       assert log =~ "Project not found for run"
     end
   end
+
+  defp set_path(keychain, path) do
+    keychain |> Ecto.Changeset.change(path: path) |> Repo.update!()
+  end
+
+  defp run_with_input(workflow, job, dataclip_attrs) do
+    %{runs: [run]} =
+      insert(:workorder, workflow: workflow)
+      |> with_run(%{
+        snapshot: snapshot_of(workflow),
+        dataclip: build(:dataclip, Map.new(dataclip_attrs)),
+        starting_job: job
+      })
+
+    run
+  end
+
+  defp run_log_lines(run), do: Repo.all(Ecto.assoc(run, :log_lines))
 
   # Runs from the factory get an unrelated snapshot; keychains are found
   # through the run's snapshot, so give it the workflow's real one.
