@@ -44,7 +44,10 @@ defmodule LightningWeb.API.V3.Projects.ReadingTest do
                    "relationships" => %{
                      "members" => %{
                        "data" => [
-                         %{"type" => "project-membership", "id" => membership.id}
+                         %{
+                           "type" => "project-memberships",
+                           "id" => membership.id
+                         }
                        ]
                      }
                    },
@@ -53,7 +56,7 @@ defmodule LightningWeb.API.V3.Projects.ReadingTest do
                ],
                "included" => [
                  %{
-                   "type" => "project-membership",
+                   "type" => "project-memberships",
                    "id" => membership.id,
                    "attributes" => %{"role" => "owner"},
                    "relationships" => %{
@@ -137,7 +140,7 @@ defmodule LightningWeb.API.V3.Projects.ReadingTest do
       assert List.last(data)["relationships"] == %{
                "members" => %{
                  "data" => [
-                   %{"type" => "project-membership", "id" => membership.id}
+                   %{"type" => "project-memberships", "id" => membership.id}
                  ]
                }
              }

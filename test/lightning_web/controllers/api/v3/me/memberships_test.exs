@@ -32,7 +32,7 @@ defmodule LightningWeb.API.V3.Me.MembershipsTest do
       assert memberships(conn) == %{
                "data" => [
                  %{
-                   "type" => "project-membership",
+                   "type" => "project-memberships",
                    "id" => membership.id,
                    "attributes" => %{
                      "role" => "owner",
@@ -130,7 +130,7 @@ defmodule LightningWeb.API.V3.Me.MembershipsTest do
 
       assert [^id] =
                for(
-                 %{"type" => "project-membership", "id" => id} <- included,
+                 %{"type" => "project-memberships", "id" => id} <- included,
                  do: id
                )
     end
@@ -188,7 +188,7 @@ defmodule LightningWeb.API.V3.Me.MembershipsTest do
       assert %{"data" => [membership]} = memberships(conn)
 
       assert membership == %{
-               "type" => "project-membership",
+               "type" => "project-memberships",
                "id" => project.id,
                "attributes" => %{
                  "role" => "support",

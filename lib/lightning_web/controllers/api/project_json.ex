@@ -114,13 +114,13 @@ defmodule LightningWeb.API.ProjectJSON do
     }
 
   @doc """
-  A `project-membership` resource object: the member's `role` in the project,
+  A `project-memberships` resource object: the member's `role` in the project,
   and the project and user it joins. Abilities are left out: they are only ever
   the signed-in user's own, which `LightningWeb.API.V3.MeJSON` adds.
   """
   def membership(project_user) do
     %{
-      type: "project-membership",
+      type: "project-memberships",
       id: project_user.id,
       attributes: %{role: project_user.role},
       relationships: %{
