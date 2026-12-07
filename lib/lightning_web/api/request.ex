@@ -42,6 +42,28 @@ defmodule LightningWeb.API.Request do
     end
   end
 
+  defmodule Body do
+    @moduledoc """
+    A write route's body as `LightningWeb.API.Request.document/3` read it.
+
+    `attributes` and `meta` are what the route accepts of each.
+    `attributes_under` and `meta_under` are where in the body they sit, for
+    the `under:` option of `LightningWeb.API.Errors.from_changeset/3`, so an
+    error on one points where the request sent it. `entries` are the body's
+    own errors, empty when it passes.
+    """
+    @enforce_keys [:attributes, :meta, :attributes_under, :meta_under, :entries]
+    defstruct @enforce_keys
+
+    @type t :: %__MODULE__{
+            attributes: map(),
+            meta: map(),
+            attributes_under: [atom()],
+            meta_under: [atom()],
+            entries: [LightningWeb.API.Errors.entry()]
+          }
+  end
+
   @doc """
   Reads the body of a route that writes one record of `type`, in the shape the
   request's API version (`LightningWeb.API.Version`) gives it:
@@ -50,27 +72,19 @@ defmodule LightningWeb.API.Request do
       `id` side by side, checked by `check/3`.
     * v3: a resource document, read by `resource/3`.
 
-  Takes `resource/3`'s options. Returns what that returns, plus `at`: where
-  in the body the attributes and the `meta` keys sit, so an error on one is
-  placed where the request sent it (the `under:` option of
-  `Errors.from_changeset/3`).
+  Takes `resource/3`'s options. Returns `{:error, problem}` when `resource/3`
+  or `check/3` does, otherwise `{:ok, %Body{}}`.
   """
   @spec document(Plug.Conn.t(), String.t(), keyword()) ::
-          {:ok,
-           %{
-             attributes: map(),
-             meta: map(),
-             at: %{attributes: [atom()], meta: [atom()]}
-           }, [Errors.entry()]}
-          | {:error, Problem.t()}
+          {:ok, Body.t()} | {:error, Problem.t()}
   def document(conn, type, opts) do
     case Version.of(conn) do
-      :v2 -> flat(conn, opts)
-      :v3 -> resource_at(conn.body_params, type, opts)
+      :v2 -> v2_body(conn, opts)
+      :v3 -> v3_body(conn.body_params, type, opts)
     end
   end
 
-  defp flat(conn, opts) do
+  defp v2_body(conn, opts) do
     body = conn.body_params
     attributes = Keyword.fetch!(opts, :attributes)
     meta = Keyword.get(opts, :meta, [])
@@ -78,20 +92,28 @@ defmodule LightningWeb.API.Request do
     accepted = attributes ++ meta ++ if(id, do: [:id], else: [])
 
     with {:ok, entries} <- check(conn, id, accepted) do
-      read = %{
-        attributes: take(body, attributes),
-        meta: take(body, meta),
-        at: %{attributes: [], meta: []}
-      }
-
-      {:ok, read, entries}
+      {:ok,
+       %Body{
+         attributes: take(body, attributes),
+         meta: take(body, meta),
+         attributes_under: [],
+         meta_under: [],
+         entries: entries
+       }}
     end
   end
 
-  defp resource_at(body, type, opts) do
-    with {:ok, read, entries} <- resource(body, type, opts) do
-      at = %{attributes: [:data, :attributes], meta: [:meta]}
-      {:ok, Map.put(read, :at, at), entries}
+  defp v3_body(body, type, opts) do
+    with {:ok, %{attributes: attributes, meta: meta}, entries} <-
+           resource(body, type, opts) do
+      {:ok,
+       %Body{
+         attributes: attributes,
+         meta: meta,
+         attributes_under: [:data, :attributes],
+         meta_under: [:meta],
+         entries: entries
+       }}
     end
   end
 
@@ -171,8 +193,6 @@ defmodule LightningWeb.API.Request do
     Errors.refuse([Errors.entry([:data], error)])
   end
 
-  # The object at the end of `path`, or an empty one when it's absent or not
-  # an object, which is also an entry.
   defp object(parent, path) do
     case Map.fetch(parent, Atom.to_string(List.last(path))) do
       {:ok, object} when is_map(object) -> {object, []}

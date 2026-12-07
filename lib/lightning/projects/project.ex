@@ -183,6 +183,7 @@ defmodule Lightning.Projects.Project do
     |> derive_name_from_raw_name()
     |> validate_required([:name])
     |> cast_assoc(:project_users, required: true, sort_param: :users_sort)
+    |> set_default_env_for_root_projects()
     |> validate()
     |> validate_project_owner()
   end
@@ -299,6 +300,7 @@ defmodule Lightning.Projects.Project do
     ])
     |> validate_required([:name])
     |> cast_assoc(:project_users, required: true, sort_param: :users_sort)
+    |> set_default_env_for_root_projects()
     |> validate()
     |> validate_project_owner()
     |> write_owner_last()

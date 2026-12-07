@@ -81,7 +81,7 @@ defmodule LightningWeb.API.Errors do
     changeset
     |> walk([], renames, nil)
     |> Enum.map(fn {location, error} ->
-      entry(place(location, path_keys, under), error)
+      entry(request_location(location, path_keys, under), error)
     end)
   end
 
@@ -344,13 +344,11 @@ defmodule LightningWeb.API.Errors do
       )
   end
 
-  # A key the request sent in the path names its segment; anything else sits
-  # in the body, under `under`.
-  defp place([key], path_keys, under) do
+  defp request_location([key], path_keys, under) do
     if key in path_keys, do: {:path, to_string(key)}, else: under ++ [key]
   end
 
-  defp place(location, _path_keys, under), do: under ++ location
+  defp request_location(location, _path_keys, under), do: under ++ location
 
   # assoc_constraint puts its error on the association, but the request sent
   # the foreign key, and an entry points at what the request sent.

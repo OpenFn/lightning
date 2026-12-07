@@ -18,7 +18,6 @@ defmodule Lightning.Projects do
   alias Lightning.Invocation.Dataclip
   alias Lightning.Invocation.Step
   alias Lightning.Policies.Permissions
-  alias Lightning.Policies.ProjectUsers
   alias Lightning.Projects
   alias Lightning.Projects.Audit
   alias Lightning.Projects.Events
@@ -596,6 +595,46 @@ defmodule Lightning.Projects do
       {:error, _operation, changeset, _changes_so_far} -> {:error, changeset}
     end
   end
+
+  @doc """
+  Creates a project `user` owns, as the dashboard does, from `attrs` with the
+  string keys a request sends: `"name"`, as the person typed it, and
+  `"description"`. Any other key is ignored.
+
+  The project's name is the URL-safe form of `"name"`, `user` is its only
+  member, as its owner, and as a root project it runs in `main`. No one is
+  emailed.
+  """
+  @spec create_own_project(User.t(), map()) ::
+          {:ok, Project.t()} | {:error, Ecto.Changeset.t()}
+  def create_own_project(%User{} = user, attrs),
+    do: create_project(own_project_attrs(user, attrs), user, notify: false)
+
+  @doc """
+  The changeset `create_own_project/2` would insert, to check `attrs` without
+  creating anything.
+  """
+  @spec change_own_project(User.t(), map()) :: Ecto.Changeset.t()
+  def change_own_project(%User{} = user, attrs),
+    do:
+      Project.project_with_users_changeset(
+        %Project{},
+        own_project_attrs(user, attrs)
+      )
+
+  defp own_project_attrs(user, attrs) do
+    %{
+      name: url_safe_name(attrs["name"]),
+      description: attrs["description"],
+      project_users: [%{user_id: user.id, role: :owner}]
+    }
+  end
+
+  # A name that isn't a string is left for the changeset to refuse.
+  defp url_safe_name(name) when is_binary(name),
+    do: Lightning.Helpers.url_safe_name(name)
+
+  defp url_safe_name(name), do: name
 
   @doc """
   Updates a project, recording an audit event for each audited field it
@@ -1180,33 +1219,30 @@ defmodule Lightning.Projects do
       |> live_top_level()
       |> Repo.paginate(page)
 
-    %{page | entries: preload_openable(scope, page.entries, include)}
+    %{page | entries: preload_accessible(scope, page.entries, include)}
   end
 
-  defp preload_openable(_scope, projects, []), do: projects
+  defp preload_accessible(_scope, projects, []), do: projects
 
-  defp preload_openable(scope, projects, include) do
+  defp preload_accessible(scope, projects, include) do
     loaded =
       scope
-      |> openable(projects)
+      |> accessible(projects)
       |> Repo.preload(Enum.map(include, &project_preload/1))
       |> Map.new(&{&1.id, &1})
 
     Enum.map(projects, &Map.get(loaded, &1.id, &1))
   end
 
-  # The projects the caller may open, by the rule `GET /api/projects/:id`
-  # asks, with their scopes read in one query.
-  defp openable(scope, projects) do
+  defp accessible(scope, projects) do
     scopes = Scope.fetch_all(scope, Enum.map(projects, & &1.id))
 
-    Enum.filter(projects, &may_open?(scopes[&1.id]))
+    Enum.filter(projects, &may_access?(scopes[&1.id]))
   end
 
-  # A project `fetch_all/2` couldn't read for the caller is closed to them.
-  defp may_open?(nil), do: false
+  defp may_access?(nil), do: false
 
-  defp may_open?(project_scope),
+  defp may_access?(project_scope),
     do:
       Permissions.permit(
         :project_users,
@@ -1227,38 +1263,19 @@ defmodule Lightning.Projects do
      )}
   end
 
-  # Each membership's `abilities`: the name the API sends, and the
-  # `Lightning.Policies.ProjectUsers` action that answers it. The names are API
-  # keys, so renaming or removing one breaks clients; adding one doesn't. The
-  # actions can be renamed freely, as long as this list follows.
-  @abilities [
-    can_edit_project: :edit_project,
-    can_edit_workflows: :edit_workflow,
-    can_run: :run_workflow,
-    can_manage_members: :add_project_user
-  ]
-
-  @doc """
-  Each ability `paginate_memberships_for/2` answers for a membership, with the
-  `Lightning.Policies.ProjectUsers` action that answers it.
-  """
-  @spec abilities() :: keyword(ProjectUsers.actions())
-  def abilities, do: @abilities
-
   @doc """
   A page of the caller's memberships, one in each project
   `paginate_projects_for/3` lists, by project name.
 
-  Each entry is `{membership, abilities}`. The membership is the caller's
+  Each entry is `{membership, project_scope}`. The membership is the caller's
   `%ProjectUser{}` row, or, in a project a support user reaches through support
   access alone, a map with the `ProjectUser` fields the API sends: `role:
   :support`, and the project's id as its `id`, since there is no row. A row wins
   over support access, as it does in the policy.
 
-  `abilities` maps each name in `abilities/0` to its action's answer on the
-  caller's scope in that project. A project whose MFA the caller hasn't met
-  answers `false` to each. The scopes are read in one query, whatever the page
-  size.
+  `project_scope` is the caller's `%Scope{}` in that project, for asking the
+  project's policy what the membership allows. The scopes are read in one
+  query, whatever the page size.
   """
   @spec paginate_memberships_for(Scope.t(), keyword()) :: Scrivener.Page.t()
   def paginate_memberships_for(%Scope{actor: %User{id: user_id}} = scope, page) do
@@ -1277,7 +1294,7 @@ defmodule Lightning.Projects do
       | entries:
           Enum.map(page.entries, fn {project_id, project_user} ->
             {project_user || support_membership(project_id, user_id),
-             abilities_in(scopes[project_id])}
+             scopes[project_id]}
           end)
     }
   end
@@ -1289,12 +1306,6 @@ defmodule Lightning.Projects do
       user_id: user_id,
       role: :support
     }
-
-  defp abilities_in(project_scope),
-    do:
-      Map.new(@abilities, fn {name, action} ->
-        {name, ProjectUsers.permitted?(action, project_scope)}
-      end)
 
   defp live_top_level(project_ids) do
     from(p in Project,

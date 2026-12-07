@@ -239,13 +239,24 @@ defmodule LightningWeb.API.V3.Projects.CreatingTest do
     end
 
     # A project needs a person as its owner. The service account creates one
-    # at an id of its choosing, with its members, through PUT.
-    test "the service account may not, whatever its grants", %{conn: conn} do
+    # at an id of its choosing, with its members, through PUT. Its token
+    # passes the grant check, so the rule refuses it before the body is read:
+    # 403, not the 400 or 422 a bad body would earn.
+    test "the service account may not, whatever its grants or body", %{
+      conn: conn
+    } do
       {conn, _account} = with_service_account(conn, ["projects:write"])
 
-      conn
-      |> post_v3_project(%{"name" => "acme"})
-      |> assert_problem(403, :forbidden, [])
+      for body <- [
+            document(%{"name" => "acme"}),
+            document(%{"name" => 42, "env" => "staging"}),
+            %{"name" => "acme"},
+            [1]
+          ] do
+        conn
+        |> post_v3_document(body)
+        |> assert_problem(403, :forbidden, [])
+      end
 
       assert Lightning.Repo.aggregate(Project, :count) == 0
     end

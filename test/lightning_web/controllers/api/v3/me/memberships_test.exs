@@ -5,8 +5,8 @@ defmodule LightningWeb.API.V3.Me.MembershipsTest do
   import Lightning.Factories
 
   alias Lightning.Policies.ProjectUsers
-  alias Lightning.Projects
   alias Lightning.Scope
+  alias LightningWeb.API.V3.MeJSON
 
   @roles [:owner, :admin, :editor, :viewer]
 
@@ -193,7 +193,7 @@ defmodule LightningWeb.API.V3.Me.MembershipsTest do
                "attributes" => %{
                  "role" => "support",
                  "abilities" =>
-                   Map.new(Projects.abilities(), fn {name, action} ->
+                   Map.new(MeJSON.abilities(), fn {name, action} ->
                      {Atom.to_string(name),
                       ProjectUsers.permitted?(action, scope)}
                    end)
@@ -300,7 +300,7 @@ defmodule LightningWeb.API.V3.Me.MembershipsTest do
         {:ok, scope} = Scope.fetch(user, project)
 
         expected =
-          Map.new(Projects.abilities(), fn {name, action} ->
+          Map.new(MeJSON.abilities(), fn {name, action} ->
             {Atom.to_string(name), ProjectUsers.permitted?(action, scope)}
           end)
 
@@ -325,13 +325,13 @@ defmodule LightningWeb.API.V3.Me.MembershipsTest do
       assert membership["attributes"]["role"] == "owner"
 
       assert membership["attributes"]["abilities"] ==
-               Map.new(Projects.abilities(), fn {name, _action} ->
+               Map.new(MeJSON.abilities(), fn {name, _action} ->
                  {Atom.to_string(name), false}
                end)
     end
 
     test "are each answered by an action the project policy decides, so renaming one fails here" do
-      assert Keyword.values(Projects.abilities()) -- ProjectUsers.actions() == []
+      assert Keyword.values(MeJSON.abilities()) -- ProjectUsers.actions() == []
     end
 
     test "are listed in the OpenAPI, each a required boolean" do
@@ -339,7 +339,7 @@ defmodule LightningWeb.API.V3.Me.MembershipsTest do
         YamlElixir.read_from_file!("openapi/lightning.yaml")
 
       names =
-        Projects.abilities()
+        MeJSON.abilities()
         |> Keyword.keys()
         |> Enum.map(&Atom.to_string/1)
         |> Enum.sort()

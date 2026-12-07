@@ -143,11 +143,8 @@ defmodule LightningWeb.API.Filters do
     |> Changeset.apply_action(:validate)
   end
 
-  # `include` as the atoms of `allowed` it names, each once, in the order
-  # asked. Any other value refuses the whole list with one `invalid_include`
-  # error naming at most five of them, each cut short, since they are the
-  # caller's own text. An empty list is no include at all, so page links don't
-  # carry `include=`.
+  # Unknown names are cut short, at most five, since they are the caller's own
+  # text. An empty list is dropped, so page links don't carry `include=`.
   defp validate_include(changeset, allowed) do
     by_name = Map.new(allowed, &{Atom.to_string(&1), &1})
 

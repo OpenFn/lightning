@@ -1000,7 +1000,9 @@ components:
         One of the signed-in person's memberships, with the same id as the
         project-membership include=members gives, and what it lets them do. A
         support membership (role support) has no such record: its id is the
-        project's.
+        project's, include=members doesn't list it, and it isn't stable. If the
+        person is later added to the project, this membership comes back with
+        the new record's id, so don't keep a support membership's id as a key.
       additionalProperties: false
       required: [type, id, attributes, relationships]
       properties:
@@ -1011,7 +1013,9 @@ components:
           type: string
           format: uuid
           description: >
-            The membership's id, or the project's id when role is support.
+            The membership's id, or, when role is support, the project's id,
+            which changes to the membership's if the person is added to the
+            project.
         attributes:
           type: object
           additionalProperties: false

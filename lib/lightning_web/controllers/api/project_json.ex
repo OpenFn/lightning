@@ -39,7 +39,7 @@ defmodule LightningWeb.API.ProjectJSON do
         included(
           for project <- page.entries,
               name <- include,
-              do: brings(project, name)
+              do: included_for(project, name)
         ),
       meta: page_meta(page),
       links: pagination_links(conn, page, filters)
@@ -95,19 +95,16 @@ defmodule LightningWeb.API.ProjectJSON do
 
   defp related(_project, _name), do: :not_loaded
 
-  # What a relationship puts in `included`: its records, and each membership's
-  # user.
-  defp brings(project, name) do
-    case related(project, name) do
-      :not_loaded -> []
-      records -> records ++ riders(project, name)
+  defp included_for(project, name) do
+    case {related(project, name), name} do
+      {:not_loaded, _name} -> []
+      {memberships, :members} -> memberships ++ member_users(project)
+      {records, _name} -> records
     end
   end
 
-  defp riders(project, :members),
+  defp member_users(project),
     do: Enum.map(project.project_users, &UserJSON.member(&1.user))
-
-  defp riders(_project, _name), do: []
 
   defp workflow(workflow),
     do: %{
