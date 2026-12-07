@@ -606,6 +606,48 @@ describe('FullScreenIDE Keyboard Shortcuts', () => {
     });
   });
 
+  // #4959: Escape blurs Monaco before closing, but Cmd/Ctrl+E means "close
+  // the IDE", so it closes straight away even while typing in Monaco.
+  // Monaco is mocked here, so these cover the IDE's handler. That real Monaco
+  // forwards Cmd/Ctrl+E to the window is covered in keyboard-overrides.test.ts.
+  describe('Mod+E - Close IDE', () => {
+    test.each([
+      ['Cmd+E (Mac)', '{Meta>}e{/Meta}'],
+      ['Ctrl+E (Windows)', '{Control>}e{/Control}'],
+    ])('%s closes the IDE while Monaco is focused', async (_, combo) => {
+      const user = userEvent.setup();
+      setupMockUseRunRetry();
+      const onClose = vi.fn();
+      renderFullScreenIDE({ onClose });
+
+      await waitFor(() =>
+        expect(screen.getByTestId('collaborative-monaco')).toBeInTheDocument()
+      );
+
+      const monacoContent = screen.getByTestId('monaco-contenteditable');
+      focusElement(monacoContent);
+
+      await user.keyboard(combo);
+
+      await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+    });
+
+    test('Cmd+E closes the IDE when Monaco is not focused', async () => {
+      const user = userEvent.setup();
+      setupMockUseRunRetry();
+      const onClose = vi.fn();
+      renderFullScreenIDE({ onClose });
+
+      await waitFor(() =>
+        expect(screen.getByTestId('collaborative-monaco')).toBeInTheDocument()
+      );
+
+      await user.keyboard('{Meta>}e{/Meta}');
+
+      await waitFor(() => expect(onClose).toHaveBeenCalledTimes(1));
+    });
+  });
+
   describe('Mod+Enter - Run or Retry', () => {
     // Note: Run shortcuts only work in create-run or run-viewer states
     test('calls handleRun when in create-run state (Mac)', async () => {

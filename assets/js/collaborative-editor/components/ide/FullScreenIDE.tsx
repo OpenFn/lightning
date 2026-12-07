@@ -707,8 +707,12 @@ export function FullScreenIDE({
     });
   }, [onCredentialSaved, currentJob, updateJob, requestCredentials]);
 
+  const ideShortcutsEnabled =
+    !isConfigureModalOpen && !isAdaptorPickerOpen && !isCredentialModalOpen;
+
+  // Escape leaves Monaco first, so a second Escape closes the IDE
   useKeyboardShortcut(
-    'Escape, Control+e, Meta+e',
+    'Escape',
     () => {
       const activeElement = document.activeElement;
       const isMonacoFocused = activeElement?.closest('.monaco-editor');
@@ -720,10 +724,17 @@ export function FullScreenIDE({
       }
     },
     50, // IDE priority
-    {
-      enabled:
-        !isConfigureModalOpen && !isAdaptorPickerOpen && !isCredentialModalOpen,
-    }
+    { enabled: ideShortcutsEnabled }
+  );
+
+  // Cmd/Ctrl+E toggles the IDE, so it closes straight away, even from Monaco
+  useKeyboardShortcut(
+    'Control+e, Meta+e',
+    () => {
+      onClose();
+    },
+    50, // IDE priority
+    { enabled: ideShortcutsEnabled }
   );
 
   // Save docs panel collapsed state to localStorage

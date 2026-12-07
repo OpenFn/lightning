@@ -126,7 +126,7 @@ export const CollaborativeMonaco = forwardRef<
       const language = getLanguageFromAdaptor(adaptor);
       monaco.editor.setModelLanguage(editor.getModel()!, language);
 
-      addKeyboardShortcutOverrides(editor, monaco);
+      addKeyboardShortcutOverrides(editor, monaco, { forwardIdeToggle: true });
 
       // Configure TypeScript compiler options
       monaco.languages.typescript.javascriptDefaults.setCompilerOptions({

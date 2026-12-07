@@ -15,6 +15,10 @@ import type { Monaco } from './index';
  * - Cmd/Ctrl+Enter: Dispatches to window for run/retry actions
  * - Cmd/Ctrl+Shift+Enter: Dispatches to window for force-run actions
  * - Cmd/Ctrl+K: Dispatches to window for AI chat shortcut
+ * - Cmd/Ctrl+E (only with `forwardIdeToggle`): Dispatches to window to close
+ *   the IDE (Monaco would otherwise use it for "find with selection";
+ *   Cmd/Ctrl+F still opens find). Only the IDE's own editor opts in, so other
+ *   editors don't open the IDE when Cmd/Ctrl+E is pressed in them.
  *
  * Usage:
  * ```typescript
@@ -27,10 +31,12 @@ import type { Monaco } from './index';
  *
  * @param editor - Monaco editor instance
  * @param monaco - Monaco API object
+ * @param options.forwardIdeToggle - Also forward Cmd/Ctrl+E to the window
  */
 export function addKeyboardShortcutOverrides(
   editor: editor.IStandaloneCodeEditor,
-  monaco: Monaco
+  monaco: Monaco,
+  options: { forwardIdeToggle?: boolean } = {}
 ): void {
   // Detect platform to set correct modifier key
   const isMac = /(Mac|iPhone|iPod|iPad)/i.test(navigator.userAgent);
@@ -70,6 +76,22 @@ export function addKeyboardShortcutOverrides(
     const event = new KeyboardEvent('keydown', {
       key: 'k',
       code: 'KeyK',
+      metaKey: isMac,
+      ctrlKey: !isMac,
+      bubbles: true,
+      cancelable: true,
+    });
+    window.dispatchEvent(event);
+  });
+
+  if (!options.forwardIdeToggle) return;
+
+  // Override Monaco's Cmd/Ctrl+E (find with selection) so it closes the IDE
+  // as it does everywhere else in it
+  editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyE, () => {
+    const event = new KeyboardEvent('keydown', {
+      key: 'e',
+      code: 'KeyE',
       metaKey: isMac,
       ctrlKey: !isMac,
       bubbles: true,
