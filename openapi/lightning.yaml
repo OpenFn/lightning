@@ -894,7 +894,7 @@ components:
       properties:
         type:
           type: string
-          enum: [project-membership]
+          enum: [project-memberships]
         id:
           type: string
           format: uuid
@@ -940,7 +940,7 @@ components:
       properties:
         type:
           type: string
-          enum: [project-membership]
+          enum: [project-memberships]
         id:
           type: string
           format: uuid
@@ -998,17 +998,18 @@ components:
       type: object
       description: >
         One of the signed-in person's memberships, with the same id as the
-        project-membership include=members gives, and what it lets them do. A
-        support membership (role support) has no such record: its id is the
-        project's, include=members doesn't list it, and it isn't stable. If the
-        person is later added to the project, this membership comes back with
-        the new record's id, so don't keep a support membership's id as a key.
+        project-memberships record include=members gives, and what it lets them
+        do. A support membership (role support) has no such record: its id is
+        the project's, include=members doesn't list it, and it isn't stable. If
+        the person is later added to the project, this membership comes back
+        with the new record's id, so don't keep a support membership's id as a
+        key.
       additionalProperties: false
       required: [type, id, attributes, relationships]
       properties:
         type:
           type: string
-          enum: [project-membership]
+          enum: [project-memberships]
         id:
           type: string
           format: uuid

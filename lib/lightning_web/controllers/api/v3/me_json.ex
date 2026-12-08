@@ -5,7 +5,7 @@ defmodule LightningWeb.API.V3.MeJSON do
   instance `role`, whether MFA is set up, whether they are support staff, and
   what their settings page shows. `github_connected` says only whether a token
   is stored, never anything from it.
-  Their memberships are the `project-membership` resources `include=members`
+  Their memberships are the `project-memberships` resources `include=members`
   shows, with their `abilities` added.
   """
   use LightningWeb, :verified_routes
