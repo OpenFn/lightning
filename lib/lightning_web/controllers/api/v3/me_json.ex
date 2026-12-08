@@ -2,7 +2,9 @@ defmodule LightningWeb.API.V3.MeJSON do
   @moduledoc """
   The signed-in person's own documents. Their user is the `users` resource
   every response shows, with what only they may see of themselves added: their
-  instance `role`, whether MFA is set up, and whether they are support staff.
+  instance `role`, whether MFA is set up, whether they are support staff, and
+  what their settings page shows. `github_connected` says only whether a token
+  is stored, never anything from it.
   Their memberships are the `project-memberships` resources `include=members`
   shows, with their `abilities` added.
   """
@@ -35,14 +37,23 @@ defmodule LightningWeb.API.V3.MeJSON do
   def render("show.json", %{user: user, conn: conn}) do
     self = url(conn, ~p"/api/v3/me")
 
+    own =
+      user
+      |> Map.take([
+        :mfa_enabled,
+        :role,
+        :support_user,
+        :inserted_at,
+        :contact_preference,
+        :scheduled_deletion
+      ])
+      |> Map.put(:github_connected, not is_nil(user.github_oauth_token))
+
     %{
       data:
         user
         |> UserJSON.member()
-        |> Map.update!(
-          :attributes,
-          &Map.merge(&1, Map.take(user, [:mfa_enabled, :role, :support_user]))
-        )
+        |> Map.update!(:attributes, &Map.merge(&1, own))
         |> Map.merge(%{relationships: %{}, links: %{self: self}}),
       links: %{self: self}
     }

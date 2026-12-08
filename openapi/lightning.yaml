@@ -1069,8 +1069,8 @@ components:
       type: object
       description: >
         The signed-in person: the users resource, with what only they see of
-        themselves added: their instance role, whether MFA is set up, and
-        whether they are support staff.
+        themselves added: their instance role, whether MFA is set up, whether
+        they are support staff, and what their settings page shows.
       additionalProperties: false
       required: [type, id, attributes, relationships, links]
       properties:
@@ -1084,7 +1084,18 @@ components:
           type: object
           additionalProperties: false
           required:
-            [email, first_name, last_name, mfa_enabled, role, support_user]
+            [
+              email,
+              first_name,
+              last_name,
+              mfa_enabled,
+              role,
+              support_user,
+              inserted_at,
+              contact_preference,
+              scheduled_deletion,
+              github_connected,
+            ]
           properties:
             email:
               type: string
@@ -1109,6 +1120,27 @@ components:
                 Whether the person is support staff, who may open a project that
                 allows support access without being its member. Only true
                 counts.
+            inserted_at:
+              type: string
+              format: date-time
+              description: When the account was created.
+            contact_preference:
+              type: string
+              enum: [critical, any]
+              description: >
+                Which emails the person gets from Lightning: only critical ones,
+                or any.
+            scheduled_deletion:
+              type: string
+              format: date-time
+              nullable: true
+              description: >
+                When the account is to be deleted. Scheduling a deletion signs
+                the person out everywhere, so a caller reading this today always
+                sees null.
+            github_connected:
+              type: boolean
+              description: Whether the person has connected a GitHub account.
         relationships:
           type: object
           additionalProperties: false
