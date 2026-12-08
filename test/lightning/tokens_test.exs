@@ -295,11 +295,11 @@ defmodule Lightning.TokensTest do
   end
 
   describe "personal_access_token_suffix/1" do
-    test "shows the last ten characters of a token this instance signed" do
+    test "shows the last four characters of a token this instance signed" do
       token = Lightning.Accounts.generate_api_token(insert(:user))
 
       assert Tokens.personal_access_token_suffix(token) ==
-               binary_part(token, byte_size(token) - 10, 10)
+               binary_part(token, byte_size(token) - 4, 4)
     end
 
     test "shows nothing of any other stored value, whatever its length or shape" do
@@ -308,7 +308,7 @@ defmodule Lightning.TokensTest do
 
       for {label, token} <- [
             {"a short string an operator chose", "short-tok"},
-            {"a ten-character string", "0123456789"},
+            {"a four-character string", "0123"},
             {"a longer string an operator chose", "my secret token!!"},
             {"an empty value", ""},
             {"bytes that aren't text", <<0xFF, 0xFE, 0x00, 0x41>>},

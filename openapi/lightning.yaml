@@ -1123,12 +1123,12 @@ components:
           properties:
             token:
               type: string
-              pattern: '^\.\.\.([A-Za-z0-9_-]{10})?$'
+              pattern: '^\.\.\.([A-Za-z0-9_-]{4})?$'
               description: >
-                A masked token containing three dots followed by ten base64url
+                A masked token containing three dots followed by four base64url
                 characters when a safe suffix can be established, or just three
                 dots otherwise.
-              example: '...Xk2Qe9LmPa'
+              example: '...Xk2Q'
             inserted_at:
               type: string
               format: date-time

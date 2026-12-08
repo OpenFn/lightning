@@ -127,11 +127,11 @@ defmodule Lightning.Tokens do
   end
 
   @doc """
-  The last ten characters of a stored personal access token, to tell it apart
+  The last four characters of a stored personal access token, to tell it apart
   from the caller's others, or `nil` when no part of it may be shown.
 
   A token qualifies only when its signature verifies against this instance's
-  current signing key and its last ten characters are all base64url, which
+  current signing key and its last four characters are all base64url, which
   puts them inside the signature rather than in anything appended after it.
   A signature can't be worked out without that key, so while the key stays
   secret those characters reveal neither the rest of the signature nor the
@@ -145,8 +145,8 @@ defmodule Lightning.Tokens do
   @spec personal_access_token_suffix(binary()) :: String.t() | nil
   def personal_access_token_suffix(token) when is_binary(token) do
     with {:ok, _claims} <- Joken.verify(token, Lightning.Config.token_signer()),
-         suffix = binary_part(token, byte_size(token), -10),
-         true <- suffix =~ ~r/\A[A-Za-z0-9_-]{10}\z/ do
+         suffix = binary_part(token, byte_size(token), -4),
+         true <- suffix =~ ~r/\A[A-Za-z0-9_-]{4}\z/ do
       suffix
     else
       _refused -> nil

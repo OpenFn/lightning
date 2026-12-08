@@ -15,7 +15,7 @@ defmodule LightningWeb.API.V3.Me.TokensTest do
     |> insert()
   end
 
-  defp masked(%{token: token}), do: "..." <> String.slice(token, -10, 10)
+  defp masked(%{token: token}), do: "..." <> String.slice(token, -4, 4)
 
   describe "listing" do
     test "answers the caller's tokens newest first, each masked, signed in to Lightning's own app",
@@ -81,7 +81,7 @@ defmodule LightningWeb.API.V3.Me.TokensTest do
                }
              ] = response["data"]
 
-      assert mask == "..." <> String.slice(token, -10, 10)
+      assert mask == "..." <> String.slice(token, -4, 4)
       assert {:ok, _, _} = DateTime.from_iso8601(used)
     end
 
@@ -185,8 +185,8 @@ defmodule LightningWeb.API.V3.Me.TokensTest do
       for %{token: token} <- tokens do
         refute body =~ token
         # Neither the header and claims nor the signature apart from its last
-        # ten characters.
-        refute body =~ String.slice(token, 0..-11//1)
+        # four characters.
+        refute body =~ String.slice(token, 0..-5//1)
       end
     end
   end

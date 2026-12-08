@@ -93,7 +93,7 @@ defmodule LightningWeb.API.V3.MeJSON do
       end)
 
   # Never the token itself: "..." and, for a token Lightning signed, its last
-  # ten characters. Only an `api` token matches, so a token of another kind
+  # four characters. Only an `api` token matches, so a token of another kind
   # can't be rendered by mistake.
   defp personal_access_token(%UserToken{context: "api"} = token) do
     %{
