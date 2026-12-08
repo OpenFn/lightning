@@ -1,16 +1,18 @@
 defmodule LightningWeb.API.MeController do
   @moduledoc """
-  The signed-in person: their account, and their own project memberships with
-  what each lets them do. Only `/api/v3` routes here.
+  The signed-in person: their account, their own project memberships with
+  what each lets them do, and their personal access tokens. Only `/api/v3`
+  routes here.
 
   A caller with no account of its own, the service account or a repo
   connection, gets 403 `forbidden`.
 
   `GET /api/v3/me/memberships` is paginated. It takes `page` (default 1) and
-  `page_size` (default 10, at most 100).
+  `page_size` (default 10, at most 100). `GET /api/v3/me/tokens` isn't.
   """
   use LightningWeb, :controller
 
+  alias Lightning.Accounts
   alias Lightning.Projects
   alias LightningWeb.API.FallbackController
   alias LightningWeb.API.Filters
@@ -46,5 +48,15 @@ defmodule LightningWeb.API.MeController do
       )
 
     render(conn, "memberships.json", page: page, conn: conn)
+  end
+
+  @doc """
+  The caller's own personal access tokens, newest first, none of them whole.
+  """
+  @spec tokens(Plug.Conn.t(), map()) :: Plug.Conn.t()
+  def tokens(conn, _params) do
+    tokens = Accounts.list_api_tokens(conn.assigns.scope.actor)
+
+    render(conn, "tokens.json", tokens: tokens, conn: conn)
   end
 end

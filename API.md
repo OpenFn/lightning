@@ -167,6 +167,7 @@ with 403 `forbidden`.
 | `DELETE` | `/api/session`           | Signs out                                                      | Session only                    |
 | `GET`    | `/api/v3/me`             | Reads the signed-in person's account                           | Not open to the service account |
 | `GET`    | `/api/v3/me/memberships` | Lists the signed-in person's project memberships and abilities | Not open to the service account |
+| `GET`    | `/api/v3/me/tokens`      | Lists the signed-in person's personal access tokens, masked    | Not open to the service account |
 | `GET`    | `/api/users`             | Lists users, or finds one by `email`                           | `users:read`                    |
 | `GET`    | `/api/users/:id`         | Reads a user                                                   | `users:read`                    |
 | `POST`   | `/api/users`             | Creates a user                                                 | `users:write`                   |

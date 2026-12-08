@@ -520,6 +520,42 @@ paths:
         default:
           $ref: '#/components/responses/Unexpected'
 
+  /api/v3/me/tokens:
+    get:
+      tags: [me]
+      operationId: listMyTokens
+      summary: List the signed-in person's personal access tokens
+      description: >
+        Every personal access token of the caller's own, newest first, in one
+        response: the list isn't paged. A token's whole value is never sent
+        here. A person with no tokens gets an empty list.
+      responses:
+        '200':
+          description: The caller's personal access tokens.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PersonalAccessTokenList'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          description: >
+            forbidden for the service account and a repo connection, whatever
+            their grants: only a person has tokens of their own.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '406':
+          $ref: '#/components/responses/NotAcceptable'
+        default:
+          $ref: '#/components/responses/Unexpected'
+
 components:
   securitySchemes:
     bearer:
@@ -1053,6 +1089,55 @@ components:
           type: boolean
         can_manage_members:
           type: boolean
+
+    PersonalAccessTokenList:
+      type: object
+      additionalProperties: false
+      required: [data, links]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/PersonalAccessToken'
+        links:
+          $ref: '#/components/schemas/SelfLink'
+
+    PersonalAccessToken:
+      type: object
+      description: >
+        One of the signed-in person's personal access tokens, masked.
+      additionalProperties: false
+      required: [type, id, attributes]
+      properties:
+        type:
+          type: string
+          enum: [personal-access-tokens]
+        id:
+          type: string
+          format: uuid
+        attributes:
+          type: object
+          additionalProperties: false
+          required: [token, inserted_at, last_used_at]
+          properties:
+            token:
+              type: string
+              pattern: '^\.\.\.([A-Za-z0-9_-]{10})?$'
+              description: >
+                A masked token containing three dots followed by ten base64url
+                characters when a safe suffix can be established, or just three
+                dots otherwise.
+              example: '...Xk2Qe9LmPa'
+            inserted_at:
+              type: string
+              format: date-time
+            last_used_at:
+              type: string
+              format: date-time
+              nullable: true
+              description: >
+                When the token last authenticated a request to /api, or null if
+                it never has.
 
     MeDocument:
       type: object

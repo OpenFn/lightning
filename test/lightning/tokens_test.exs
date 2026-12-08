@@ -7,6 +7,7 @@ defmodule Lightning.TokensTest do
     only: [assert_accepted: 2, assert_refused_naming: 3, jwt_with_payload: 1]
 
   alias Lightning.Tokens
+  alias Lightning.Utils.Crypto
 
   setup do
     Mox.stub_with(Lightning.MockConfig, Lightning.Config.API)
@@ -293,6 +294,60 @@ defmodule Lightning.TokensTest do
     end
   end
 
+  describe "personal_access_token_suffix/1" do
+    test "shows the last ten characters of a token this instance signed" do
+      token = Lightning.Accounts.generate_api_token(insert(:user))
+
+      assert Tokens.personal_access_token_suffix(token) ==
+               binary_part(token, byte_size(token) - 10, 10)
+    end
+
+    test "shows nothing of any other stored value, whatever its length or shape" do
+      {other_key, _public} = Crypto.generate_rsa_key_pair()
+      claims = %{"sub" => "user:#{Ecto.UUID.generate()}"}
+
+      for {label, token} <- [
+            {"a short string an operator chose", "short-tok"},
+            {"a ten-character string", "0123456789"},
+            {"a longer string an operator chose", "my secret token!!"},
+            {"an empty value", ""},
+            {"bytes that aren't text", <<0xFF, 0xFE, 0x00, 0x41>>},
+            {"a token signed with a shared secret",
+             Joken.generate_and_sign!(
+               %{},
+               claims,
+               Joken.Signer.create("HS256", "a shared secret")
+             )},
+            {"a token signed with another key",
+             Joken.generate_and_sign!(
+               %{},
+               claims,
+               Joken.Signer.create("RS256", %{"pem" => other_key})
+             )},
+            {"a token whose signature is made up",
+             jwt_with_payload(Jason.encode!(claims))},
+            {"an unsigned token",
+             Base.url_encode64(~s({"alg":"none"}), padding: false) <>
+               "." <>
+               Base.url_encode64(Jason.encode!(claims), padding: false) <>
+               "."},
+            {"a token this instance signed, with padding appended",
+             Lightning.Accounts.generate_api_token(insert(:user)) <> "=="}
+          ] do
+        assert Tokens.personal_access_token_suffix(token) == nil,
+               "#{label} showed part of itself"
+      end
+    end
+
+    test "shows nothing of a token signed with a key this instance no longer has" do
+      token = Lightning.Accounts.generate_api_token(insert(:user))
+
+      replace_signer(:token_signer)
+
+      assert Tokens.personal_access_token_suffix(token) == nil
+    end
+  end
+
   # Asserted against PersonalAccessToken.verify_and_validate/2 rather than
   # Tokens.verify/1: that runs a persisted-row check after validation, and a
   # hand-minted token has no user_tokens row, so it returns :token_revoked
@@ -474,7 +529,7 @@ defmodule Lightning.TokensTest do
   # signed with.
   defp replace_signer(key) do
     Mox.stub(Lightning.MockConfig, key, fn ->
-      {pvt, _pub} = Lightning.Utils.Crypto.generate_rsa_key_pair()
+      {pvt, _pub} = Crypto.generate_rsa_key_pair()
       Joken.Signer.create("RS256", %{"pem" => pvt})
     end)
   end

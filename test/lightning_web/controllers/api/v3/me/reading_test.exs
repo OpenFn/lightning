@@ -88,7 +88,11 @@ defmodule LightningWeb.API.V3.Me.ReadingTest do
         assign_bearer(conn, insert(:project_repo_connection).access_token)
 
       for caller <- [service_account, repo_connection],
-          path <- [~p"/api/v3/me", ~p"/api/v3/me/memberships"] do
+          path <- [
+            ~p"/api/v3/me",
+            ~p"/api/v3/me/memberships",
+            ~p"/api/v3/me/tokens"
+          ] do
         caller
         |> get(path)
         |> assert_problem(403, :forbidden, [])
