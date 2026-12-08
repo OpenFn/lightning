@@ -64,7 +64,7 @@ and this project adheres to
   newest first, with when each was made and last used. A token is never sent
   whole: one Lightning signed shows `...` and its last ten characters, and any
   other shows only `...`. People only: the service account and a repo connection
-  get 403.
+  get 403. [#5306](https://github.com/OpenFn/lightning/pull/5306)
 - Support staff see every project that allows support access in the API's lists
   across projects, as the dashboard lists them: `GET /api/projects` and
   `GET /api/v3/projects` (live, top-level ones), and the workflows, jobs, runs,
@@ -165,6 +165,14 @@ and this project adheres to
 
 ### Security
 
+- Bumps yaml_elixir to 2.13.0 for CVE-2026-140436, where a YAML file with nested
+  aliases could use up the server's memory.
+  [#5303](https://github.com/OpenFn/lightning/pull/5303)
+- Removes the unused MDEx Markdown library, and with it the advisories published
+  for MDEx 0.13.3 (CVE-2026-136129, CVE-2026-134916, CVE-2026-136268,
+  CVE-2026-136130 and CVE-2026-131906). Nothing has called it since the legacy
+  AI assistant component was removed.
+  [#4948](https://github.com/OpenFn/lightning/issues/4948)
 - Elixir moves from 1.18.4 to 1.19.7, picking up the 1.18.5 and 1.18.6 security
   fixes (`URI.parse` port limits, decoding of oversized JSON integers and
   `List.to_string/1`). The 1.18 line no longer ships an OTP 28 build upstream,

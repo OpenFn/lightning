@@ -43,7 +43,11 @@ defmodule LightningWeb.API.V3.Me.ReadingTest do
                    "last_name" => "Lovelace",
                    "mfa_enabled" => true,
                    "role" => "user",
-                   "support_user" => false
+                   "support_user" => false,
+                   "inserted_at" => DateTime.to_iso8601(user.inserted_at),
+                   "contact_preference" => "critical",
+                   "scheduled_deletion" => nil,
+                   "github_connected" => false
                  },
                  "relationships" => %{},
                  "links" => %{"self" => self}
@@ -52,12 +56,18 @@ defmodule LightningWeb.API.V3.Me.ReadingTest do
              }
     end
 
-    test "answers a personal token's owner, a superuser's role and support staff included",
+    test "answers a personal token's owner, a superuser's role, support staff and their settings included",
          %{
            conn: conn
          } do
       user =
-        insert(:user, role: :superuser, mfa_enabled: false, support_user: true)
+        insert(:user,
+          role: :superuser,
+          mfa_enabled: false,
+          support_user: true,
+          contact_preference: :any,
+          github_oauth_token: %{"access_token" => "gho_secret"}
+        )
 
       response =
         conn
@@ -73,7 +83,11 @@ defmodule LightningWeb.API.V3.Me.ReadingTest do
                "last_name" => user.last_name,
                "mfa_enabled" => false,
                "role" => "superuser",
-               "support_user" => true
+               "support_user" => true,
+               "inserted_at" => DateTime.to_iso8601(user.inserted_at),
+               "contact_preference" => "any",
+               "scheduled_deletion" => nil,
+               "github_connected" => true
              }
     end
   end

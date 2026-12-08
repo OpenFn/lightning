@@ -27,8 +27,9 @@ defmodule LightningWeb.API.MeController do
   plug AuthorizeAction, {:users, :read_own_account}
 
   @doc """
-  The caller's account: email, names, whether MFA is set up, and the instance
-  `role`.
+  The caller's account: email, names, whether MFA is set up, the instance
+  `role`, and what the settings page shows: when they joined, their contact
+  preference, a scheduled deletion and whether GitHub is connected.
   """
   @spec show(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def show(conn, _params),
