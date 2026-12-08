@@ -143,6 +143,20 @@ defmodule LightningWeb.API.Filters do
     |> Changeset.apply_action(:validate)
   end
 
+  @doc """
+  A project's workflow list's filters, or a changeset with an error on every
+  bad parameter.
+
+  `include` is a comma-separated list of `triggers`, `jobs` and `edges`.
+  """
+  @spec workflows(map()) :: {:ok, map()} | {:error, Changeset.t()}
+  def workflows(params) do
+    {%{}, %{include: {:array, :string}}}
+    |> Changeset.cast(split_list(params, "include"), [:include])
+    |> validate_include([:triggers, :jobs, :edges])
+    |> Changeset.apply_action(:validate)
+  end
+
   # Unknown names are cut short, at most five, since they are the caller's own
   # text. An empty list is dropped, so page links don't carry `include=`.
   defp validate_include(changeset, allowed) do

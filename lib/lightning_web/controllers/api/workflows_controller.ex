@@ -88,11 +88,18 @@ defmodule LightningWeb.API.WorkflowsController do
   alias Lightning.Workflows.Presence
   alias Lightning.Workflows.Workflow
   alias Lightning.Workflows.WorkflowUsageLimiter
+  alias LightningWeb.API.Errors
   alias LightningWeb.API.FallbackController
+  alias LightningWeb.API.Filters
   alias LightningWeb.API.Request
   alias LightningWeb.API.Target
+  alias LightningWeb.API.Version
 
   action_fallback FallbackController
+
+  # First, so every answer from this controller, refusals too, has the
+  # version's view. v2's actions answer with `json/2` and never use it.
+  plug Version, v3: LightningWeb.API.V3.WorkflowJSON
 
   @access_project {:project_users, :access_project}
 
@@ -136,6 +143,47 @@ defmodule LightningWeb.API.WorkflowsController do
       )
 
     json(conn, %{workflows: Enum.map(list, &public_workflow/1)})
+  end
+
+  @doc """
+  A page of the path's project's workflows, deleted ones left out. Only v3
+  routes here; v2's `index` keeps its unpaged list.
+
+  Lists them by name A to Z, each `enabled` when one of its triggers is.
+  Takes `page` and `page_size` (default 10, at most 100), and `include`, a
+  comma-separated list of `triggers`, `jobs` and `edges`.
+
+  ## Examples
+
+      GET /api/v3/projects/a1b2c3d4-.../workflows
+      GET /api/v3/projects/a1b2c3d4-.../workflows?include=triggers,jobs
+  """
+  @spec list(Plug.Conn.t(), map()) :: Plug.Conn.t() | {:error, term()}
+  def list(conn, params) do
+    with {:ok, project} <-
+           Target.project(
+             conn.assigns.scope,
+             Request.param(conn, "project_id"),
+             @access_project
+           ),
+         {:ok, filters} <-
+           params
+           |> Filters.workflows()
+           |> Errors.refuse_parameters() do
+      include = Map.get(filters, :include, [])
+
+      page =
+        Workflows.paginate_project_workflows(project.id, Filters.page(params),
+          include: include
+        )
+
+      render(conn, "index.json",
+        page: page,
+        include: include,
+        filters: filters,
+        conn: conn
+      )
+    end
   end
 
   @doc """

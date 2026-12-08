@@ -902,6 +902,63 @@ defmodule Lightning.Workflows do
     |> Repo.all()
   end
 
+  @doc """
+  A page of the project's workflows, deleted ones left out, by name A to Z.
+
+  Each entry is `{workflow, enabled?}`: a workflow is enabled when at least
+  one of its triggers is, as the project's workflow list shows it, so one with
+  no triggers isn't. Workflows with the same name go by id, so pages don't
+  overlap.
+
+  `:include` takes any of `:triggers`, `:jobs` and `:edges`, loaded across the
+  page.
+  """
+  @spec paginate_project_workflows(Ecto.UUID.t(), keyword(), keyword()) ::
+          Scrivener.Page.t()
+  def paginate_project_workflows(project_id, page, opts \\ []) do
+    page =
+      from(w in Workflow,
+        as: :workflow,
+        where: w.project_id == ^project_id and is_nil(w.deleted_at),
+        order_by: [asc: w.name, asc: w.id],
+        select:
+          {w,
+           exists(
+             from(t in Trigger,
+               where: t.workflow_id == parent_as(:workflow).id and t.enabled
+             )
+           )}
+      )
+      |> Repo.paginate(page)
+
+    %{
+      page
+      | entries: preload_page(page.entries, Keyword.get(opts, :include, []))
+    }
+  end
+
+  defp preload_page(entries, []), do: entries
+
+  defp preload_page(entries, include) do
+    workflows =
+      entries
+      |> Enum.map(&elem(&1, 0))
+      |> Repo.preload(Enum.map(include, &workflow_preload/1))
+
+    Enum.zip_with(workflows, entries, fn workflow, {_, enabled?} ->
+      {workflow, enabled?}
+    end)
+  end
+
+  defp workflow_preload(:jobs),
+    do: {:jobs, from(j in Job, order_by: [j.name, j.id])}
+
+  defp workflow_preload(:triggers),
+    do: {:triggers, from(t in Trigger, order_by: [t.inserted_at, t.id])}
+
+  defp workflow_preload(:edges),
+    do: {:edges, from(e in Edge, order_by: [e.inserted_at, e.id])}
+
   @spec to_project_space([Workflow.t()]) :: %{}
   def to_project_space(workflows) when is_list(workflows) do
     %{

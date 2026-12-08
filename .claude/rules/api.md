@@ -59,7 +59,7 @@ Tests for these files follow `.claude/rules/api-tests.md`. Policies and `Lightni
 - The context takes `include` and preloads what each name means, across the whole page, never per record. It loads them only for records the caller may open in full: listing a record isn't permission to see what hangs off it. Read the page's scopes with `Scope.fetch_all/2`, one query, and ask each the rule the record's own route asks, through `Permissions.permit/4` as `Target` does, never a hand-copied condition. `Projects.paginate_projects_for/3` asks `{:project_users, :access_project}`, so a project whose MFA the caller hasn't met is listed without its includes.
 - The view gives one `related/2` clause per name, answering the related resource objects (a list, one, or `nil`) or `:not_loaded`, and builds the document with `API.Helpers`: `relationships/2`, `included/1` and `page_meta/1`. Never write identifiers or deduplicate by hand. `:not_loaded` leaves the relationship out, so absent means not loaded and `{"data": []}` always means none. `LightningWeb.API.ProjectJSON` is the example.
 - A related record shows only what anyone who may open the parent may see. Users carry `first_name`, `last_name` and `email`, never the instance `role`; a project membership carries its `role`, never abilities.
-- Type names: `projects`, `workflows`, `users`, `project-memberships`. When a second view includes a type, move its resource object into one public function both use, so a record looks the same in every response.
+- Type names: `projects`, `workflows`, `users`, `project-memberships`, `triggers`, `jobs`, `edges`. When a second view includes a type, move its resource object into one public function both use, so a record looks the same in every response.
 
 ## Codes
 
