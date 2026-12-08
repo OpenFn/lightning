@@ -1,7 +1,6 @@
 defmodule LightningWeb.API.V3.WorkflowJSON do
   @moduledoc """
-  The v3 workflows view. v2's workflow routes answer with `json/2` in
-  `LightningWeb.API.WorkflowsController`, so there is no v2 view to build on.
+  The v3 workflows view. `LightningWeb.API.WorkflowsJSON` is v2's.
 
   A list row carries the workflow's own settings and whether it is `enabled`,
   meaning one of its triggers is. Included triggers, jobs and edges carry only

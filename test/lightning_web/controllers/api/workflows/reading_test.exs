@@ -107,6 +107,31 @@ defmodule LightningWeb.API.Workflows.ReadingTest do
         assert id == workflow1.id
       end
     end
+
+    test "leaves out deleted workflows, on every route", %{
+      conn: conn,
+      project: project
+    } do
+      kept = insert(:workflow, project: project, name: "kept")
+
+      insert(:workflow,
+        project: project,
+        name: "deleted",
+        deleted_at: DateTime.utc_now(:second)
+      )
+
+      for path <- [
+            ~p"/api/workflows",
+            ~p"/api/workflows?project_id=#{project.id}",
+            ~p"/api/projects/#{project.id}/workflows"
+          ] do
+        assert conn
+               |> get(path)
+               |> json_response(200)
+               |> get_in(["workflows", Access.all(), "id"]) == [kept.id],
+               path
+      end
+    end
   end
 
   describe "showing a workflow" do

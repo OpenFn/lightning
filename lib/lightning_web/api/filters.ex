@@ -12,6 +12,7 @@ defmodule LightningWeb.API.Filters do
   alias Lightning.Invocation.LogLine
   alias Lightning.Invocation.Query
   alias Lightning.Scope
+  alias LightningWeb.API.Version
 
   defmodule Cursor do
     @moduledoc false
@@ -144,17 +145,38 @@ defmodule LightningWeb.API.Filters do
   end
 
   @doc """
-  A project's workflow list's filters, or a changeset with an error on every
-  bad parameter.
+  A project's workflow list request, read as its API version reads it: the
+  page to load, the records to include with each workflow, and the filters
+  its page links carry. This is the one place the list's versions differ in
+  what they read.
 
-  `include` is a comma-separated list of `triggers`, `jobs` and `edges`.
+  v3 reads `page` and `page_size` as `page/1` does, and `include`, a
+  comma-separated list of `triggers`, `jobs` and `edges`; anything else in
+  `include` is a changeset error. v2 reads nothing: every workflow, with its
+  jobs, triggers and edges.
   """
-  @spec workflows(map()) :: {:ok, map()} | {:error, Changeset.t()}
-  def workflows(params) do
-    {%{}, %{include: {:array, :string}}}
-    |> Changeset.cast(split_list(params, "include"), [:include])
-    |> validate_include([:triggers, :jobs, :edges])
-    |> Changeset.apply_action(:validate)
+  @spec workflows(Plug.Conn.t()) ::
+          {:ok, %{page: keyword() | :all, include: [atom()], filters: map()}}
+          | {:error, Changeset.t()}
+  def workflows(%Plug.Conn{} = conn),
+    do: read_workflows(Version.of(conn), conn.params)
+
+  defp read_workflows(:v2, _params),
+    do: {:ok, %{page: :all, include: [:edges, :jobs, :triggers], filters: %{}}}
+
+  defp read_workflows(:v3, params) do
+    with {:ok, filters} <-
+           {%{}, %{include: {:array, :string}}}
+           |> Changeset.cast(split_list(params, "include"), [:include])
+           |> validate_include([:triggers, :jobs, :edges])
+           |> Changeset.apply_action(:validate) do
+      {:ok,
+       %{
+         page: page(params),
+         include: Map.get(filters, :include, []),
+         filters: filters
+       }}
+    end
   end
 
   # Unknown names are cut short, at most five, since they are the caller's own

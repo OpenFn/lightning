@@ -94,11 +94,13 @@ defmodule LightningWeb.API.WorkflowsController do
   alias LightningWeb.API.Request
   alias LightningWeb.API.Target
   alias LightningWeb.API.Version
+  alias LightningWeb.API.WorkflowsJSON
 
   action_fallback FallbackController
 
   # First, so every answer from this controller, refusals too, has the
-  # version's view. v2's actions answer with `json/2` and never use it.
+  # version's view. Only the project's list renders through a view; v2's other
+  # actions answer with `json/2` and `WorkflowsJSON.workflow/1`.
   plug Version, v3: LightningWeb.API.V3.WorkflowJSON
 
   @access_project {:project_users, :access_project}
@@ -107,17 +109,25 @@ defmodule LightningWeb.API.WorkflowsController do
        {:project_users, :access_project}
 
   @doc """
-  Lists workflows, with their jobs, triggers and edges.
+  Lists workflows.
 
-  With `project_id`, in the path or the query, lists that project's workflows; a
-  project the caller can't see answers 403 `forbidden`. Without it, lists the
-  workflows of every project the caller can access.
+  With `project_id`, in the path or the query, lists that project's workflows,
+  deleted ones left out, by name; a project the caller can't see answers 403
+  `forbidden`. `LightningWeb.API.Filters.workflows/1` reads the request as its
+  version does: v2 lists every workflow with its jobs, triggers and edges; v3
+  lists a page (`page`, `page_size`) and includes only what `include` names
+  (`triggers`, `jobs`, `edges`), each workflow saying whether it is
+  `enabled`.
+
+  Without `project_id`, v2 only, lists the workflows of every project the
+  caller can access.
 
   ## Examples
 
       GET /api/workflows
       GET /api/workflows?project_id=a1b2c3d4-5e6f-7a8b-9c0d-1e2f3a4b5c6d
       GET /api/projects/a1b2c3d4-5e6f-7a8b-9c0d-1e2f3a4b5c6d/workflows
+      GET /api/v3/projects/a1b2c3d4-.../workflows?include=triggers,jobs
   """
   @spec index(Plug.Conn.t(), map()) :: Plug.Conn.t() | {:error, term()}
   def index(conn, %{"project_id" => _}) do
@@ -126,13 +136,20 @@ defmodule LightningWeb.API.WorkflowsController do
              conn.assigns.scope,
              Request.param(conn, "project_id"),
              @access_project
-           ) do
-      list =
-        Workflows.list_project_workflows(project.id,
-          include: [:edges, :jobs, :triggers]
-        )
-
-      json(conn, %{workflows: Enum.map(list, &public_workflow/1)})
+           ),
+         {:ok, %{page: page, include: include, filters: filters}} <-
+           conn
+           |> Filters.workflows()
+           |> Errors.refuse_parameters() do
+      render(conn, "index.json",
+        page:
+          Workflows.paginate_project_workflows(project.id, page,
+            include: include
+          ),
+        include: include,
+        filters: filters,
+        conn: conn
+      )
     end
   end
 
@@ -142,48 +159,7 @@ defmodule LightningWeb.API.WorkflowsController do
         include: [:edges, :jobs, :triggers]
       )
 
-    json(conn, %{workflows: Enum.map(list, &public_workflow/1)})
-  end
-
-  @doc """
-  A page of the path's project's workflows, deleted ones left out. Only v3
-  routes here; v2's `index` keeps its unpaged list.
-
-  Lists them by name A to Z, each `enabled` when one of its triggers is.
-  Takes `page` and `page_size` (default 10, at most 100), and `include`, a
-  comma-separated list of `triggers`, `jobs` and `edges`.
-
-  ## Examples
-
-      GET /api/v3/projects/a1b2c3d4-.../workflows
-      GET /api/v3/projects/a1b2c3d4-.../workflows?include=triggers,jobs
-  """
-  @spec list(Plug.Conn.t(), map()) :: Plug.Conn.t() | {:error, term()}
-  def list(conn, params) do
-    with {:ok, project} <-
-           Target.project(
-             conn.assigns.scope,
-             Request.param(conn, "project_id"),
-             @access_project
-           ),
-         {:ok, filters} <-
-           params
-           |> Filters.workflows()
-           |> Errors.refuse_parameters() do
-      include = Map.get(filters, :include, [])
-
-      page =
-        Workflows.paginate_project_workflows(project.id, Filters.page(params),
-          include: include
-        )
-
-      render(conn, "index.json",
-        page: page,
-        include: include,
-        filters: filters,
-        conn: conn
-      )
-    end
+    json(conn, %{workflows: Enum.map(list, &WorkflowsJSON.workflow/1)})
   end
 
   @doc """
@@ -234,7 +210,7 @@ defmodule LightningWeb.API.WorkflowsController do
            |> save(conn.assigns.current_resource) do
       conn
       |> put_status(:created)
-      |> json(%{workflow: public_workflow(workflow)})
+      |> json(%{workflow: WorkflowsJSON.workflow(workflow)})
     end
   end
 
@@ -263,7 +239,7 @@ defmodule LightningWeb.API.WorkflowsController do
                include: [:edges, :jobs, :triggers]
              )
            ) do
-      json(conn, %{workflow: public_workflow(workflow)})
+      json(conn, %{workflow: WorkflowsJSON.workflow(workflow)})
     end
   end
 
@@ -278,7 +254,7 @@ defmodule LightningWeb.API.WorkflowsController do
                include: [:edges, :jobs, :triggers]
              )
            ) do
-      json(conn, %{workflow: public_workflow(workflow)})
+      json(conn, %{workflow: WorkflowsJSON.workflow(workflow)})
     end
   end
 
@@ -320,7 +296,7 @@ defmodule LightningWeb.API.WorkflowsController do
            )
            |> Request.validate_matches_path(body, :id, workflow.id)
            |> save(conn.assigns.current_resource) do
-      json(conn, %{workflow: public_workflow(workflow)})
+      json(conn, %{workflow: WorkflowsJSON.workflow(workflow)})
     end
   end
 
@@ -343,10 +319,6 @@ defmodule LightningWeb.API.WorkflowsController do
 
   defp refuse_invalid(%Changeset{valid?: true}), do: :ok
   defp refuse_invalid(changeset), do: {:error, changeset}
-
-  defp public_workflow(workflow) do
-    Map.take(workflow, Workflow.json_fields() -- [:state])
-  end
 
   # On create, jobs and triggers carry ids of the client's choosing, which the
   # edges refer to. Each becomes a new UUID; an edge naming an id no job or

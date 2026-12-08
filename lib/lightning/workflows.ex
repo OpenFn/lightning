@@ -905,6 +905,9 @@ defmodule Lightning.Workflows do
   @doc """
   A page of the project's workflows, deleted ones left out, by name A to Z.
 
+  `page` is what `Lightning.Repo.paginate/2` takes, or `:all` for one page
+  holding every workflow.
+
   Each entry is `{workflow, enabled?}`: a workflow is enabled when at least
   one of its triggers is, as the project's workflow list shows it, so one with
   no triggers isn't. Workflows with the same name go by id, so pages don't
@@ -913,7 +916,7 @@ defmodule Lightning.Workflows do
   `:include` takes any of `:triggers`, `:jobs` and `:edges`, loaded across the
   page.
   """
-  @spec paginate_project_workflows(Ecto.UUID.t(), keyword(), keyword()) ::
+  @spec paginate_project_workflows(Ecto.UUID.t(), keyword() | :all, keyword()) ::
           Scrivener.Page.t()
   def paginate_project_workflows(project_id, page, opts \\ []) do
     page =
@@ -929,13 +932,28 @@ defmodule Lightning.Workflows do
              )
            )}
       )
-      |> Repo.paginate(page)
+      |> paginate(page)
 
     %{
       page
       | entries: preload_page(page.entries, Keyword.get(opts, :include, []))
     }
   end
+
+  defp paginate(query, :all) do
+    entries = Repo.all(query)
+    count = length(entries)
+
+    %Scrivener.Page{
+      entries: entries,
+      page_number: 1,
+      page_size: count,
+      total_entries: count,
+      total_pages: 1
+    }
+  end
+
+  defp paginate(query, page), do: Repo.paginate(query, page)
 
   defp preload_page(entries, []), do: entries
 
