@@ -19,6 +19,8 @@ tags:
     description: >
       Projects the caller belongs to and, to support staff, those that allow
       support access.
+  - name: workflows
+    description: The workflows in a project.
   - name: me
     description: The signed-in person, and what they may do in each project.
 
@@ -425,6 +427,112 @@ paths:
           $ref: '#/components/responses/UnsupportedMediaType'
         '422':
           $ref: '#/components/responses/Invalid'
+        default:
+          $ref: '#/components/responses/Unexpected'
+
+  /api/v3/projects/{project_id}/workflows:
+    get:
+      tags: [workflows]
+      operationId: listProjectWorkflowsV3
+      summary: List a project's workflows
+      description: >
+        A page of the project's workflows, deleted ones left out, by name A to
+        Z, to any member of the project and the service account. A workflow is
+        enabled when at least one of its triggers is, so one with no triggers
+        isn't. There is no filter, search or sort: an enabled, search or sort
+        parameter is ignored, as any parameter the route doesn't read is.
+      parameters:
+        - name: project_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: include
+          in: query
+          description: >
+            Comma-separated list of triggers, jobs and edges. Any other value
+            refuses the whole request.
+          schema:
+            type: string
+          example: triggers,jobs,edges
+        - name: page
+          in: query
+          description: >
+            Read as its leading number. A value below 1, or one with no number,
+            is ignored.
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: page_size
+          in: query
+          description: >
+            Read as its leading number. A value below 1, or one with no number,
+            is ignored. The server cuts a value above 100 to 100, and the page
+            links and meta carry the size applied.
+          schema:
+            type: integer
+            minimum: 1
+            default: 10
+      responses:
+        '200':
+          description: A page of workflows.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkflowList'
+        '400':
+          description: >
+            invalid_parameter, with an entry at path project_id, when the id
+            isn't a UUID and the caller may learn which projects exist;
+            invalid_parameter with an invalid_include entry at parameter include
+            for an include other than triggers, jobs and edges; invalid_request
+            for a malformed Authorization header.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          description: >
+            insufficient_scope for a token without projects:write; forbidden for
+            a caller who isn't a member of the project, or hasn't met the MFA it
+            requires, whether or not it exists.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          description: >
+            not_found, only to a superuser or the service account, for an id no
+            project has.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '406':
+          $ref: '#/components/responses/NotAcceptable'
+        '409':
+          description:
+            scheduled_for_deletion for a project scheduled for deletion.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
         default:
           $ref: '#/components/responses/Unexpected'
 
@@ -1146,6 +1254,241 @@ components:
           additionalProperties: false
         links:
           $ref: '#/components/schemas/SelfLink'
+
+    WorkflowList:
+      type: object
+      additionalProperties: false
+      required: [data, included, links, meta]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/ListedWorkflow'
+        included:
+          type: array
+          description: >
+            The records the workflows' relationships name. Empty without
+            include.
+          items:
+            oneOf:
+              - $ref: '#/components/schemas/Trigger'
+              - $ref: '#/components/schemas/Job'
+              - $ref: '#/components/schemas/Edge'
+        links:
+          $ref: '#/components/schemas/PageLinks'
+        meta:
+          $ref: '#/components/schemas/PageMeta'
+
+    ListedWorkflow:
+      type: object
+      additionalProperties: false
+      required: [type, id, attributes, relationships]
+      properties:
+        type:
+          type: string
+          enum: [workflows]
+        id:
+          type: string
+          format: uuid
+        attributes:
+          type: object
+          additionalProperties: false
+          required:
+            - name
+            - enabled
+            - lock_version
+            - concurrency
+            - enable_job_logs
+            - inserted_at
+            - updated_at
+          properties:
+            name:
+              type: string
+            enabled:
+              type: boolean
+              description: Whether at least one of its triggers is enabled.
+            lock_version:
+              type: integer
+              minimum: 0
+            concurrency:
+              type: integer
+              nullable: true
+              description: >
+                How many of its runs may run at once; null for no limit of its
+                own.
+            enable_job_logs:
+              type: boolean
+            inserted_at:
+              type: string
+              format: date-time
+            updated_at:
+              type: string
+              format: date-time
+        relationships:
+          type: object
+          description: >
+            One for each name include asked for, absent otherwise. A
+            relationship asked for and empty is {"data": []}.
+          additionalProperties: false
+          properties:
+            triggers:
+              type: object
+              additionalProperties: false
+              required: [data]
+              properties:
+                data:
+                  type: array
+                  items:
+                    $ref: '#/components/schemas/TriggerIdentifier'
+            jobs:
+              type: object
+              additionalProperties: false
+              required: [data]
+              properties:
+                data:
+                  type: array
+                  items:
+                    $ref: '#/components/schemas/JobIdentifier'
+            edges:
+              type: object
+              additionalProperties: false
+              required: [data]
+              properties:
+                data:
+                  type: array
+                  items:
+                    $ref: '#/components/schemas/EdgeIdentifier'
+
+    TriggerIdentifier:
+      type: object
+      additionalProperties: false
+      required: [type, id]
+      properties:
+        type:
+          type: string
+          enum: [triggers]
+        id:
+          type: string
+          format: uuid
+
+    JobIdentifier:
+      type: object
+      additionalProperties: false
+      required: [type, id]
+      properties:
+        type:
+          type: string
+          enum: [jobs]
+        id:
+          type: string
+          format: uuid
+
+    EdgeIdentifier:
+      type: object
+      additionalProperties: false
+      required: [type, id]
+      properties:
+        type:
+          type: string
+          enum: [edges]
+        id:
+          type: string
+          format: uuid
+
+    Trigger:
+      type: object
+      additionalProperties: false
+      required: [type, id, attributes]
+      properties:
+        type:
+          type: string
+          enum: [triggers]
+        id:
+          type: string
+          format: uuid
+        attributes:
+          type: object
+          additionalProperties: false
+          required: [type, enabled, cron_expression]
+          properties:
+            type:
+              type: string
+              enum: [webhook, cron]
+            enabled:
+              type: boolean
+            cron_expression:
+              type: string
+              nullable: true
+              description: The schedule of a cron trigger; null for any other.
+
+    Job:
+      type: object
+      description: >
+        A step of a workflow. Its body and credential are never sent here.
+      additionalProperties: false
+      required: [type, id, attributes]
+      properties:
+        type:
+          type: string
+          enum: [jobs]
+        id:
+          type: string
+          format: uuid
+        attributes:
+          type: object
+          additionalProperties: false
+          required: [name, adaptor]
+          properties:
+            name:
+              type: string
+            adaptor:
+              type: string
+              example: '@openfn/language-http@latest'
+
+    Edge:
+      type: object
+      additionalProperties: false
+      required: [type, id, attributes, relationships]
+      properties:
+        type:
+          type: string
+          enum: [edges]
+        id:
+          type: string
+          format: uuid
+        attributes:
+          type: object
+          additionalProperties: false
+          required: [condition_type, enabled]
+          properties:
+            condition_type:
+              type: string
+              enum: [on_job_success, on_job_failure, always, js_expression]
+            enabled:
+              type: boolean
+        relationships:
+          type: object
+          additionalProperties: false
+          required: [source, target]
+          properties:
+            source:
+              type: object
+              description: The trigger or job the edge leaves.
+              additionalProperties: false
+              required: [data]
+              properties:
+                data:
+                  oneOf:
+                    - $ref: '#/components/schemas/TriggerIdentifier'
+                    - $ref: '#/components/schemas/JobIdentifier'
+            target:
+              type: object
+              description: The job the edge leads to.
+              additionalProperties: false
+              required: [data]
+              properties:
+                data:
+                  $ref: '#/components/schemas/JobIdentifier'
 
     SelfLink:
       type: object
