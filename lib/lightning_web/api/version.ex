@@ -3,10 +3,12 @@ defmodule LightningWeb.API.Version do
   Which version of the API a request is for: `/api` is v2, `/api/v3` is v3.
 
   The router decides, once, by the scope a route sits in: the `/api/v3` scope
-  sets `private: %{api_version: :v3}`. A version differs only in how it reads
-  a request body, which `LightningWeb.API.Request.document/3` does for each,
-  and in the view that formats the response, which a controller names with
-  this plug:
+  sets `private: %{api_version: :v3}`. A version differs only in how a request
+  is read, its body, query parameters and their defaults, and in the view that
+  formats the response. A reader picks the version with `of/1`, as
+  `LightningWeb.API.Request.document/3` does for a body and
+  `LightningWeb.API.Filters.workflows/1` for a list's query, so the action
+  never does. A controller names its views with this plug:
 
       plug LightningWeb.API.Version, v3: LightningWeb.API.V3.ProjectJSON
 

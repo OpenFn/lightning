@@ -1,4 +1,4 @@
-defmodule LightningWeb.API.Projects.IncludingTest do
+defmodule LightningWeb.API.V3.Projects.IncludingTest do
   use LightningWeb.ConnCase, async: true
 
   import Lightning.Factories
@@ -67,13 +67,13 @@ defmodule LightningWeb.API.Projects.IncludingTest do
 
       response =
         conn
-        |> get(~p"/api/projects?include=workflows,members")
+        |> get(~p"/api/v3/projects?include=workflows,members")
         |> json_response(200)
 
       url = LightningWeb.Endpoint.url()
 
       page_url =
-        "#{url}/api/projects?include=workflows%2Cmembers&page=1&page_size=10"
+        "#{url}/api/v3/projects?include=workflows%2Cmembers&page=1&page_size=10"
 
       assert response == %{
                "data" =>
@@ -102,7 +102,9 @@ defmodule LightningWeb.API.Projects.IncludingTest do
                        "workflows" => %{"data" => workflows},
                        "members" => %{"data" => members.(project)}
                      },
-                     "links" => %{"self" => "#{url}/api/projects/#{project.id}"}
+                     "links" => %{
+                       "self" => "#{url}/api/v3/projects/#{project.id}"
+                     }
                    }
                  ),
                "included" =>
@@ -111,7 +113,21 @@ defmodule LightningWeb.API.Projects.IncludingTest do
                    do: %{
                      "type" => "workflows",
                      "id" => w.id,
-                     "attributes" => %{"name" => w.name}
+                     "attributes" => %{
+                       "name" => w.name,
+                       "lock_version" => w.lock_version,
+                       "concurrency" => w.concurrency,
+                       "enable_job_logs" => w.enable_job_logs,
+                       "positions" => w.positions,
+                       "state" => to_string(w.state),
+                       "inserted_at" => DateTime.to_iso8601(w.inserted_at),
+                       "updated_at" => DateTime.to_iso8601(w.updated_at)
+                     },
+                     "relationships" => %{
+                       "project" => %{
+                         "data" => %{"type" => "projects", "id" => alpha.id}
+                       }
+                     }
                    }
                  ) ++
                    Enum.map(memberships.(alpha), &membership_record/1) ++
@@ -155,7 +171,7 @@ defmodule LightningWeb.API.Projects.IncludingTest do
           ] do
         response =
           conn
-          |> get(~p"/api/projects?include=#{include}")
+          |> get(~p"/api/v3/projects?include=#{include}")
           |> json_response(200)
 
         assert [%{"relationships" => ^relationships}] = response["data"],
@@ -184,7 +200,7 @@ defmodule LightningWeb.API.Projects.IncludingTest do
 
       response =
         conn
-        |> get(~p"/api/projects?include=members")
+        |> get(~p"/api/v3/projects?include=members")
         |> json_response(200)
 
       assert response["included"] ==
@@ -204,7 +220,7 @@ defmodule LightningWeb.API.Projects.IncludingTest do
 
       included =
         conn
-        |> get(~p"/api/projects?include=members")
+        |> get(~p"/api/v3/projects?include=members")
         |> json_response(200)
         |> Map.fetch!("included")
 
@@ -238,7 +254,7 @@ defmodule LightningWeb.API.Projects.IncludingTest do
 
       response =
         conn
-        |> get(~p"/api/projects?include=workflows,members")
+        |> get(~p"/api/v3/projects?include=workflows,members")
         |> json_response(200)
 
       url = LightningWeb.Endpoint.url()
@@ -257,7 +273,7 @@ defmodule LightningWeb.API.Projects.IncludingTest do
                    "updated_at" => DateTime.to_iso8601(locked.updated_at)
                  },
                  "relationships" => %{},
-                 "links" => %{"self" => "#{url}/api/projects/#{locked.id}"}
+                 "links" => %{"self" => "#{url}/api/v3/projects/#{locked.id}"}
                }
              ]
 
@@ -270,11 +286,11 @@ defmodule LightningWeb.API.Projects.IncludingTest do
 
       links =
         conn
-        |> get(~p"/api/projects?include=members&page_size=1")
+        |> get(~p"/api/v3/projects?include=members&page_size=1")
         |> json_response(200)
         |> Map.fetch!("links")
 
-      base = "#{LightningWeb.Endpoint.url()}/api/projects?include=members"
+      base = "#{LightningWeb.Endpoint.url()}/api/v3/projects?include=members"
 
       assert links == %{
                "self" => "#{base}&page=1&page_size=1",
@@ -289,7 +305,7 @@ defmodule LightningWeb.API.Projects.IncludingTest do
          %{conn: conn, user: user} do
       list = fn ->
         conn
-        |> get(~p"/api/projects?include=workflows,members")
+        |> get(~p"/api/v3/projects?include=workflows,members")
         |> json_response(200)
       end
 
@@ -314,7 +330,7 @@ defmodule LightningWeb.API.Projects.IncludingTest do
       insert(:project, project_users: [%{user: user}])
 
       conn
-      |> get(~p"/api/projects?include=workflows,secrets")
+      |> get(~p"/api/v3/projects?include=workflows,secrets")
       |> assert_problem(400, :invalid_parameter, [
         %{
           "parameter" => "include",

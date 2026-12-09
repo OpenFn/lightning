@@ -145,6 +145,13 @@ defmodule LightningWeb.API.FiltersTest do
   end
 
   describe "projects/1" do
+    test "reads no include on v2, whatever it says, as v2 never has" do
+      for include <- ["members", "secrets", %{"a" => "b"}] do
+        assert Filters.projects(%Plug.Conn{params: %{"include" => include}}) ==
+                 {:ok, %{}}
+      end
+    end
+
     test "answers the relationships asked for, each once, and none for an empty list" do
       for {params, expected} <- [
             {%{}, %{}},
@@ -155,7 +162,7 @@ defmodule LightningWeb.API.FiltersTest do
             {%{"include" => ["members", "workflows"]},
              %{include: [:members, :workflows]}}
           ] do
-        assert Filters.projects(params) == {:ok, expected},
+        assert Filters.projects(v3(params)) == {:ok, expected},
                inspect(params)
       end
     end
@@ -172,7 +179,7 @@ defmodule LightningWeb.API.FiltersTest do
              "can't include #{String.duplicate("x", 40)}; use workflows or members"}
           ] do
         assert {:error, changeset} =
-                 Filters.projects(%{"include" => include})
+                 Filters.projects(v3(%{"include" => include}))
 
         assert Errors.parameters(changeset).errors == [
                  %{parameter: "include", code: :invalid_include, detail: detail}
@@ -181,7 +188,7 @@ defmodule LightningWeb.API.FiltersTest do
       end
 
       assert {:error, changeset} =
-               Filters.projects(%{"include" => %{"a" => "b"}})
+               Filters.projects(v3(%{"include" => %{"a" => "b"}}))
 
       assert Errors.parameters(changeset).errors == [
                %{parameter: "include", code: :type, detail: "is invalid"}
@@ -225,4 +232,7 @@ defmodule LightningWeb.API.FiltersTest do
 
     {config.page_number, config.page_size}
   end
+
+  defp v3(params),
+    do: %Plug.Conn{params: params, private: %{api_version: :v3}}
 end

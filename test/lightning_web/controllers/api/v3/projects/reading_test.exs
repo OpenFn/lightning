@@ -93,6 +93,55 @@ defmodule LightningWeb.API.V3.Projects.ReadingTest do
     end
   end
 
+  describe "listing with include=workflows" do
+    test "includes each workflow whole, as the v3 workflow list gives it, with only its project",
+         %{conn: conn, user: user} do
+      project = insert(:project, project_users: [%{user: user, role: :owner}])
+
+      workflow =
+        insert(:simple_workflow,
+          project: project,
+          name: "Nightly payments",
+          concurrency: 2,
+          state: :live,
+          positions: %{"node" => %{"x" => 1, "y" => 2}}
+        )
+
+      response =
+        conn
+        |> get(~p"/api/v3/projects?include=workflows")
+        |> json_response(200)
+
+      assert response["included"] == [
+               %{
+                 "type" => "workflows",
+                 "id" => workflow.id,
+                 "attributes" => %{
+                   "name" => "Nightly payments",
+                   "lock_version" => workflow.lock_version,
+                   "concurrency" => 2,
+                   "enable_job_logs" => workflow.enable_job_logs,
+                   "positions" => %{"node" => %{"x" => 1, "y" => 2}},
+                   "state" => "live",
+                   "inserted_at" => DateTime.to_iso8601(workflow.inserted_at),
+                   "updated_at" => DateTime.to_iso8601(workflow.updated_at)
+                 },
+                 "relationships" => %{
+                   "project" => %{
+                     "data" => %{"type" => "projects", "id" => project.id}
+                   }
+                 }
+               }
+             ]
+
+      assert response["included"] ==
+               conn
+               |> get(~p"/api/v3/projects/#{project}/workflows")
+               |> json_response(200)
+               |> Map.fetch!("data")
+    end
+  end
+
   describe "listing, for support staff" do
     test "lists their own projects and every live, top-level one that allows support access, once each, by name, with includes",
          %{conn: conn} do

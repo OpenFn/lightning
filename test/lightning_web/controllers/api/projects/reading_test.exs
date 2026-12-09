@@ -11,11 +11,15 @@ defmodule LightningWeb.API.Projects.ReadingTest do
   describe "listing" do
     setup [:assign_bearer_for_api, :create_project_for_current_user]
 
-    test "page links carry the page size applied and no other query parameter",
+    test "takes no include, and page links carry the page size applied and no other query parameter",
          %{conn: conn, project: project} do
+      insert(:workflow, project: project)
+
       page =
         conn
-        |> get(~p"/api/projects?page=1&page_size=500&foo=bar")
+        |> get(
+          ~p"/api/projects?page=1&page_size=500&foo=bar&include=workflows,members,bogus"
+        )
         |> json_response(200)
 
       first =

@@ -4,8 +4,8 @@ defmodule LightningWeb.API.ProjectController do
   projects.
 
   `GET /api/projects` is paginated. It takes `page` (default 1) and `page_size`
-  (default 10, at most 100), and `include`, a comma-separated list of
-  `workflows` and `members`.
+  (default 10, at most 100). On `/api/v3` it also takes `include`, a
+  comma-separated list of `workflows` and `members`; v2 ignores it.
 
   Each route is in two versions (`LightningWeb.API.Version`), which share
   these actions and differ only in the body they read and the view that
@@ -85,9 +85,11 @@ defmodule LightningWeb.API.ProjectController do
   ## Parameters
 
   - `conn` - The Plug connection struct with the current resource assigned
-  - `params` - Map of query parameters for pagination and `include`
+  - `params` - Map of query parameters for pagination, and on v3 `include`
 
-  `include` is a comma-separated list of `workflows` and `members`. Each one
+  `LightningWeb.API.Filters.projects/1` reads the request as its version does.
+  v2 takes no `include`. On v3, `include` is a comma-separated list of
+  `workflows` and `members`. Each one
   asked for puts that relationship on every project, as resource identifiers,
   and the records once each in the top-level `included`. A relationship not
   asked for is absent; one asked for and empty is `{"data": []}`. `members`
@@ -104,12 +106,12 @@ defmodule LightningWeb.API.ProjectController do
 
       GET /api/projects
       GET /api/projects?page=2&page_size=50
-      GET /api/projects?include=workflows,members
+      GET /api/v3/projects?include=workflows,members
   """
   @spec index(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def index(conn, params) do
     with {:ok, filters} <-
-           params
+           conn
            |> Filters.projects()
            |> Errors.refuse_parameters() do
       include = Map.get(filters, :include, [])

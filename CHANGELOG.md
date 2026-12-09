@@ -54,6 +54,16 @@ and this project adheres to
   does: any person may, the service account may not. It takes the name as typed
   and stores its URL-safe form, and answers 201 with a `Location` header.
   [#5292](https://github.com/OpenFn/lightning/pull/5292)
+- `GET /api/v3/projects/:project_id/workflows` pages through a project's
+  workflows for any member, viewers included, and the service account. It lists
+  them by name and carries every field v2's list does. It takes
+  `include=triggers,jobs,edges,jobs.project_credential,jobs.keychain_credential`;
+  the credential includes bring each job's project or keychain credential and
+  the credential it points at, never a credential's body or tokens. Each
+  workflow carries its `project` as a relationship.
+  `GET /api/v3/projects?include=workflows` includes each workflow in this same
+  shape, not its name only.
+  [#5310](https://github.com/OpenFn/lightning/pull/5310)
 - `GET /api/v3/me` reads the signed-in person's account, and
   `GET /api/v3/me/memberships` pages through their project memberships, each
   with `abilities` the project policy gives them there: `can_edit_project`,
@@ -72,11 +82,11 @@ and this project adheres to
   work orders and log lines lists (sandboxes too). `GET /api/v3/me/memberships`
   gives each such project a membership with role `support` and the project's id;
   where they also hold a membership, that one is listed instead.
-- `GET /api/projects` takes `include=workflows,members` and returns each
-  project's workflows and members alongside it. The list also gives
-  `meta.total_entries`, and projects now carry `inserted_at` and `updated_at`,
-  on `GET` and `PUT /api/projects/:id` too.
-  [#5290](https://github.com/OpenFn/lightning/pull/5290)
+- `GET /api/v3/projects` takes `include=workflows,members` and returns each
+  project's workflows and members alongside it; `GET /api/projects` takes no
+  `include`, as before. Both lists also give `meta.total_entries`, and projects
+  now carry `inserted_at` and `updated_at`, on `GET` and `PUT /api/projects/:id`
+  too. [#5290](https://github.com/OpenFn/lightning/pull/5290)
 - Projects from `GET /api/projects`, `GET /api/projects/:id` and
   `PUT /api/projects/:id` carry `env`, `requires_mfa` and `retention_policy`.
   `env` is the environment the project's credentials resolve in: `"main"` for a
@@ -149,6 +159,9 @@ and this project adheres to
 
 ### Fixed
 
+- `GET /api/projects/:project_id/workflows` and `GET /api/workflows?project_id=`
+  no longer list deleted workflows, which reading one already answered 404 for.
+  [#5310](https://github.com/OpenFn/lightning/pull/5310)
 - Logging out now revokes the session's sudo token. It was looked up in its
   Base64 form, which never matched, so it stayed valid until it expired five
   minutes after it was made.

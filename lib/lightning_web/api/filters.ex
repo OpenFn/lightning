@@ -12,6 +12,7 @@ defmodule LightningWeb.API.Filters do
   alias Lightning.Invocation.LogLine
   alias Lightning.Invocation.Query
   alias Lightning.Scope
+  alias LightningWeb.API.Version
 
   defmodule Cursor do
     @moduledoc false
@@ -130,17 +131,76 @@ defmodule LightningWeb.API.Filters do
   def collection_item_parameters, do: @collection_item_parameters
 
   @doc """
-  The projects list's filters, or a changeset with an error on every bad
-  parameter.
+  The projects list's filters, read as its API version reads them, or a
+  changeset with an error on every bad parameter.
 
-  `include` is a comma-separated list of `workflows` and `members`.
+  v3 reads `include`, a comma-separated list of `workflows` and `members`. v2
+  reads none, as it never has: `include` is ignored like any parameter it
+  doesn't read.
   """
-  @spec projects(map()) :: {:ok, map()} | {:error, Changeset.t()}
-  def projects(params) do
+  @spec projects(Plug.Conn.t()) :: {:ok, map()} | {:error, Changeset.t()}
+  def projects(%Plug.Conn{} = conn),
+    do: read_projects(Version.of(conn), conn.params)
+
+  defp read_projects(:v2, _params), do: {:ok, %{}}
+
+  defp read_projects(:v3, params) do
     {%{}, %{include: {:array, :string}}}
     |> Changeset.cast(split_list(params, "include"), [:include])
     |> validate_include([:workflows, :members])
     |> Changeset.apply_action(:validate)
+  end
+
+  @doc """
+  A project's workflow list request, read as its API version reads it: the
+  page to load, the records to include with each workflow, and the filters
+  its page links carry. This is the one place the list's versions differ in
+  what they read.
+
+  v3 reads `page` and `page_size` as `page/1` does, and `include`, a
+  comma-separated list of `triggers`, `jobs`, `edges`,
+  `jobs.project_credential` and `jobs.keychain_credential`; anything else in
+  `include` is a changeset error. A `jobs.` path includes `jobs` too, as
+  JSON:API has it, so each included credential is named by a job. v2 reads nothing: every workflow, with its
+  jobs, triggers and edges.
+  """
+  @spec workflows(Plug.Conn.t()) ::
+          {:ok, %{page: keyword() | :all, include: [atom()], filters: map()}}
+          | {:error, Changeset.t()}
+  def workflows(%Plug.Conn{} = conn),
+    do: read_workflows(Version.of(conn), conn.params)
+
+  defp read_workflows(:v2, _params),
+    do: {:ok, %{page: :all, include: [:edges, :jobs, :triggers], filters: %{}}}
+
+  defp read_workflows(:v3, params) do
+    with {:ok, filters} <-
+           {%{}, %{include: {:array, :string}}}
+           |> Changeset.cast(split_list(params, "include"), [:include])
+           |> validate_include([
+             :triggers,
+             :jobs,
+             :edges,
+             :"jobs.project_credential",
+             :"jobs.keychain_credential"
+           ])
+           |> Changeset.apply_action(:validate) do
+      include = Map.get(filters, :include, [])
+
+      {:ok,
+       %{
+         page: page(params),
+         include: with_jobs(include),
+         filters: filters
+       }}
+    end
+  end
+
+  defp with_jobs(include) do
+    if :jobs not in include and
+         Enum.any?(include, &String.starts_with?(Atom.to_string(&1), "jobs.")),
+       do: [:jobs | include],
+       else: include
   end
 
   # Unknown names are cut short, at most five, since they are the caller's own

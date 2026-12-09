@@ -16,8 +16,8 @@ defmodule LightningWeb.API.V3.MeJSON do
   alias Lightning.Accounts.UserToken
   alias Lightning.Policies.ProjectUsers
   alias Lightning.Tokens
-  alias LightningWeb.API.ProjectJSON
   alias LightningWeb.API.UserJSON
+  alias LightningWeb.API.V3.ProjectJSON
 
   # Each membership's `abilities`: the name the API sends, and the
   # `Lightning.Policies.ProjectUsers` action that answers it. The names are API

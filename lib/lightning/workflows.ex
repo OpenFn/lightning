@@ -902,6 +902,82 @@ defmodule Lightning.Workflows do
     |> Repo.all()
   end
 
+  @doc """
+  A page of the project's workflows, deleted ones left out, by name A to Z.
+
+  `page` is what `Lightning.Repo.paginate/2` takes, or `:all` for one page
+  holding every workflow.
+
+  Workflows with the same name go by id, so pages don't overlap.
+
+  `:include` takes any of `:triggers`, `:jobs` and `:edges`, loaded across the
+  page, each in the order they were created. With `:jobs`, it also takes
+  `:"jobs.project_credential"`, loading each job's project credential with its
+  credential and OAuth client, and `:"jobs.keychain_credential"`, loading its
+  keychain credential with its default credential and OAuth client. A
+  credential's bodies are never loaded.
+  """
+  @spec paginate_project_workflows(Ecto.UUID.t(), keyword() | :all, keyword()) ::
+          Scrivener.Page.t()
+  def paginate_project_workflows(project_id, page, opts \\ []) do
+    page =
+      from(w in Workflow,
+        where: w.project_id == ^project_id and is_nil(w.deleted_at),
+        order_by: [asc: w.name, asc: w.id]
+      )
+      |> paginate(page)
+
+    %{
+      page
+      | entries:
+          Repo.preload(
+            page.entries,
+            workflow_preloads(Keyword.get(opts, :include, []))
+          )
+    }
+  end
+
+  defp paginate(query, :all) do
+    entries = Repo.all(query)
+    count = length(entries)
+
+    %Scrivener.Page{
+      entries: entries,
+      page_number: 1,
+      page_size: count,
+      total_entries: count,
+      total_pages: 1
+    }
+  end
+
+  defp paginate(query, page), do: Repo.paginate(query, page)
+
+  defp workflow_preloads(include) do
+    for name <- [:triggers, :jobs, :edges],
+        name in include,
+        do: workflow_preload(name, include)
+  end
+
+  defp workflow_preload(:jobs, include) do
+    credentials =
+      for {name, preload} <- [
+            "jobs.project_credential":
+              {:project_credential, [credential: :oauth_client]},
+            "jobs.keychain_credential":
+              {:keychain_credential, [default_credential: :oauth_client]}
+          ],
+          name in include,
+          do: preload
+
+    {:jobs, {from(j in Job, order_by: [j.inserted_at, j.id]), credentials}}
+  end
+
+  defp workflow_preload(:triggers, _include),
+    do: {:triggers, from(t in Trigger, order_by: [t.inserted_at, t.id])}
+
+  defp workflow_preload(:edges, _include),
+    do: {:edges, from(e in Edge, order_by: [e.inserted_at, e.id])}
+
   @spec to_project_space([Workflow.t()]) :: %{}
   def to_project_space(workflows) when is_list(workflows) do
     %{

@@ -2,9 +2,9 @@ openapi: 3.0.3
 info:
   title: Lightning API
   description: >
-    Lightning's HTTP API: /api is version 2, and /api/v3 is where new request
-    and response shapes go. This file starts with projects and grows a route at
-    a time.
+    Lightning's HTTP API version 3, under /api/v3, where new request and
+    response shapes go. Version 2, under /api, is not described here. This file
+    starts with projects and grows a route at a time.
   version: 0.1.0
   license:
     name: LGPL-3.0-only
@@ -19,161 +19,26 @@ tags:
     description: >
       Projects the caller belongs to and, to support staff, those that allow
       support access.
+  - name: workflows
+    description: The workflows in a project.
   - name: me
     description: The signed-in person, and what they may do in each project.
 
 paths:
-  /api/projects:
-    get:
-      tags: [projects]
-      operationId: listProjects
-      summary: List the caller's projects
-      description: >
-        A page of the live, top-level projects the caller belongs to, by name,
-        and to support staff every live, top-level project that allows support
-        access too. include adds each project's workflows or memberships, as
-        JSON:API relationships with the records in included.
-      parameters:
-        - name: include
-          in: query
-          description: >
-            Comma-separated list of workflows and members. Any other value
-            refuses the whole request.
-          schema:
-            type: string
-          example: workflows,members
-        - name: page
-          in: query
-          description: >
-            Read as its leading number. A value below 1, or one with no number,
-            is ignored.
-          schema:
-            type: integer
-            minimum: 1
-            default: 1
-        - name: page_size
-          in: query
-          description: >
-            Read as its leading number. A value below 1, or one with no number,
-            is ignored. The server cuts a value above 100 to 100, and the page
-            links and meta carry the size applied.
-          schema:
-            type: integer
-            minimum: 1
-            default: 10
-      responses:
-        '200':
-          description: A page of projects.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ProjectList'
-        '400':
-          description: >
-            invalid_parameter for an include other than workflows and members,
-            with one invalid_include entry at parameter include. A malformed
-            Authorization header is invalid_request, with a WWW-Authenticate
-            challenge.
-          headers:
-            WWW-Authenticate:
-              description: Sent with invalid_request only.
-              schema:
-                type: string
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Problem'
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/Problem'
-        '401':
-          description: >
-            unauthenticated when the request sent no credentials, invalid_token
-            for a bearer token that isn't valid. Carries a WWW-Authenticate
-            challenge.
-          headers:
-            WWW-Authenticate:
-              description: The challenge for the bearer scheme.
-              schema:
-                type: string
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Problem'
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/Problem'
-        '403':
-          description: >
-            insufficient_scope for a service account token without the grant
-            this route needs (projects:write), named in scope and in the
-            WWW-Authenticate challenge.
-          headers:
-            WWW-Authenticate:
-              description: The bearer challenge, naming the missing scope.
-              schema:
-                type: string
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Problem'
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/Problem'
-        '406':
-          description: not_acceptable when Accept names no JSON type.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Problem'
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/Problem'
-        default:
-          description: Any other failure, such as 500 internal.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Problem'
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/Problem'
-
   /api/v3/projects:
     get:
       tags: [projects]
       operationId: listProjectsV3
       summary: List the caller's projects
       description: >
-        As GET /api/projects, with every link under /api/v3.
+        A page of the live, top-level projects the caller belongs to, by name,
+        and to support staff every live, top-level project that allows support
+        access too. include adds each project's workflows or memberships as
+        JSON:API relationships with the records in included.
       parameters:
-        - name: include
-          in: query
-          description: >
-            Comma-separated list of workflows and members. Any other value
-            refuses the whole request.
-          schema:
-            type: string
-          example: workflows,members
-        - name: page
-          in: query
-          description: >
-            Read as its leading number. A value below 1, or one with no number,
-            is ignored.
-          schema:
-            type: integer
-            minimum: 1
-            default: 1
-        - name: page_size
-          in: query
-          description: >
-            Read as its leading number. A value below 1, or one with no number,
-            is ignored. The server cuts a value above 100 to 100, and the page
-            links and meta carry the size applied.
-          schema:
-            type: integer
-            minimum: 1
-            default: 10
+        - $ref: '#/components/parameters/ProjectsInclude'
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
       responses:
         '200':
           description: A page of projects.
@@ -186,6 +51,11 @@ paths:
             invalid_parameter for an include other than workflows and members,
             with one invalid_include entry at parameter include; invalid_request
             for a malformed Authorization header.
+          headers:
+            WWW-Authenticate:
+              description: Sent with invalid_request only.
+              schema:
+                type: string
           content:
             application/json:
               schema:
@@ -275,12 +145,7 @@ paths:
       description: >
         The project and its members, for a caller who may open it.
       parameters:
-        - name: id
-          in: path
-          required: true
-          schema:
-            type: string
-            format: uuid
+        - $ref: '#/components/parameters/ProjectId'
       responses:
         '200':
           description: The project.
@@ -293,6 +158,11 @@ paths:
             invalid_parameter, with an entry at path id, when the id isn't a
             UUID and the caller may learn which projects exist; invalid_request
             for a malformed Authorization header.
+          headers:
+            WWW-Authenticate:
+              description: Sent with invalid_request only.
+              schema:
+                type: string
           content:
             application/json:
               schema:
@@ -306,6 +176,11 @@ paths:
           description: >
             insufficient_scope for a token without projects:write; forbidden for
             a caller who may not open the project, whether or not it exists.
+          headers:
+            WWW-Authenticate:
+              description: Sent with insufficient_scope only.
+              schema:
+                type: string
           content:
             application/json:
               schema:
@@ -314,28 +189,11 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
         '404':
-          description: >
-            not_found, only to a superuser or the service account, for an id no
-            project has.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Problem'
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/Problem'
+          $ref: '#/components/responses/ProjectNotFound'
         '406':
           $ref: '#/components/responses/NotAcceptable'
         '409':
-          description:
-            scheduled_for_deletion for a project scheduled for deletion.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Problem'
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/Problem'
+          $ref: '#/components/responses/ScheduledForDeletion'
         default:
           $ref: '#/components/responses/Unexpected'
 
@@ -350,12 +208,7 @@ paths:
         meta.notify apply only then. The name is taken as sent. Errors point
         into the document, such as #/data/attributes/name.
       parameters:
-        - name: id
-          in: path
-          required: true
-          schema:
-            type: string
-            format: uuid
+        - $ref: '#/components/parameters/ProjectId'
       requestBody:
         required: true
         content:
@@ -380,6 +233,11 @@ paths:
             invalid_parameter, with an entry at path id, when the id isn't a
             UUID and the caller may create projects; otherwise as for any write
             (malformed, invalid_header, invalid_request).
+          headers:
+            WWW-Authenticate:
+              description: Sent with invalid_request only.
+              schema:
+                type: string
           content:
             application/json:
               schema:
@@ -428,6 +286,102 @@ paths:
         default:
           $ref: '#/components/responses/Unexpected'
 
+  /api/v3/projects/{project_id}/workflows:
+    get:
+      tags: [workflows]
+      operationId: listProjectWorkflowsV3
+      summary: List a project's workflows
+      description: >
+        A page of the project's workflows, deleted ones left out, by name A to
+        Z, to any member of the project and the service account. Each workflow,
+        trigger, job and edge carries all its fields; an id naming another
+        record is a relationship. There is no filter, search or sort: an
+        enabled, search or sort parameter is ignored, as any parameter the route
+        doesn't read is.
+      parameters:
+        - name: project_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: include
+          in: query
+          description: >
+            The related records to include, comma-separated. A jobs. path
+            includes jobs too. jobs.project_credential brings each job's
+            project-credentials and the credentials they point at;
+            jobs.keychain_credential brings keychain-credentials and their
+            default credentials. Any other value refuses the whole request.
+          style: form
+          explode: false
+          schema:
+            type: array
+            items:
+              type: string
+              enum:
+                - triggers
+                - jobs
+                - edges
+                - jobs.project_credential
+                - jobs.keychain_credential
+          example: [triggers, jobs, edges, jobs.project_credential]
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: A page of workflows.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkflowList'
+        '400':
+          description: >
+            invalid_parameter, with an entry at path project_id, when the id
+            isn't a UUID and the caller may learn which projects exist;
+            invalid_parameter with an invalid_include entry at parameter include
+            for an include the route doesn't offer; invalid_request for a
+            malformed Authorization header.
+          headers:
+            WWW-Authenticate:
+              description: Sent with invalid_request only.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          description: >
+            insufficient_scope for a token without projects:write; forbidden for
+            a caller who isn't a member of the project, or hasn't met the MFA it
+            requires, whether or not it exists.
+          headers:
+            WWW-Authenticate:
+              description: Sent with insufficient_scope only.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          $ref: '#/components/responses/ProjectNotFound'
+        '406':
+          $ref: '#/components/responses/NotAcceptable'
+        '409':
+          $ref: '#/components/responses/ScheduledForDeletion'
+        default:
+          $ref: '#/components/responses/Unexpected'
+
   /api/v3/me:
     get:
       tags: [me]
@@ -445,16 +399,7 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
-          description: >
-            forbidden for the service account and a repo connection, whatever
-            their grants: only a person has an account of their own.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Problem'
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/Problem'
+          $ref: '#/components/responses/PeopleOnly'
         '406':
           $ref: '#/components/responses/NotAcceptable'
         default:
@@ -474,25 +419,8 @@ paths:
         through support access alone; where they hold a membership too, that
         membership is listed instead.
       parameters:
-        - name: page
-          in: query
-          description: >
-            Read as its leading number. A value below 1, or one with no number,
-            is ignored.
-          schema:
-            type: integer
-            minimum: 1
-            default: 1
-        - name: page_size
-          in: query
-          description: >
-            Read as its leading number. A value below 1, or one with no number,
-            is ignored. The server cuts a value above 100 to 100, and the page
-            links and meta carry the size applied.
-          schema:
-            type: integer
-            minimum: 1
-            default: 10
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
       responses:
         '200':
           description: A page of memberships.
@@ -505,16 +433,7 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
-          description: >
-            forbidden for the service account and a repo connection, whatever
-            their grants: only a person has an account of their own.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Problem'
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/Problem'
+          $ref: '#/components/responses/PeopleOnly'
         '406':
           $ref: '#/components/responses/NotAcceptable'
         default:
@@ -530,25 +449,8 @@ paths:
         A token's whole value is never sent here. A person with no tokens gets
         an empty page.
       parameters:
-        - name: page
-          in: query
-          description: >
-            Read as its leading number. A value below 1, or one with no number,
-            is ignored. A page past the last answers the last page.
-          schema:
-            type: integer
-            minimum: 1
-            default: 1
-        - name: page_size
-          in: query
-          description: >
-            Read as its leading number. A value below 1, or one with no number,
-            is ignored. The server cuts a value above 100 to 100, and the page
-            links and meta carry the size applied.
-          schema:
-            type: integer
-            minimum: 1
-            default: 10
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
       responses:
         '200':
           description: A page of the caller's personal access tokens.
@@ -577,6 +479,50 @@ paths:
           $ref: '#/components/responses/Unexpected'
 
 components:
+  parameters:
+    Page:
+      name: page
+      in: query
+      description: >
+        Read as its leading number. A value below 1, or one with no number, is
+        ignored. A page past the last answers the last page.
+      schema:
+        type: integer
+        minimum: 1
+        default: 1
+    PageSize:
+      name: page_size
+      in: query
+      description: >
+        Read as its leading number. A value below 1, or one with no number, is
+        ignored. The server cuts a value above 100 to 100, and the page links
+        and meta carry the size applied.
+      schema:
+        type: integer
+        minimum: 1
+        default: 10
+    ProjectId:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    ProjectsInclude:
+      name: include
+      in: query
+      description: >
+        The related records to include, comma-separated. Any other value refuses
+        the whole request.
+      style: form
+      explode: false
+      schema:
+        type: array
+        items:
+          type: string
+          enum: [workflows, members]
+      example: [workflows, members]
+
   securitySchemes:
     bearer:
       type: http
@@ -600,6 +546,11 @@ components:
         malformed for a body that isn't a JSON object; invalid_header for a
         session write without the x-csrf-token header; invalid_request, with a
         WWW-Authenticate challenge, for a malformed Authorization header.
+      headers:
+        WWW-Authenticate:
+          description: Sent with invalid_request only.
+          schema:
+            type: string
       content:
         application/json:
           schema:
@@ -677,6 +628,37 @@ components:
         required or not_allowed at #/data/type, and the attribute's own errors
         at #/data/attributes/<name>. A body with no data object has one entry,
         at #/data.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    PeopleOnly:
+      description: >
+        forbidden for the service account and a repo connection, whatever their
+        grants: only a person has an account of their own.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    ProjectNotFound:
+      description: >
+        not_found, only to a superuser or the service account, for an id no
+        project has.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    ScheduledForDeletion:
+      description: scheduled_for_deletion for a project scheduled for deletion.
       content:
         application/json:
           schema:
@@ -967,25 +949,6 @@ components:
           type: string
           format: uuid
 
-    Workflow:
-      type: object
-      additionalProperties: false
-      required: [type, id, attributes]
-      properties:
-        type:
-          type: string
-          enum: [workflows]
-        id:
-          type: string
-          format: uuid
-        attributes:
-          type: object
-          additionalProperties: false
-          required: [name]
-          properties:
-            name:
-              type: string
-
     ProjectMembership:
       type: object
       description: >
@@ -1253,6 +1216,569 @@ components:
           additionalProperties: false
         links:
           $ref: '#/components/schemas/SelfLink'
+
+    WorkflowList:
+      type: object
+      additionalProperties: false
+      required: [data, included, links, meta]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/Workflow'
+        included:
+          type: array
+          description: >
+            The records the workflows' relationships name. Empty without
+            include.
+          items:
+            oneOf:
+              - $ref: '#/components/schemas/Trigger'
+              - $ref: '#/components/schemas/Job'
+              - $ref: '#/components/schemas/Edge'
+              - $ref: '#/components/schemas/ProjectCredential'
+              - $ref: '#/components/schemas/KeychainCredential'
+              - $ref: '#/components/schemas/Credential'
+        links:
+          $ref: '#/components/schemas/PageLinks'
+        meta:
+          $ref: '#/components/schemas/PageMeta'
+
+    Workflow:
+      type: object
+      description: >
+        A workflow, as every response gives it: the workflow list's data, and
+        the projects lists' include=workflows. It has no links.self until there
+        is a route for one workflow.
+      additionalProperties: false
+      required: [type, id, attributes, relationships]
+      properties:
+        type:
+          type: string
+          enum: [workflows]
+        id:
+          type: string
+          format: uuid
+        attributes:
+          type: object
+          additionalProperties: false
+          required:
+            - name
+            - lock_version
+            - concurrency
+            - enable_job_logs
+            - positions
+            - state
+            - inserted_at
+            - updated_at
+          properties:
+            name:
+              type: string
+            lock_version:
+              type: integer
+              minimum: 0
+            concurrency:
+              type: integer
+              nullable: true
+              description: >
+                How many of its runs may run at once; null for no limit of its
+                own.
+            enable_job_logs:
+              type: boolean
+            positions:
+              type: object
+              nullable: true
+              description: >
+                Where the editor draws each trigger and job, by its id; null
+                when the editor lays the workflow out itself.
+              additionalProperties:
+                type: object
+                required: [x, y]
+                properties:
+                  x:
+                    type: number
+                  y:
+                    type: number
+            state:
+              type: string
+              enum: [draft, live]
+              description: >
+                The workflow's stored state. It isn't kept in step with its
+                triggers' enabled.
+            inserted_at:
+              type: string
+              format: date-time
+            updated_at:
+              type: string
+              format: date-time
+        relationships:
+          type: object
+          description: >
+            Always its project; triggers, jobs and edges each when include asked
+            for it, absent otherwise. A relationship asked for and empty is
+            {"data": []}.
+          additionalProperties: false
+          required: [project]
+          properties:
+            project:
+              type: object
+              description: The project the workflow belongs to.
+              additionalProperties: false
+              required: [data]
+              properties:
+                data:
+                  $ref: '#/components/schemas/ProjectIdentifier'
+            triggers:
+              type: object
+              additionalProperties: false
+              required: [data]
+              properties:
+                data:
+                  type: array
+                  items:
+                    $ref: '#/components/schemas/TriggerIdentifier'
+            jobs:
+              type: object
+              additionalProperties: false
+              required: [data]
+              properties:
+                data:
+                  type: array
+                  items:
+                    $ref: '#/components/schemas/JobIdentifier'
+            edges:
+              type: object
+              additionalProperties: false
+              required: [data]
+              properties:
+                data:
+                  type: array
+                  items:
+                    $ref: '#/components/schemas/EdgeIdentifier'
+
+    TriggerIdentifier:
+      type: object
+      additionalProperties: false
+      required: [type, id]
+      properties:
+        type:
+          type: string
+          enum: [triggers]
+        id:
+          type: string
+          format: uuid
+
+    JobIdentifier:
+      type: object
+      additionalProperties: false
+      required: [type, id]
+      properties:
+        type:
+          type: string
+          enum: [jobs]
+        id:
+          type: string
+          format: uuid
+
+    EdgeIdentifier:
+      type: object
+      additionalProperties: false
+      required: [type, id]
+      properties:
+        type:
+          type: string
+          enum: [edges]
+        id:
+          type: string
+          format: uuid
+
+    ProjectCredentialIdentifier:
+      type: object
+      additionalProperties: false
+      required: [type, id]
+      properties:
+        type:
+          type: string
+          enum: [project-credentials]
+        id:
+          type: string
+          format: uuid
+
+    KeychainCredentialIdentifier:
+      type: object
+      additionalProperties: false
+      required: [type, id]
+      properties:
+        type:
+          type: string
+          enum: [keychain-credentials]
+        id:
+          type: string
+          format: uuid
+
+    CredentialIdentifier:
+      type: object
+      additionalProperties: false
+      required: [type, id]
+      properties:
+        type:
+          type: string
+          enum: [credentials]
+        id:
+          type: string
+          format: uuid
+
+    Trigger:
+      type: object
+      additionalProperties: false
+      required: [type, id, attributes, relationships]
+      properties:
+        type:
+          type: string
+          enum: [triggers]
+        id:
+          type: string
+          format: uuid
+        attributes:
+          type: object
+          additionalProperties: false
+          required:
+            - type
+            - enabled
+            - cron_expression
+            - comment
+            - custom_path
+            - webhook_reply
+            - webhook_response_config
+          properties:
+            type:
+              type: string
+              enum: [webhook, cron]
+            enabled:
+              type: boolean
+            cron_expression:
+              type: string
+              nullable: true
+              description: The schedule of a cron trigger; null for any other.
+            comment:
+              type: string
+              nullable: true
+            custom_path:
+              type: string
+              nullable: true
+              description: A webhook trigger's own path, if it has one.
+            webhook_reply:
+              type: string
+              nullable: true
+              enum: [before_start, after_completion, custom]
+              description: When a webhook trigger answers its caller.
+            webhook_response_config:
+              type: object
+              nullable: true
+              description: >
+                How a webhook trigger's response is configured when it replies
+                on run completion. Null unless webhook_reply is
+                after_completion: saving the trigger with any other
+                webhook_reply clears it. It may gain fields, so it is open to
+                properties not listed here.
+              required: [success_code, error_code]
+              properties:
+                success_code:
+                  type: integer
+                  nullable: true
+                  description: >
+                    The HTTP status sent when the run succeeds. When null, 201.
+                error_code:
+                  type: integer
+                  nullable: true
+                  description: >
+                    The HTTP status sent when the run ends in any other terminal
+                    state: failed, crashed, exception, killed or cancelled. When
+                    null, 201.
+        relationships:
+          type: object
+          additionalProperties: false
+          required: [cron_cursor_job]
+          properties:
+            cron_cursor_job:
+              type: object
+              description:
+                The job whose last output a cron trigger starts its next run
+                from; null for none.
+              additionalProperties: false
+              required: [data]
+              properties:
+                data:
+                  type: object
+                  nullable: true
+                  allOf:
+                    - $ref: '#/components/schemas/JobIdentifier'
+
+    Job:
+      type: object
+      description: >
+        A step of a workflow. A job has a project credential, a keychain
+        credential, or neither.
+      additionalProperties: false
+      required: [type, id, attributes, relationships]
+      properties:
+        type:
+          type: string
+          enum: [jobs]
+        id:
+          type: string
+          format: uuid
+        attributes:
+          type: object
+          additionalProperties: false
+          required: [name, adaptor, body]
+          properties:
+            name:
+              type: string
+            adaptor:
+              type: string
+              example: '@openfn/language-http@latest'
+            body:
+              type: string
+              nullable: true
+              description: The job's code.
+        relationships:
+          type: object
+          additionalProperties: false
+          required: [project_credential, keychain_credential]
+          properties:
+            project_credential:
+              type: object
+              description:
+                The project credential the job runs with; null for none.
+              additionalProperties: false
+              required: [data]
+              properties:
+                data:
+                  type: object
+                  nullable: true
+                  allOf:
+                    - $ref: '#/components/schemas/ProjectCredentialIdentifier'
+            keychain_credential:
+              type: object
+              description:
+                The keychain credential the job picks its credential from; null
+                for none.
+              additionalProperties: false
+              required: [data]
+              properties:
+                data:
+                  type: object
+                  nullable: true
+                  allOf:
+                    - $ref: '#/components/schemas/KeychainCredentialIdentifier'
+
+    Edge:
+      type: object
+      additionalProperties: false
+      required: [type, id, attributes, relationships]
+      properties:
+        type:
+          type: string
+          enum: [edges]
+        id:
+          type: string
+          format: uuid
+        attributes:
+          type: object
+          additionalProperties: false
+          required:
+            - condition_type
+            - condition_expression
+            - condition_label
+            - enabled
+          properties:
+            condition_type:
+              type: string
+              enum: [on_job_success, on_job_failure, always, js_expression]
+            condition_expression:
+              type: string
+              nullable: true
+              description: The JavaScript a js_expression edge tests.
+            condition_label:
+              type: string
+              nullable: true
+            enabled:
+              type: boolean
+        relationships:
+          type: object
+          additionalProperties: false
+          required: [source, target]
+          properties:
+            source:
+              type: object
+              description: The trigger or job the edge leaves.
+              additionalProperties: false
+              required: [data]
+              properties:
+                data:
+                  oneOf:
+                    - $ref: '#/components/schemas/TriggerIdentifier'
+                    - $ref: '#/components/schemas/JobIdentifier'
+            target:
+              type: object
+              description: The job the edge leads to.
+              additionalProperties: false
+              required: [data]
+              properties:
+                data:
+                  $ref: '#/components/schemas/JobIdentifier'
+
+    ProjectCredential:
+      type: object
+      description: >
+        A credential's place in the project, which a job names. Its credential
+        comes in included with it.
+      additionalProperties: false
+      required: [type, id, attributes, relationships]
+      properties:
+        type:
+          type: string
+          enum: [project-credentials]
+        id:
+          type: string
+          format: uuid
+        attributes:
+          type: object
+          additionalProperties: false
+          required: [inserted_at, updated_at]
+          properties:
+            inserted_at:
+              type: string
+              format: date-time
+            updated_at:
+              type: string
+              format: date-time
+        relationships:
+          type: object
+          additionalProperties: false
+          required: [project, credential]
+          properties:
+            project:
+              type: object
+              description: The project.
+              additionalProperties: false
+              required: [data]
+              properties:
+                data:
+                  allOf:
+                    - $ref: '#/components/schemas/ProjectIdentifier'
+            credential:
+              type: object
+              description: The credential.
+              additionalProperties: false
+              required: [data]
+              properties:
+                data:
+                  allOf:
+                    - $ref: '#/components/schemas/CredentialIdentifier'
+
+    KeychainCredential:
+      type: object
+      description: >
+        A project's rule for picking a job's credential from the run's input.
+        Its default credential comes in included with it.
+      additionalProperties: false
+      required: [type, id, attributes, relationships]
+      properties:
+        type:
+          type: string
+          enum: [keychain-credentials]
+        id:
+          type: string
+          format: uuid
+        attributes:
+          type: object
+          additionalProperties: false
+          required: [name, path, inserted_at, updated_at]
+          properties:
+            name:
+              type: string
+            path:
+              type: string
+              description: The JSONPath read from the run's input.
+              example: $.org
+            inserted_at:
+              type: string
+              format: date-time
+            updated_at:
+              type: string
+              format: date-time
+        relationships:
+          type: object
+          additionalProperties: false
+          required: [project, default_credential]
+          properties:
+            project:
+              type: object
+              description: The project.
+              additionalProperties: false
+              required: [data]
+              properties:
+                data:
+                  allOf:
+                    - $ref: '#/components/schemas/ProjectIdentifier'
+            default_credential:
+              type: object
+              description:
+                The credential used when the path matches none; null for none.
+              additionalProperties: false
+              required: [data]
+              properties:
+                data:
+                  type: object
+                  nullable: true
+                  allOf:
+                    - $ref: '#/components/schemas/CredentialIdentifier'
+
+    Credential:
+      type: object
+      description: >
+        What the workflow editor shows of a credential. Never its body, tokens
+        or owner.
+      additionalProperties: false
+      required: [type, id, attributes]
+      properties:
+        type:
+          type: string
+          enum: [credentials]
+        id:
+          type: string
+          format: uuid
+        attributes:
+          type: object
+          additionalProperties: false
+          required:
+            - name
+            - schema
+            - external_id
+            - oauth_client_name
+            - inserted_at
+            - updated_at
+          properties:
+            name:
+              type: string
+            schema:
+              type: string
+              description: The kind of credential, such as raw, http or oauth.
+            external_id:
+              type: string
+              nullable: true
+            oauth_client_name:
+              type: string
+              nullable: true
+              description: The OAuth client an OAuth credential uses.
+            inserted_at:
+              type: string
+              format: date-time
+            updated_at:
+              type: string
+              format: date-time
 
     SelfLink:
       type: object
