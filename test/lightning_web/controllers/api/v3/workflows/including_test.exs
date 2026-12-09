@@ -105,13 +105,7 @@ defmodule LightningWeb.API.V3.Workflows.IncludingTest do
 
       assert response == %{
                "data" =>
-                 Enum.zip_with(
-                   [{workflow, true}, {empty, false}],
-                   relationships,
-                   fn {record, enabled}, relationships ->
-                     record(record, enabled, relationships)
-                   end
-                 ),
+                 Enum.zip_with([workflow, empty], relationships, &record/2),
                "meta" => %{
                  "total_entries" => 2,
                  "total_pages" => 1,
@@ -246,13 +240,12 @@ defmodule LightningWeb.API.V3.Workflows.IncludingTest do
     |> json_response(200)
   end
 
-  defp record(workflow, enabled, relationships) do
+  defp record(workflow, relationships) do
     %{
       "type" => "workflows",
       "id" => workflow.id,
       "attributes" => %{
         "name" => workflow.name,
-        "enabled" => enabled,
         "lock_version" => workflow.lock_version,
         "concurrency" => workflow.concurrency,
         "enable_job_logs" => workflow.enable_job_logs,

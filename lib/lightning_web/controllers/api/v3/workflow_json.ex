@@ -2,10 +2,10 @@ defmodule LightningWeb.API.V3.WorkflowJSON do
   @moduledoc """
   The v3 workflows view. `LightningWeb.API.WorkflowsJSON` is v2's.
 
-  A list row carries the workflow's own settings and whether it is `enabled`,
-  meaning one of its triggers is. Included triggers, jobs and edges carry only
-  what a row could show: never a job's body, a credential, or a trigger's
-  webhook settings.
+  A list row carries the workflow's own settings. Whether it is live is the
+  client's to work out from its triggers' `enabled`, with `include=triggers`.
+  Included triggers, jobs and edges carry only what a row could show: never a
+  job's body, a credential, or a trigger's webhook settings.
   """
   import LightningWeb.API.Helpers
 
@@ -19,20 +19,17 @@ defmodule LightningWeb.API.V3.WorkflowJSON do
       }) do
     %{
       data:
-        Enum.map(page.entries, fn {workflow, enabled?} ->
+        Enum.map(page.entries, fn workflow ->
           %{
             type: "workflows",
             id: workflow.id,
-            attributes:
-              workflow
-              |> Map.take(@fields)
-              |> Map.put(:enabled, enabled?),
+            attributes: Map.take(workflow, @fields),
             relationships: relationships(include, &related(workflow, &1))
           }
         end),
       included:
         included(
-          for {workflow, _enabled?} <- page.entries,
+          for workflow <- page.entries,
               name <- include,
               records <- [related(workflow, name)],
               records != :not_loaded,

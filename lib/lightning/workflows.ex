@@ -908,10 +908,7 @@ defmodule Lightning.Workflows do
   `page` is what `Lightning.Repo.paginate/2` takes, or `:all` for one page
   holding every workflow.
 
-  Each entry is `{workflow, enabled?}`: a workflow is enabled when at least
-  one of its triggers is, as the project's workflow list shows it, so one with
-  no triggers isn't. Workflows with the same name go by id, so pages don't
-  overlap.
+  Workflows with the same name go by id, so pages don't overlap.
 
   `:include` takes any of `:triggers`, `:jobs` and `:edges`, loaded across the
   page.
@@ -921,22 +918,18 @@ defmodule Lightning.Workflows do
   def paginate_project_workflows(project_id, page, opts \\ []) do
     page =
       from(w in Workflow,
-        as: :workflow,
         where: w.project_id == ^project_id and is_nil(w.deleted_at),
-        order_by: [asc: w.name, asc: w.id],
-        select:
-          {w,
-           exists(
-             from(t in Trigger,
-               where: t.workflow_id == parent_as(:workflow).id and t.enabled
-             )
-           )}
+        order_by: [asc: w.name, asc: w.id]
       )
       |> paginate(page)
 
     %{
       page
-      | entries: preload_page(page.entries, Keyword.get(opts, :include, []))
+      | entries:
+          Repo.preload(
+            page.entries,
+            Enum.map(Keyword.get(opts, :include, []), &workflow_preload/1)
+          )
     }
   end
 
@@ -954,19 +947,6 @@ defmodule Lightning.Workflows do
   end
 
   defp paginate(query, page), do: Repo.paginate(query, page)
-
-  defp preload_page(entries, []), do: entries
-
-  defp preload_page(entries, include) do
-    workflows =
-      entries
-      |> Enum.map(&elem(&1, 0))
-      |> Repo.preload(Enum.map(include, &workflow_preload/1))
-
-    Enum.zip_with(workflows, entries, fn workflow, {_, enabled?} ->
-      {workflow, enabled?}
-    end)
-  end
 
   defp workflow_preload(:jobs),
     do: {:jobs, from(j in Job, order_by: [j.name, j.id])}

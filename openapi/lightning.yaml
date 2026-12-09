@@ -437,10 +437,11 @@ paths:
       summary: List a project's workflows
       description: >
         A page of the project's workflows, deleted ones left out, by name A to
-        Z, to any member of the project and the service account. A workflow is
-        enabled when at least one of its triggers is, so one with no triggers
-        isn't. There is no filter, search or sort: an enabled, search or sort
-        parameter is ignored, as any parameter the route doesn't read is.
+        Z, to any member of the project and the service account. Whether a
+        workflow is live is for the client to work out from its triggers'
+        enabled, with include=triggers. There is no filter, search or sort: an
+        enabled, search or sort parameter is ignored, as any parameter the route
+        doesn't read is.
       parameters:
         - name: project_id
           in: path
@@ -1295,7 +1296,6 @@ components:
           additionalProperties: false
           required:
             - name
-            - enabled
             - lock_version
             - concurrency
             - enable_job_logs
@@ -1304,9 +1304,6 @@ components:
           properties:
             name:
               type: string
-            enabled:
-              type: boolean
-              description: Whether at least one of its triggers is enabled.
             lock_version:
               type: integer
               minimum: 0

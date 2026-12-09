@@ -116,8 +116,7 @@ defmodule LightningWeb.API.WorkflowsController do
   `forbidden`. `LightningWeb.API.Filters.workflows/1` reads the request as its
   version does: v2 lists every workflow with its jobs, triggers and edges; v3
   lists a page (`page`, `page_size`) and includes only what `include` names
-  (`triggers`, `jobs`, `edges`), each workflow saying whether it is
-  `enabled`.
+  (`triggers`, `jobs`, `edges`).
 
   Without `project_id`, v2 only, lists the workflows of every project the
   caller can access.

@@ -7,9 +7,7 @@ defmodule LightningWeb.API.WorkflowsJSON do
   alias Lightning.Workflows.Workflow
 
   def render("index.json", %{page: page}),
-    do: %{
-      workflows: Enum.map(page.entries, fn {w, _enabled?} -> workflow(w) end)
-    }
+    do: %{workflows: Enum.map(page.entries, &workflow/1)}
 
   @doc """
   A workflow as v2 shows it: its JSON fields but `state`.

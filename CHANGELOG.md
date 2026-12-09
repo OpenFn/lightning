@@ -55,9 +55,8 @@ and this project adheres to
   and stores its URL-safe form, and answers 201 with a `Location` header.
   [#5292](https://github.com/OpenFn/lightning/pull/5292)
 - `GET /api/v3/projects/:project_id/workflows` pages through a project's
-  workflows for any member, viewers included, and the service account. Each says
-  whether it is `enabled`, meaning one of its triggers is. It lists them by
-  name, and takes `include=triggers,jobs,edges`.
+  workflows for any member, viewers included, and the service account. It lists
+  them by name, and takes `include=triggers,jobs,edges`.
   [#5310](https://github.com/OpenFn/lightning/pull/5310)
 - `GET /api/v3/me` reads the signed-in person's account, and
   `GET /api/v3/me/memberships` pages through their project memberships, each

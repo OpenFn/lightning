@@ -15,7 +15,7 @@ defmodule LightningWeb.API.V3.Workflows.ListingTest do
   end
 
   describe "listing" do
-    test "answers the project's workflows by name, each enabled when one of its triggers is",
+    test "answers the project's workflows by name, with each trigger's enabled for telling live from paused",
          %{conn: conn, project: project} do
       paused =
         insert(:workflow,
@@ -25,22 +25,57 @@ defmodule LightningWeb.API.V3.Workflows.ListingTest do
           enable_job_logs: false
         )
 
-      insert(:trigger, workflow: paused, enabled: false)
+      paused_trigger = insert(:trigger, workflow: paused, enabled: false)
 
       live = insert(:workflow, project: project, name: "Nightly payments")
-      insert(:trigger, workflow: live, enabled: false)
-      insert(:trigger, workflow: live, enabled: true)
 
-      response = list(conn, project)
+      off =
+        insert(:trigger,
+          workflow: live,
+          enabled: false,
+          inserted_at: ~U[2026-12-01 09:00:00Z]
+        )
+
+      on =
+        insert(:trigger,
+          workflow: live,
+          enabled: true,
+          inserted_at: ~U[2026-12-02 09:00:00Z]
+        )
+
+      response = list(conn, project, include: "triggers")
 
       url = LightningWeb.Endpoint.url()
 
       page_url =
-        "#{url}/api/v3/projects/#{project.id}/workflows?page=1&page_size=10"
+        "#{url}/api/v3/projects/#{project.id}/workflows?include=triggers&page=1&page_size=10"
+
+      trigger = fn trigger ->
+        %{
+          "type" => "triggers",
+          "id" => trigger.id,
+          "attributes" => %{
+            "type" => "webhook",
+            "enabled" => trigger.enabled,
+            "cron_expression" => nil
+          }
+        }
+      end
+
+      triggers = fn triggers ->
+        %{
+          "triggers" => %{
+            "data" => Enum.map(triggers, &%{"type" => "triggers", "id" => &1.id})
+          }
+        }
+      end
 
       assert response == %{
-               "data" => [record(live, true), record(paused, false)],
-               "included" => [],
+               "data" => [
+                 record(live, triggers.([off, on])),
+                 record(paused, triggers.([paused_trigger]))
+               ],
+               "included" => Enum.map([off, on, paused_trigger], trigger),
                "meta" => %{
                  "total_entries" => 2,
                  "total_pages" => 1,
@@ -57,7 +92,7 @@ defmodule LightningWeb.API.V3.Workflows.ListingTest do
              }
     end
 
-    test "leaves out deleted workflows and other projects' workflows; one with no triggers isn't enabled",
+    test "leaves out deleted workflows and other projects' workflows",
          %{conn: conn, project: project} do
       bare = insert(:workflow, project: project, name: "no triggers")
 
@@ -71,7 +106,7 @@ defmodule LightningWeb.API.V3.Workflows.ListingTest do
 
       conn = get(conn, ~p"/api/v3/projects/#{project}/workflows")
 
-      assert json_response(conn, 200)["data"] == [record(bare, false)]
+      assert json_response(conn, 200)["data"] == [record(bare)]
       refute conn.resp_body =~ deleted.id
       refute conn.resp_body =~ elsewhere.id
     end
@@ -141,20 +176,19 @@ defmodule LightningWeb.API.V3.Workflows.ListingTest do
     |> json_response(200)
   end
 
-  defp record(workflow, enabled) do
+  defp record(workflow, relationships \\ %{}) do
     %{
       "type" => "workflows",
       "id" => workflow.id,
       "attributes" => %{
         "name" => workflow.name,
-        "enabled" => enabled,
         "lock_version" => workflow.lock_version,
         "concurrency" => workflow.concurrency,
         "enable_job_logs" => workflow.enable_job_logs,
         "inserted_at" => DateTime.to_iso8601(workflow.inserted_at),
         "updated_at" => DateTime.to_iso8601(workflow.updated_at)
       },
-      "relationships" => %{}
+      "relationships" => relationships
     }
   end
 end
