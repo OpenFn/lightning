@@ -35,16 +35,7 @@ defmodule LightningWeb.API.V3.WorkflowJSON do
         conn: conn
       }) do
     %{
-      data:
-        Enum.map(page.entries, fn workflow ->
-          %{
-            type: "workflows",
-            id: workflow.id,
-            attributes: Map.take(workflow, @fields),
-            relationships:
-              relationships(include -- @nested, &related(workflow, &1))
-          }
-        end),
+      data: Enum.map(page.entries, &workflow(&1, include)),
       included:
         included(
           for workflow <- page.entries,
@@ -55,6 +46,21 @@ defmodule LightningWeb.API.V3.WorkflowJSON do
         ),
       meta: page_meta(page),
       links: pagination_links(conn, page, filters)
+    }
+  end
+
+  @doc """
+  A `workflows` resource object, the one shape every v3 response gives a
+  workflow. It carries a relationship for each of `include`'s `:triggers`,
+  `:jobs` and `:edges` that is loaded; with `[]`, as the projects routes'
+  `include=workflows` gives it, it has none.
+  """
+  def workflow(workflow, include) do
+    %{
+      type: "workflows",
+      id: workflow.id,
+      attributes: Map.take(workflow, @fields),
+      relationships: relationships(include -- @nested, &related(workflow, &1))
     }
   end
 

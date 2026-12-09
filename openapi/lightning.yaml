@@ -69,7 +69,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ProjectList'
+                $ref: '#/components/schemas/V2ProjectList'
         '400':
           description: >
             invalid_parameter for an include other than workflows and members,
@@ -779,6 +779,33 @@ components:
         meta:
           $ref: '#/components/schemas/PageMeta'
 
+    V2ProjectList:
+      description: >
+        GET /api/projects, as ProjectList but with included workflows by name
+        only.
+      type: object
+      additionalProperties: false
+      required: [data, included, links, meta]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/Project'
+        included:
+          type: array
+          description: >
+            The records the projects' relationships name, each once, whichever
+            projects name it. Empty without include.
+          items:
+            oneOf:
+              - $ref: '#/components/schemas/V2Workflow'
+              - $ref: '#/components/schemas/ProjectMembership'
+              - $ref: '#/components/schemas/User'
+        links:
+          $ref: '#/components/schemas/PageLinks'
+        meta:
+          $ref: '#/components/schemas/PageMeta'
+
     Project:
       type: object
       additionalProperties: false
@@ -1026,8 +1053,10 @@ components:
           type: string
           format: uuid
 
-    Workflow:
+    V2Workflow:
       type: object
+      description: >
+        A workflow as v2's projects list includes it: its name only.
       additionalProperties: false
       required: [type, id, attributes]
       properties:
@@ -1270,7 +1299,7 @@ components:
         data:
           type: array
           items:
-            $ref: '#/components/schemas/ListedWorkflow'
+            $ref: '#/components/schemas/Workflow'
         included:
           type: array
           description: >
@@ -1289,10 +1318,13 @@ components:
         meta:
           $ref: '#/components/schemas/PageMeta'
 
-    ListedWorkflow:
+    Workflow:
       type: object
+      description: >
+        A workflow, as every v3 response gives it: the list's data, and the
+        projects routes' include=workflows, which carries no relationships.
       additionalProperties: false
-      required: [type, id, attributes, relationships]
+      required: [type, id, attributes]
       properties:
         type:
           type: string

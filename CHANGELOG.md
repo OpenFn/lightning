@@ -60,6 +60,8 @@ and this project adheres to
   `include=triggers,jobs,edges,jobs.project_credential,jobs.keychain_credential`;
   the credential includes bring each job's project or keychain credential and
   the credential it points at, never a credential's body or tokens.
+  `GET /api/v3/projects?include=workflows` now includes each workflow in this
+  same shape, where `/api/projects` still gives its name only.
   [#5310](https://github.com/OpenFn/lightning/pull/5310)
 - `GET /api/v3/me` reads the signed-in person's account, and
   `GET /api/v3/me/memberships` pages through their project memberships, each

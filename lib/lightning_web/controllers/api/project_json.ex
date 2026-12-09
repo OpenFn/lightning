@@ -21,25 +21,29 @@ defmodule LightningWeb.API.ProjectJSON do
     do: Routes.api_project_url(conn, :show, project)
 
   @doc """
-  A page of projects, each linked to by `project_url.(conn, project)`.
+  A page of projects, each linked to by `project_url.(conn, project)`, with
+  included workflows built by `workflow`: v2's carry their name only, v3's are
+  `LightningWeb.API.V3.WorkflowJSON.workflow/2`, as its list has them.
   """
   def index(
         %{page: page, include: include, filters: filters, conn: conn},
-        project_url
+        project_url,
+        workflow \\ &workflow/1
       ) do
     %{
       data:
         Enum.map(page.entries, fn project ->
           %{
             resource(project, project_url.(conn, project))
-            | relationships: relationships(include, &related(project, &1))
+            | relationships:
+                relationships(include, &related(project, &1, workflow))
           }
         end),
       included:
         included(
           for project <- page.entries,
               name <- include,
-              do: included_for(project, name)
+              do: included_for(project, name, workflow)
         ),
       meta: page_meta(page),
       links: pagination_links(conn, page, filters)
@@ -86,17 +90,18 @@ defmodule LightningWeb.API.ProjectJSON do
     end
   end
 
-  defp related(%{workflows: workflows}, :workflows) when is_list(workflows),
-    do: Enum.map(workflows, &workflow/1)
+  defp related(%{workflows: workflows}, :workflows, workflow)
+       when is_list(workflows),
+       do: Enum.map(workflows, workflow)
 
-  defp related(%{project_users: project_users}, :members)
+  defp related(%{project_users: project_users}, :members, _workflow)
        when is_list(project_users),
        do: Enum.map(project_users, &membership/1)
 
-  defp related(_project, _name), do: :not_loaded
+  defp related(_project, _name, _workflow), do: :not_loaded
 
-  defp included_for(project, name) do
-    case {related(project, name), name} do
+  defp included_for(project, name, workflow) do
+    case {related(project, name, workflow), name} do
       {:not_loaded, _name} -> []
       {memberships, :members} -> memberships ++ member_users(project)
       {records, _name} -> records
