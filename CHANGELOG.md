@@ -95,6 +95,12 @@ and this project adheres to
 
 ### Fixed
 
+- A keychain credential's path now works whether you write it against the raw
+  webhook or Kafka payload (`$.country`) or against the input as the inspector
+  shows it (`$.data.country`). When the path selects no credential, the run log
+  now says so and names the default credential used, if any, instead of the step
+  failing later with no explanation.
+  [#5051](https://github.com/OpenFn/lightning/issues/5051)
 - Collaborator cursor labels in the job editor show names with quotes or
   backslashes as written, and each collaborator's cursor color now comes from
   their user ID, so it is the same on every screen.
