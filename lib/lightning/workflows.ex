@@ -911,7 +911,7 @@ defmodule Lightning.Workflows do
   Workflows with the same name go by id, so pages don't overlap.
 
   `:include` takes any of `:triggers`, `:jobs` and `:edges`, loaded across the
-  page.
+  page, each in the order they were created.
   """
   @spec paginate_project_workflows(Ecto.UUID.t(), keyword() | :all, keyword()) ::
           Scrivener.Page.t()
@@ -949,7 +949,7 @@ defmodule Lightning.Workflows do
   defp paginate(query, page), do: Repo.paginate(query, page)
 
   defp workflow_preload(:jobs),
-    do: {:jobs, from(j in Job, order_by: [j.name, j.id])}
+    do: {:jobs, from(j in Job, order_by: [j.inserted_at, j.id])}
 
   defp workflow_preload(:triggers),
     do: {:triggers, from(t in Trigger, order_by: [t.inserted_at, t.id])}

@@ -108,6 +108,24 @@ defmodule LightningWeb.API.Workflows.ReadingTest do
       end
     end
 
+    test "lists each workflow's jobs in the order they were created",
+         %{conn: conn, project: project} do
+      workflow = insert(:workflow, project: project)
+
+      for {name, at} <- [
+            {"zulu", ~U[2026-12-01 09:00:00Z]},
+            {"alpha", ~U[2026-12-02 09:00:00Z]},
+            {"mike", ~U[2026-12-03 09:00:00Z]}
+          ],
+          do: insert(:job, workflow: workflow, name: name, inserted_at: at)
+
+      assert conn
+             |> get(~p"/api/projects/#{project.id}/workflows")
+             |> json_response(200)
+             |> get_in(["workflows", Access.all(), "jobs", Access.all(), "name"]) ==
+               [["zulu", "alpha", "mike"]]
+    end
+
     test "leaves out deleted workflows, on every route", %{
       conn: conn,
       project: project

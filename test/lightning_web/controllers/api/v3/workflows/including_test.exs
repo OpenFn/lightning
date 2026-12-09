@@ -23,19 +23,21 @@ defmodule LightningWeb.API.V3.Workflows.IncludingTest do
         enabled: true
       )
 
-    # Inserted out of name order, and listed by name.
+    # Created out of name order, and listed in the order they were created.
     load =
       insert(:job,
         workflow: workflow,
         name: "load",
-        adaptor: "@openfn/language-http@latest"
+        adaptor: "@openfn/language-http@latest",
+        inserted_at: ~U[2026-12-01 09:00:00Z]
       )
 
     extract =
       insert(:job,
         workflow: workflow,
         name: "extract",
-        project_credential: build(:project_credential)
+        project_credential: build(:project_credential),
+        inserted_at: ~U[2026-12-02 09:00:00Z]
       )
 
     from_trigger =
@@ -62,7 +64,7 @@ defmodule LightningWeb.API.V3.Workflows.IncludingTest do
       workflow: workflow,
       empty: insert(:workflow, project: project, name: "b empty"),
       trigger: trigger,
-      jobs: [extract, load],
+      jobs: [load, extract],
       edges: [from_trigger, from_job]
     }
   end
@@ -71,7 +73,7 @@ defmodule LightningWeb.API.V3.Workflows.IncludingTest do
     test "puts triggers, jobs and edges on each workflow and each record in included",
          context do
       %{workflow: workflow, empty: empty, trigger: trigger} = context
-      [extract, load] = context.jobs
+      [load, extract] = context.jobs
       [from_trigger, from_job] = context.edges
 
       response = list(context, "triggers,jobs,edges")
@@ -81,8 +83,8 @@ defmodule LightningWeb.API.V3.Workflows.IncludingTest do
           "triggers" => %{"data" => [identifier("triggers", trigger)]},
           "jobs" => %{
             "data" => [
-              identifier("jobs", extract),
-              identifier("jobs", load)
+              identifier("jobs", load),
+              identifier("jobs", extract)
             ]
           },
           "edges" => %{
@@ -131,18 +133,18 @@ defmodule LightningWeb.API.V3.Workflows.IncludingTest do
                  },
                  %{
                    "type" => "jobs",
-                   "id" => extract.id,
-                   "attributes" => %{
-                     "name" => "extract",
-                     "adaptor" => "@openfn/language-common@latest"
-                   }
-                 },
-                 %{
-                   "type" => "jobs",
                    "id" => load.id,
                    "attributes" => %{
                      "name" => "load",
                      "adaptor" => "@openfn/language-http@latest"
+                   }
+                 },
+                 %{
+                   "type" => "jobs",
+                   "id" => extract.id,
+                   "attributes" => %{
+                     "name" => "extract",
+                     "adaptor" => "@openfn/language-common@latest"
                    }
                  },
                  %{
