@@ -61,9 +61,8 @@ and this project adheres to
   the credential includes bring each job's project or keychain credential and
   the credential it points at, never a credential's body or tokens. Each
   workflow carries its `project` as a relationship.
-  `GET /api/projects?include=workflows` and its `/api/v3` twin now include each
-  workflow in this same shape, not its name only; no client relies on the
-  name-only shape, which was never released.
+  `GET /api/v3/projects?include=workflows` includes each workflow in this same
+  shape, not its name only.
   [#5310](https://github.com/OpenFn/lightning/pull/5310)
 - `GET /api/v3/me` reads the signed-in person's account, and
   `GET /api/v3/me/memberships` pages through their project memberships, each
@@ -77,11 +76,11 @@ and this project adheres to
   work orders and log lines lists (sandboxes too). `GET /api/v3/me/memberships`
   gives each such project a membership with role `support` and the project's id;
   where they also hold a membership, that one is listed instead.
-- `GET /api/projects` takes `include=workflows,members` and returns each
-  project's workflows and members alongside it. The list also gives
-  `meta.total_entries`, and projects now carry `inserted_at` and `updated_at`,
-  on `GET` and `PUT /api/projects/:id` too.
-  [#5290](https://github.com/OpenFn/lightning/pull/5290)
+- `GET /api/v3/projects` takes `include=workflows,members` and returns each
+  project's workflows and members alongside it; `GET /api/projects` takes no
+  `include`, as before. Both lists also give `meta.total_entries`, and projects
+  now carry `inserted_at` and `updated_at`, on `GET` and `PUT /api/projects/:id`
+  too. [#5290](https://github.com/OpenFn/lightning/pull/5290)
 - Projects from `GET /api/projects`, `GET /api/projects/:id` and
   `PUT /api/projects/:id` carry `env`, `requires_mfa` and `retention_policy`.
   `env` is the environment the project's credentials resolve in: `"main"` for a

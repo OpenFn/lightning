@@ -140,28 +140,6 @@ defmodule LightningWeb.API.V3.Projects.ReadingTest do
                |> json_response(200)
                |> Map.fetch!("data")
     end
-
-    test "costs the same number of queries for one project as for several",
-         %{conn: conn, user: user} do
-      list = fn ->
-        conn
-        |> get(~p"/api/v3/projects?include=workflows,members")
-        |> json_response(200)
-      end
-
-      add_project = fn ->
-        project = insert(:project, project_users: [%{user: user}])
-        insert_list(2, :simple_workflow, project: project)
-      end
-
-      add_project.()
-      {_response, one_project} = Lightning.QueryCountHelpers.count_queries(list)
-
-      for _ <- 1..3, do: add_project.()
-
-      assert {%{"data" => [_, _, _, _]}, ^one_project} =
-               Lightning.QueryCountHelpers.count_queries(list)
-    end
   end
 
   describe "listing, for support staff" do

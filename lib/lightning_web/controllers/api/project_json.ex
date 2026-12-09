@@ -7,8 +7,6 @@ defmodule LightningWeb.API.ProjectJSON do
   import LightningWeb.API.Helpers
 
   alias Lightning.Projects.Environment
-  alias LightningWeb.API.UserJSON
-  alias LightningWeb.API.V3
   alias LightningWeb.Router.Helpers, as: Routes
 
   @fields ~w(name description requires_mfa retention_policy inserted_at updated_at)a
@@ -22,28 +20,14 @@ defmodule LightningWeb.API.ProjectJSON do
     do: Routes.api_project_url(conn, :show, project)
 
   @doc """
-  A page of projects, each linked to by `project_url.(conn, project)`.
-  Included workflows are whole, as `LightningWeb.API.V3.WorkflowJSON.workflow/2`
-  builds every `workflows` resource object, on either version.
+  A page of projects, each linked to by `project_url.(conn, project)`, with no
+  relationships and nothing included: v2's list takes no `include`.
+  `LightningWeb.API.V3.ProjectJSON` adds v3's.
   """
-  def index(
-        %{page: page, include: include, filters: filters, conn: conn},
-        project_url
-      ) do
+  def index(%{page: page, filters: filters, conn: conn}, project_url) do
     %{
-      data:
-        Enum.map(page.entries, fn project ->
-          %{
-            resource(project, project_url.(conn, project))
-            | relationships: relationships(include, &related(project, &1))
-          }
-        end),
-      included:
-        included(
-          for project <- page.entries,
-              name <- include,
-              do: included_for(project, name)
-        ),
+      data: Enum.map(page.entries, &resource(&1, project_url.(conn, &1))),
+      included: [],
       meta: page_meta(page),
       links: pagination_links(conn, page, filters)
     }
@@ -87,42 +71,5 @@ defmodule LightningWeb.API.ProjectJSON do
       {:ok, env} -> env
       {:error, :environment_not_configured} -> nil
     end
-  end
-
-  defp related(%{workflows: workflows}, :workflows) when is_list(workflows),
-    do: Enum.map(workflows, &V3.WorkflowJSON.workflow(&1, []))
-
-  defp related(%{project_users: project_users}, :members)
-       when is_list(project_users),
-       do: Enum.map(project_users, &membership/1)
-
-  defp related(_project, _name), do: :not_loaded
-
-  defp included_for(project, name) do
-    case {related(project, name), name} do
-      {:not_loaded, _name} -> []
-      {memberships, :members} -> memberships ++ member_users(project)
-      {records, _name} -> records
-    end
-  end
-
-  defp member_users(project),
-    do: Enum.map(project.project_users, &UserJSON.member(&1.user))
-
-  @doc """
-  A `project-memberships` resource object: the member's `role` in the project,
-  and the project and user it joins. Abilities are left out: they are only ever
-  the signed-in user's own, which `LightningWeb.API.V3.MeJSON` adds.
-  """
-  def membership(project_user) do
-    %{
-      type: "project-memberships",
-      id: project_user.id,
-      attributes: %{role: project_user.role},
-      relationships: %{
-        project: %{data: %{type: "projects", id: project_user.project_id}},
-        user: %{data: %{type: "users", id: project_user.user_id}}
-      }
-    }
   end
 end

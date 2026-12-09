@@ -13,8 +13,8 @@ defmodule LightningWeb.API.V3.MeJSON do
   import LightningWeb.API.Helpers
 
   alias Lightning.Policies.ProjectUsers
-  alias LightningWeb.API.ProjectJSON
   alias LightningWeb.API.UserJSON
+  alias LightningWeb.API.V3.ProjectJSON
 
   # Each membership's `abilities`: the name the API sends, and the
   # `Lightning.Policies.ProjectUsers` action that answers it. The names are API

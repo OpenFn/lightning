@@ -131,13 +131,20 @@ defmodule LightningWeb.API.Filters do
   def collection_item_parameters, do: @collection_item_parameters
 
   @doc """
-  The projects list's filters, or a changeset with an error on every bad
-  parameter.
+  The projects list's filters, read as its API version reads them, or a
+  changeset with an error on every bad parameter.
 
-  `include` is a comma-separated list of `workflows` and `members`.
+  v3 reads `include`, a comma-separated list of `workflows` and `members`. v2
+  reads none, as it never has: `include` is ignored like any parameter it
+  doesn't read.
   """
-  @spec projects(map()) :: {:ok, map()} | {:error, Changeset.t()}
-  def projects(params) do
+  @spec projects(Plug.Conn.t()) :: {:ok, map()} | {:error, Changeset.t()}
+  def projects(%Plug.Conn{} = conn),
+    do: read_projects(Version.of(conn), conn.params)
+
+  defp read_projects(:v2, _params), do: {:ok, %{}}
+
+  defp read_projects(:v3, params) do
     {%{}, %{include: {:array, :string}}}
     |> Changeset.cast(split_list(params, "include"), [:include])
     |> validate_include([:workflows, :members])

@@ -33,21 +33,29 @@ paths:
       description: >
         A page of the live, top-level projects the caller belongs to, by name,
         and to support staff every live, top-level project that allows support
-        access too. include adds each project's workflows or memberships, as
-        JSON:API relationships with the records in included.
+        access too. It takes no include: an include parameter is ignored, as any
+        parameter the route doesn't read is, so every project's relationships is
+        {} and included is [].
       parameters:
-        - $ref: '#/components/parameters/ProjectsInclude'
         - $ref: '#/components/parameters/Page'
         - $ref: '#/components/parameters/PageSize'
       responses:
         '200':
-          $ref: '#/components/responses/ProjectPage'
+          description: A page of projects, with nothing included.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/ProjectList'
+                  - type: object
+                    properties:
+                      included:
+                        type: array
+                        maxItems: 0
         '400':
           description: >
-            invalid_parameter for an include other than workflows and members,
-            with one invalid_include entry at parameter include. A malformed
-            Authorization header is invalid_request, with a WWW-Authenticate
-            challenge.
+            invalid_request for a malformed Authorization header, with a
+            WWW-Authenticate challenge.
           headers:
             WWW-Authenticate:
               description: Sent with invalid_request only.
@@ -75,14 +83,20 @@ paths:
       operationId: listProjectsV3
       summary: List the caller's projects
       description: >
-        As GET /api/projects, with every link under /api/v3.
+        As GET /api/projects, with every link under /api/v3, and include, which
+        adds each project's workflows or memberships as JSON:API relationships
+        with the records in included.
       parameters:
         - $ref: '#/components/parameters/ProjectsInclude'
         - $ref: '#/components/parameters/Page'
         - $ref: '#/components/parameters/PageSize'
       responses:
         '200':
-          $ref: '#/components/responses/ProjectPage'
+          description: A page of projects.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectList'
         '400':
           description: >
             invalid_parameter for an include other than workflows and members,
@@ -633,12 +647,6 @@ components:
         application/problem+json:
           schema:
             $ref: '#/components/schemas/Problem'
-    ProjectPage:
-      description: A page of projects.
-      content:
-        application/json:
-          schema:
-            $ref: '#/components/schemas/ProjectList'
     PeopleOnly:
       description: >
         forbidden for the service account and a repo connection, whatever their
