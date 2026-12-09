@@ -151,8 +151,10 @@ defmodule LightningWeb.API.Filters do
   what they read.
 
   v3 reads `page` and `page_size` as `page/1` does, and `include`, a
-  comma-separated list of `triggers`, `jobs` and `edges`; anything else in
-  `include` is a changeset error. v2 reads nothing: every workflow, with its
+  comma-separated list of `triggers`, `jobs`, `edges`,
+  `jobs.project_credential` and `jobs.keychain_credential`; anything else in
+  `include` is a changeset error. A `jobs.` path includes `jobs` too, as
+  JSON:API has it, so each included credential is named by a job. v2 reads nothing: every workflow, with its
   jobs, triggers and edges.
   """
   @spec workflows(Plug.Conn.t()) ::
@@ -168,15 +170,30 @@ defmodule LightningWeb.API.Filters do
     with {:ok, filters} <-
            {%{}, %{include: {:array, :string}}}
            |> Changeset.cast(split_list(params, "include"), [:include])
-           |> validate_include([:triggers, :jobs, :edges])
+           |> validate_include([
+             :triggers,
+             :jobs,
+             :edges,
+             :"jobs.project_credential",
+             :"jobs.keychain_credential"
+           ])
            |> Changeset.apply_action(:validate) do
+      include = Map.get(filters, :include, [])
+
       {:ok,
        %{
          page: page(params),
-         include: Map.get(filters, :include, []),
+         include: with_jobs(include),
          filters: filters
        }}
     end
+  end
+
+  defp with_jobs(include) do
+    if :jobs not in include and
+         Enum.any?(include, &String.starts_with?(Atom.to_string(&1), "jobs.")),
+       do: [:jobs | include],
+       else: include
   end
 
   # Unknown names are cut short, at most five, since they are the caller's own

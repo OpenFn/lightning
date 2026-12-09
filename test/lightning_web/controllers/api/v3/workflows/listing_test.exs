@@ -57,8 +57,13 @@ defmodule LightningWeb.API.V3.Workflows.ListingTest do
           "attributes" => %{
             "type" => "webhook",
             "enabled" => trigger.enabled,
-            "cron_expression" => nil
-          }
+            "cron_expression" => nil,
+            "comment" => nil,
+            "custom_path" => nil,
+            "webhook_reply" => nil,
+            "webhook_response_config" => nil
+          },
+          "relationships" => %{"cron_cursor_job" => %{"data" => nil}}
         }
       end
 
@@ -156,10 +161,32 @@ defmodule LightningWeb.API.V3.Workflows.ListingTest do
       add_workflow = fn ->
         workflow = insert(:simple_workflow, project: project)
         insert(:trigger, workflow: workflow, enabled: false)
+
+        insert(:job,
+          workflow: workflow,
+          project_credential:
+            insert(:project_credential,
+              project: project,
+              credential: build(:credential, oauth_client: build(:oauth_client))
+            )
+        )
+
+        insert(:job,
+          workflow: workflow,
+          keychain_credential:
+            insert(:keychain_credential,
+              project: project,
+              default_credential: build(:credential)
+            )
+        )
       end
 
       list = fn ->
-        list(conn, project, include: "triggers,jobs,edges", page_size: "100")
+        list(conn, project,
+          include:
+            "triggers,jobs,edges,jobs.project_credential,jobs.keychain_credential",
+          page_size: "100"
+        )
       end
 
       add_workflow.()
@@ -185,6 +212,8 @@ defmodule LightningWeb.API.V3.Workflows.ListingTest do
         "lock_version" => workflow.lock_version,
         "concurrency" => workflow.concurrency,
         "enable_job_logs" => workflow.enable_job_logs,
+        "positions" => nil,
+        "state" => "draft",
         "inserted_at" => DateTime.to_iso8601(workflow.inserted_at),
         "updated_at" => DateTime.to_iso8601(workflow.updated_at)
       },

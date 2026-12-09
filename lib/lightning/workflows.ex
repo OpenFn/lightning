@@ -911,7 +911,11 @@ defmodule Lightning.Workflows do
   Workflows with the same name go by id, so pages don't overlap.
 
   `:include` takes any of `:triggers`, `:jobs` and `:edges`, loaded across the
-  page, each in the order they were created.
+  page, each in the order they were created. With `:jobs`, it also takes
+  `:"jobs.project_credential"`, loading each job's project credential with its
+  credential and OAuth client, and `:"jobs.keychain_credential"`, loading its
+  keychain credential with its default credential and OAuth client. A
+  credential's bodies are never loaded.
   """
   @spec paginate_project_workflows(Ecto.UUID.t(), keyword() | :all, keyword()) ::
           Scrivener.Page.t()
@@ -928,7 +932,7 @@ defmodule Lightning.Workflows do
       | entries:
           Repo.preload(
             page.entries,
-            Enum.map(Keyword.get(opts, :include, []), &workflow_preload/1)
+            workflow_preloads(Keyword.get(opts, :include, []))
           )
     }
   end
@@ -948,13 +952,30 @@ defmodule Lightning.Workflows do
 
   defp paginate(query, page), do: Repo.paginate(query, page)
 
-  defp workflow_preload(:jobs),
-    do: {:jobs, from(j in Job, order_by: [j.inserted_at, j.id])}
+  defp workflow_preloads(include) do
+    for name <- [:triggers, :jobs, :edges],
+        name in include,
+        do: workflow_preload(name, include)
+  end
 
-  defp workflow_preload(:triggers),
+  defp workflow_preload(:jobs, include) do
+    credentials =
+      for {name, preload} <- [
+            "jobs.project_credential":
+              {:project_credential, [credential: :oauth_client]},
+            "jobs.keychain_credential":
+              {:keychain_credential, [default_credential: :oauth_client]}
+          ],
+          name in include,
+          do: preload
+
+    {:jobs, {from(j in Job, order_by: [j.inserted_at, j.id]), credentials}}
+  end
+
+  defp workflow_preload(:triggers, _include),
     do: {:triggers, from(t in Trigger, order_by: [t.inserted_at, t.id])}
 
-  defp workflow_preload(:edges),
+  defp workflow_preload(:edges, _include),
     do: {:edges, from(e in Edge, order_by: [e.inserted_at, e.id])}
 
   @spec to_project_space([Workflow.t()]) :: %{}

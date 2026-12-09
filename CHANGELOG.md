@@ -56,7 +56,10 @@ and this project adheres to
   [#5292](https://github.com/OpenFn/lightning/pull/5292)
 - `GET /api/v3/projects/:project_id/workflows` pages through a project's
   workflows for any member, viewers included, and the service account. It lists
-  them by name, and takes `include=triggers,jobs,edges`.
+  them by name and carries every field v2's list does. It takes
+  `include=triggers,jobs,edges,jobs.project_credential,jobs.keychain_credential`;
+  the credential includes bring each job's project or keychain credential and
+  the credential it points at, never a credential's body or tokens.
   [#5310](https://github.com/OpenFn/lightning/pull/5310)
 - `GET /api/v3/me` reads the signed-in person's account, and
   `GET /api/v3/me/memberships` pages through their project memberships, each
