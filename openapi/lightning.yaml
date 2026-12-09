@@ -439,6 +439,62 @@ paths:
         default:
           $ref: '#/components/responses/Unexpected'
 
+  /api/v3/me/tokens:
+    get:
+      tags: [me]
+      operationId: listMyTokens
+      summary: List the signed-in person's personal access tokens
+      description: >
+        The caller's own personal access tokens, newest first, a page at a time.
+        A token's whole value is never sent here. A person with no tokens gets
+        an empty page.
+      parameters:
+        - name: page
+          in: query
+          description: >
+            Read as its leading number. A value below 1, or one with no number,
+            is ignored. A page past the last answers the last page.
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: page_size
+          in: query
+          description: >
+            Read as its leading number. A value below 1, or one with no number,
+            is ignored. The server cuts a value above 100 to 100, and the page
+            links and meta carry the size applied.
+          schema:
+            type: integer
+            minimum: 1
+            default: 10
+      responses:
+        '200':
+          description: A page of the caller's personal access tokens.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PersonalAccessTokenList'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          description: >
+            forbidden for the service account and a repo connection, whatever
+            their grants: only a person has tokens of their own.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '406':
+          $ref: '#/components/responses/NotAcceptable'
+        default:
+          $ref: '#/components/responses/Unexpected'
+
 components:
   parameters:
     Page:
@@ -1034,6 +1090,57 @@ components:
           type: boolean
         can_manage_members:
           type: boolean
+
+    PersonalAccessTokenList:
+      type: object
+      additionalProperties: false
+      required: [data, meta, links]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/PersonalAccessToken'
+        meta:
+          $ref: '#/components/schemas/PageMeta'
+        links:
+          $ref: '#/components/schemas/PageLinks'
+
+    PersonalAccessToken:
+      type: object
+      description: >
+        One of the signed-in person's personal access tokens, masked.
+      additionalProperties: false
+      required: [type, id, attributes]
+      properties:
+        type:
+          type: string
+          enum: [personal-access-tokens]
+        id:
+          type: string
+          format: uuid
+        attributes:
+          type: object
+          additionalProperties: false
+          required: [token, inserted_at, last_used_at]
+          properties:
+            token:
+              type: string
+              pattern: '^\.\.\.([A-Za-z0-9_-]{4})?$'
+              description: >
+                A masked token: three dots followed by the token's last four
+                characters when the token is at least 200 bytes long and those
+                characters are base64url, or just three dots otherwise.
+              example: '...Xk2Q'
+            inserted_at:
+              type: string
+              format: date-time
+            last_used_at:
+              type: string
+              format: date-time
+              nullable: true
+              description: >
+                When the token last authenticated a request to /api, or null if
+                it never has.
 
     MeDocument:
       type: object

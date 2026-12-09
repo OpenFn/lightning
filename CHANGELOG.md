@@ -70,6 +70,12 @@ and this project adheres to
   `can_edit_workflows`, `can_run` and `can_manage_members`. People only: the
   service account and a repo connection get 403.
   [#5299](https://github.com/OpenFn/lightning/pull/5299)
+- `GET /api/v3/me/tokens` lists the signed-in person's personal access tokens,
+  newest first and paged like `/api/v3/me/memberships`, with when each was made
+  and last used. A token is never sent whole: one of at least 200 bytes shows
+  `...` and its last four characters, and any other shows only `...`. People
+  only: the service account and a repo connection get 403.
+  [#5306](https://github.com/OpenFn/lightning/pull/5306)
 - Support staff see every project that allows support access in the API's lists
   across projects, as the dashboard lists them: `GET /api/projects` and
   `GET /api/v3/projects` (live, top-level ones), and the workflows, jobs, runs,

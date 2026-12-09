@@ -7,6 +7,7 @@ defmodule Lightning.TokensTest do
     only: [assert_accepted: 2, assert_refused_naming: 3, jwt_with_payload: 1]
 
   alias Lightning.Tokens
+  alias Lightning.Utils.Crypto
 
   setup do
     Mox.stub_with(Lightning.MockConfig, Lightning.Config.API)
@@ -293,6 +294,99 @@ defmodule Lightning.TokensTest do
     end
   end
 
+  describe "personal_access_token_suffix/1" do
+    test "shows the last four characters of a token Lightning generates" do
+      token = Lightning.Accounts.generate_api_token(insert(:user))
+
+      assert Tokens.personal_access_token_suffix(token) ==
+               binary_part(token, byte_size(token) - 4, 4)
+    end
+
+    test "shows the last four characters of an HS256 token in the format generated before November 2024" do
+      # Joken's default claims plus `user_id`, signed with a synthetic secret,
+      # as `UserToken.build_token/2` made them before RS256.
+      token =
+        Joken.generate_and_sign!(
+          Joken.Config.default_claims(skip: [:exp]),
+          %{"user_id" => Ecto.UUID.generate()},
+          Joken.Signer.create("HS256", "a synthetic shared secret")
+        )
+
+      assert byte_size(token) >= 200
+
+      assert Tokens.personal_access_token_suffix(token) ==
+               String.slice(token, -4, 4)
+    end
+
+    test "shows the suffix whatever key signed the token, without reading the signing key" do
+      token = Lightning.Accounts.generate_api_token(insert(:user))
+      suffix = binary_part(token, byte_size(token) - 4, 4)
+
+      replace_signer(:token_signer)
+      assert Tokens.personal_access_token_suffix(token) == suffix
+
+      Mox.stub(Lightning.MockConfig, :token_signer, fn ->
+        flunk("masking read the signing key")
+      end)
+
+      assert Tokens.personal_access_token_suffix(token) == suffix
+    end
+
+    test "shows nothing of a value shorter than 200 bytes, and four characters from 200" do
+      for {label, token, expected} <- [
+            {"an empty value", "", nil},
+            {"a one-character value", "a", nil},
+            {"a short string an operator chose", "password", nil},
+            {"a four-character value", "Xk2Q", nil},
+            {"199 bytes", stored_value(199, "Xk2Q"), nil},
+            {"200 bytes", stored_value(200, "Xk2Q"), "Xk2Q"},
+            {"201 bytes", stored_value(201, "Xk2Q"), "Xk2Q"},
+            {"1,000 bytes", stored_value(1_000, "Xk2Q"), "Xk2Q"}
+          ] do
+        assert Tokens.personal_access_token_suffix(token) == expected,
+               "#{label} gave #{inspect(Tokens.personal_access_token_suffix(token))}"
+      end
+    end
+
+    test "shows a long value's last four characters only when all four are base64url" do
+      for ending <- ["ABCD", "wxyz", "0189", "-_-_", "aZ9_"] do
+        assert Tokens.personal_access_token_suffix(stored_value(200, ending)) ==
+                 ending
+      end
+
+      for {label, ending} <- [
+            {"padding", "Xk=="},
+            {"one padding character", "Xk2="},
+            {"standard base64's + and /", "Xk+/"},
+            {"a dot", "Xk2."},
+            {"a space", "Xk Q"},
+            {"a newline", "Xk2\n"},
+            {"a tab", "\tXk2"},
+            {"a NUL byte", <<"Xk2", 0>>},
+            {"a non-ASCII character", "Xké"},
+            {"a multi-byte character cut in half", <<"Xk2", 0xC3>>},
+            {"bytes that aren't UTF-8", <<0xFF, 0xFE, 0xFD, 0xFC>>}
+          ] do
+        assert Tokens.personal_access_token_suffix(stored_value(200, ending)) ==
+                 nil,
+               "a long value ending in #{label} showed part of itself"
+      end
+    end
+
+    test "shows a long value an operator chose too, because the rule is about length, not provenance" do
+      token = String.duplicate("correct-horse-battery-staple-", 7) <> "Wxyz"
+
+      assert byte_size(token) >= 200
+      assert Tokens.personal_access_token_suffix(token) == "Wxyz"
+    end
+
+    test "shows nothing for a value that isn't a binary" do
+      for value <- [nil, 1_234, :token, ~c"a charlist"] do
+        assert Tokens.personal_access_token_suffix(value) == nil
+      end
+    end
+  end
+
   # Asserted against PersonalAccessToken.verify_and_validate/2 rather than
   # Tokens.verify/1: that runs a persisted-row check after validation, and a
   # hand-minted token has no user_tokens row, so it returns :token_revoked
@@ -470,11 +564,16 @@ defmodule Lightning.TokensTest do
     )
   end
 
+  # A stored value of `size` bytes that ends in `ending`.
+  defp stored_value(size, ending) do
+    String.duplicate("A", size - byte_size(ending)) <> ending
+  end
+
   # Generate a new RSA cert that is different to the one the token was
   # signed with.
   defp replace_signer(key) do
     Mox.stub(Lightning.MockConfig, key, fn ->
-      {pvt, _pub} = Lightning.Utils.Crypto.generate_rsa_key_pair()
+      {pvt, _pub} = Crypto.generate_rsa_key_pair()
       Joken.Signer.create("RS256", %{"pem" => pvt})
     end)
   end

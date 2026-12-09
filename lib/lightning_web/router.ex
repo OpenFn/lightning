@@ -220,6 +220,7 @@ defmodule LightningWeb.Router do
 
     get "/me", API.MeController, :show
     get "/me/memberships", API.MeController, :memberships
+    get "/me/tokens", API.MeController, :tokens
   end
 
   # An unmatched route is answered before authentication, so the catch-alls
