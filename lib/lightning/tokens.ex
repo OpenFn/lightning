@@ -127,6 +127,33 @@ defmodule Lightning.Tokens do
   end
 
   @doc """
+  The last four characters of a stored personal access token, to tell it apart
+  from the caller's others, or `nil` when no part of it may be shown.
+
+  A token qualifies when it is at least 200 bytes long and its last four
+  characters are all base64url (`A-Z`, `a-z`, `0-9`, `-`, `_`). Every token
+  Lightning has generated is longer than that: an HS256 token from before
+  November 2024 is about 270 bytes, and an RS256 one 539 with a 2048-bit key.
+  A shorter value, such as one an operator chose through
+  `Lightning.Setup.setup_user/3`, shows nothing, so four characters are never
+  a large share of a short secret.
+
+  This is a display rule, not a check of the token. It doesn't verify the
+  signature or say who made the token or how strong it is: a long value an
+  operator chose qualifies too. The base64url check only keeps the suffix to
+  four plain characters, so padding or other bytes after a token show nothing.
+  """
+  @spec personal_access_token_suffix(binary()) :: String.t() | nil
+  def personal_access_token_suffix(token)
+      when is_binary(token) and byte_size(token) >= 200 do
+    suffix = binary_part(token, byte_size(token), -4)
+
+    if suffix =~ ~r/\A[A-Za-z0-9_-]{4}\z/, do: suffix
+  end
+
+  def personal_access_token_suffix(_token), do: nil
+
+  @doc """
   Asserts every claim in `required` is present on the token.
 
   Joken iterates the token's claims and looks each up in the config, so a

@@ -6,13 +6,16 @@ defmodule LightningWeb.API.V3.MeJSON do
   what their settings page shows. `github_connected` says only whether a token
   is stored, never anything from it.
   Their memberships are the `project-memberships` resources `include=members`
-  shows, with their `abilities` added.
+  shows, with their `abilities` added. Their tokens are
+  `personal-access-tokens` resources, masked.
   """
   use LightningWeb, :verified_routes
 
   import LightningWeb.API.Helpers
 
+  alias Lightning.Accounts.UserToken
   alias Lightning.Policies.ProjectUsers
+  alias Lightning.Tokens
   alias LightningWeb.API.ProjectJSON
   alias LightningWeb.API.UserJSON
 
@@ -75,10 +78,34 @@ defmodule LightningWeb.API.V3.MeJSON do
     }
   end
 
+  def render("tokens.json", %{page: page, conn: conn}) do
+    %{
+      data: Enum.map(page.entries, &personal_access_token/1),
+      meta: page_meta(page),
+      links: pagination_links(conn, page, %{})
+    }
+  end
+
   # False for each in a project whose MFA the caller hasn't met.
   defp abilities_in(project_scope),
     do:
       Map.new(@abilities, fn {name, action} ->
         {name, ProjectUsers.permitted?(action, project_scope)}
       end)
+
+  # Never the token itself: "..." and, for a token that qualifies under
+  # `Tokens.personal_access_token_suffix/1`, its last four characters. Only an
+  # `api` token matches, so a token of another kind can't be rendered by
+  # mistake.
+  defp personal_access_token(%UserToken{context: "api"} = token) do
+    %{
+      type: "personal-access-tokens",
+      id: token.id,
+      attributes: %{
+        token: "..." <> (Tokens.personal_access_token_suffix(token.token) || ""),
+        inserted_at: token.inserted_at,
+        last_used_at: token.last_used_at
+      }
+    }
+  end
 end
