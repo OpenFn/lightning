@@ -7,8 +7,8 @@ defmodule LightningWeb.API.MeController do
   A caller with no account of its own, the service account or a repo
   connection, gets 403 `forbidden`.
 
-  `GET /api/v3/me/memberships` is paginated. It takes `page` (default 1) and
-  `page_size` (default 10, at most 100). `GET /api/v3/me/tokens` isn't.
+  `GET /api/v3/me/memberships` and `GET /api/v3/me/tokens` are paginated. Each
+  takes `page` (default 1) and `page_size` (default 10, at most 100).
   """
   use LightningWeb, :controller
 
@@ -52,12 +52,17 @@ defmodule LightningWeb.API.MeController do
   end
 
   @doc """
-  The caller's own personal access tokens, newest first, none of them whole.
+  A page of the caller's own personal access tokens, newest first, none of
+  them whole.
   """
   @spec tokens(Plug.Conn.t(), map()) :: Plug.Conn.t()
-  def tokens(conn, _params) do
-    tokens = Accounts.list_api_tokens(conn.assigns.scope.actor)
+  def tokens(conn, params) do
+    page =
+      Accounts.paginate_api_tokens(
+        conn.assigns.scope.actor,
+        Filters.page(params)
+      )
 
-    render(conn, "tokens.json", tokens: tokens, conn: conn)
+    render(conn, "tokens.json", page: page, conn: conn)
   end
 end

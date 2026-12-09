@@ -130,28 +130,28 @@ defmodule Lightning.Tokens do
   The last four characters of a stored personal access token, to tell it apart
   from the caller's others, or `nil` when no part of it may be shown.
 
-  A token qualifies only when its signature verifies against this instance's
-  current signing key and its last four characters are all base64url, which
-  puts them inside the signature rather than in anything appended after it.
-  A signature can't be worked out without that key, so while the key stays
-  secret those characters reveal neither the rest of the signature nor the
-  claims before it. The rest of the token stays hidden.
+  A token qualifies when it is at least 200 bytes long and its last four
+  characters are all base64url (`A-Z`, `a-z`, `0-9`, `-`, `_`). Every token
+  Lightning has generated is longer than that: an HS256 token from before
+  November 2024 is about 270 bytes, and an RS256 one 539 with a 2048-bit key.
+  A shorter value, such as one an operator chose through
+  `Lightning.Setup.setup_user/3`, shows nothing, so four characters are never
+  a large share of a short secret.
 
-  Any other stored value shows nothing, whatever its length or shape, because
-  nothing about it says how much of it is secret: it may be a string an
-  operator chose, a token signed some other way, or one signed with a key this
-  instance no longer holds.
+  This is a display rule, not a check of the token. It doesn't verify the
+  signature or say who made the token or how strong it is: a long value an
+  operator chose qualifies too. The base64url check only keeps the suffix to
+  four plain characters, so padding or other bytes after a token show nothing.
   """
   @spec personal_access_token_suffix(binary()) :: String.t() | nil
-  def personal_access_token_suffix(token) when is_binary(token) do
-    with {:ok, _claims} <- Joken.verify(token, Lightning.Config.token_signer()),
-         suffix = binary_part(token, byte_size(token), -4),
-         true <- suffix =~ ~r/\A[A-Za-z0-9_-]{4}\z/ do
-      suffix
-    else
-      _refused -> nil
-    end
+  def personal_access_token_suffix(token)
+      when is_binary(token) and byte_size(token) >= 200 do
+    suffix = binary_part(token, byte_size(token), -4)
+
+    if suffix =~ ~r/\A[A-Za-z0-9_-]{4}\z/, do: suffix
   end
+
+  def personal_access_token_suffix(_token), do: nil
 
   @doc """
   Asserts every claim in `required` is present on the token.

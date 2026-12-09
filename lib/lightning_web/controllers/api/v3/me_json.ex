@@ -78,10 +78,11 @@ defmodule LightningWeb.API.V3.MeJSON do
     }
   end
 
-  def render("tokens.json", %{tokens: tokens, conn: conn}) do
+  def render("tokens.json", %{page: page, conn: conn}) do
     %{
-      data: Enum.map(tokens, &personal_access_token/1),
-      links: %{self: url(conn, ~p"/api/v3/me/tokens")}
+      data: Enum.map(page.entries, &personal_access_token/1),
+      meta: page_meta(page),
+      links: pagination_links(conn, page, %{})
     }
   end
 
@@ -92,9 +93,10 @@ defmodule LightningWeb.API.V3.MeJSON do
         {name, ProjectUsers.permitted?(action, project_scope)}
       end)
 
-  # Never the token itself: "..." and, for a token Lightning signed, its last
-  # four characters. Only an `api` token matches, so a token of another kind
-  # can't be rendered by mistake.
+  # Never the token itself: "..." and, for a token that qualifies under
+  # `Tokens.personal_access_token_suffix/1`, its last four characters. Only an
+  # `api` token matches, so a token of another kind can't be rendered by
+  # mistake.
   defp personal_access_token(%UserToken{context: "api"} = token) do
     %{
       type: "personal-access-tokens",

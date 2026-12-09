@@ -1136,6 +1136,19 @@ defmodule Lightning.Accounts do
     |> Repo.all()
   end
 
+  @doc """
+  A page of the user's personal access tokens, newest first, and by id among
+  tokens made at the same moment, so a page boundary never splits them
+  differently between requests. `page` is the page and page size, as
+  `LightningWeb.API.Filters.page/1` reads them.
+  """
+  @spec paginate_api_tokens(User.t(), keyword()) :: Scrivener.Page.t()
+  def paginate_api_tokens(%User{} = user, page) do
+    UserToken.user_and_contexts_query(user, :api)
+    |> order_by(desc: :id)
+    |> Repo.paginate(page)
+  end
+
   ## Confirmation
 
   defp build_email_token(user) do

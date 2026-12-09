@@ -526,12 +526,32 @@ paths:
       operationId: listMyTokens
       summary: List the signed-in person's personal access tokens
       description: >
-        Every personal access token of the caller's own, newest first, in one
-        response: the list isn't paged. A token's whole value is never sent
-        here. A person with no tokens gets an empty list.
+        The caller's own personal access tokens, newest first, a page at a time.
+        A token's whole value is never sent here. A person with no tokens gets
+        an empty page.
+      parameters:
+        - name: page
+          in: query
+          description: >
+            Read as its leading number. A value below 1, or one with no number,
+            is ignored. A page past the last answers the last page.
+          schema:
+            type: integer
+            minimum: 1
+            default: 1
+        - name: page_size
+          in: query
+          description: >
+            Read as its leading number. A value below 1, or one with no number,
+            is ignored. The server cuts a value above 100 to 100, and the page
+            links and meta carry the size applied.
+          schema:
+            type: integer
+            minimum: 1
+            default: 10
       responses:
         '200':
-          description: The caller's personal access tokens.
+          description: A page of the caller's personal access tokens.
           content:
             application/json:
               schema:
@@ -1094,14 +1114,16 @@ components:
     PersonalAccessTokenList:
       type: object
       additionalProperties: false
-      required: [data, links]
+      required: [data, meta, links]
       properties:
         data:
           type: array
           items:
             $ref: '#/components/schemas/PersonalAccessToken'
+        meta:
+          $ref: '#/components/schemas/PageMeta'
         links:
-          $ref: '#/components/schemas/SelfLink'
+          $ref: '#/components/schemas/PageLinks'
 
     PersonalAccessToken:
       type: object
@@ -1125,9 +1147,9 @@ components:
               type: string
               pattern: '^\.\.\.([A-Za-z0-9_-]{4})?$'
               description: >
-                A masked token containing three dots followed by four base64url
-                characters when a safe suffix can be established, or just three
-                dots otherwise.
+                A masked token: three dots followed by the token's last four
+                characters when the token is at least 200 bytes long and those
+                characters are base64url, or just three dots otherwise.
               example: '...Xk2Q'
             inserted_at:
               type: string
