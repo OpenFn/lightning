@@ -449,25 +449,8 @@ paths:
         A token's whole value is never sent here. A person with no tokens gets
         an empty page.
       parameters:
-        - name: page
-          in: query
-          description: >
-            Read as its leading number. A value below 1, or one with no number,
-            is ignored. A page past the last answers the last page.
-          schema:
-            type: integer
-            minimum: 1
-            default: 1
-        - name: page_size
-          in: query
-          description: >
-            Read as its leading number. A value below 1, or one with no number,
-            is ignored. The server cuts a value above 100 to 100, and the page
-            links and meta carry the size applied.
-          schema:
-            type: integer
-            minimum: 1
-            default: 10
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
       responses:
         '200':
           description: A page of the caller's personal access tokens.
@@ -502,7 +485,7 @@ components:
       in: query
       description: >
         Read as its leading number. A value below 1, or one with no number, is
-        ignored.
+        ignored. A page past the last answers the last page.
       schema:
         type: integer
         minimum: 1
