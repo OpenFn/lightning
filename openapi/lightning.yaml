@@ -1437,17 +1437,25 @@ components:
               type: object
               nullable: true
               description: >
-                The statuses a webhook trigger answers with when it replies
-                after completion.
-              additionalProperties: false
+                How a webhook trigger's response is configured when it replies
+                on run completion. Null unless webhook_reply is
+                after_completion: saving the trigger with any other
+                webhook_reply clears it. It may gain fields, so it is open to
+                properties not listed here.
               required: [success_code, error_code]
               properties:
                 success_code:
                   type: integer
                   nullable: true
+                  description: >
+                    The HTTP status sent when the run succeeds. When null, 201.
                 error_code:
                   type: integer
                   nullable: true
+                  description: >
+                    The HTTP status sent when the run ends in any other terminal
+                    state: failed, crashed, exception, killed or cancelled. When
+                    null, 201.
         relationships:
           type: object
           additionalProperties: false
