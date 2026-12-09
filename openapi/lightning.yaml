@@ -2,9 +2,9 @@ openapi: 3.0.3
 info:
   title: Lightning API
   description: >
-    Lightning's HTTP API: /api is version 2, and /api/v3 is where new request
-    and response shapes go. This file starts with projects and grows a route at
-    a time.
+    Lightning's HTTP API version 3, under /api/v3, where new request and
+    response shapes go. Version 2, under /api, is not described here. This file
+    starts with projects and grows a route at a time.
   version: 0.1.0
   license:
     name: LGPL-3.0-only
@@ -25,67 +25,16 @@ tags:
     description: The signed-in person, and what they may do in each project.
 
 paths:
-  /api/projects:
-    get:
-      tags: [projects]
-      operationId: listProjects
-      summary: List the caller's projects
-      description: >
-        A page of the live, top-level projects the caller belongs to, by name,
-        and to support staff every live, top-level project that allows support
-        access too. It takes no include: an include parameter is ignored, as any
-        parameter the route doesn't read is, so every project's relationships is
-        {} and included is [].
-      parameters:
-        - $ref: '#/components/parameters/Page'
-        - $ref: '#/components/parameters/PageSize'
-      responses:
-        '200':
-          description: A page of projects, with nothing included.
-          content:
-            application/json:
-              schema:
-                allOf:
-                  - $ref: '#/components/schemas/ProjectList'
-                  - type: object
-                    properties:
-                      included:
-                        type: array
-                        maxItems: 0
-        '400':
-          description: >
-            invalid_request for a malformed Authorization header, with a
-            WWW-Authenticate challenge.
-          headers:
-            WWW-Authenticate:
-              description: Sent with invalid_request only.
-              schema:
-                type: string
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Problem'
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/Problem'
-        '401':
-          $ref: '#/components/responses/Unauthenticated'
-        '403':
-          $ref: '#/components/responses/InsufficientScope'
-        '406':
-          $ref: '#/components/responses/NotAcceptable'
-        default:
-          $ref: '#/components/responses/Unexpected'
-
   /api/v3/projects:
     get:
       tags: [projects]
       operationId: listProjectsV3
       summary: List the caller's projects
       description: >
-        As GET /api/projects, with every link under /api/v3, and include, which
-        adds each project's workflows or memberships as JSON:API relationships
-        with the records in included.
+        A page of the live, top-level projects the caller belongs to, by name,
+        and to support staff every live, top-level project that allows support
+        access too. include adds each project's workflows or memberships as
+        JSON:API relationships with the records in included.
       parameters:
         - $ref: '#/components/parameters/ProjectsInclude'
         - $ref: '#/components/parameters/Page'
@@ -345,8 +294,8 @@ paths:
       description: >
         A page of the project's workflows, deleted ones left out, by name A to
         Z, to any member of the project and the service account. Each workflow,
-        trigger, job and edge carries every field the v2 list does; an id naming
-        another record is a relationship. There is no filter, search or sort: an
+        trigger, job and edge carries all its fields; an id naming another
+        record is a relationship. There is no filter, search or sort: an
         enabled, search or sort parameter is ignored, as any parameter the route
         doesn't read is.
       parameters:
