@@ -217,7 +217,10 @@ defmodule LightningWeb.API.V3.Workflows.ListingTest do
         "inserted_at" => DateTime.to_iso8601(workflow.inserted_at),
         "updated_at" => DateTime.to_iso8601(workflow.updated_at)
       },
-      "relationships" => relationships
+      "relationships" =>
+        Map.put(relationships, "project", %{
+          "data" => %{"type" => "projects", "id" => workflow.project_id}
+        })
     }
   end
 end

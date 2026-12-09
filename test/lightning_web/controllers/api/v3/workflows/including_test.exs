@@ -275,9 +275,14 @@ defmodule LightningWeb.API.V3.Workflows.IncludingTest do
       response =
         list(context, "jobs.project_credential,jobs.keychain_credential")
 
+      project = to_one("projects", context.project)
+
       assert Enum.map(response["data"], & &1["relationships"]) == [
-               %{"jobs" => to_many("jobs", [load, extract])},
-               %{"jobs" => %{"data" => []}}
+               %{
+                 "project" => project,
+                 "jobs" => to_many("jobs", [load, extract])
+               },
+               %{"project" => project, "jobs" => %{"data" => []}}
              ]
 
       assert response["included"]
@@ -338,16 +343,16 @@ defmodule LightningWeb.API.V3.Workflows.IncludingTest do
                "include=jobs.project_credential%2Cjobs.keychain_credential"
     end
 
-    test "carries only the relationships asked for; one not asked for is absent",
+    test "always carries its project, and only the other relationships asked for; one not asked for is absent",
          context do
       for {include, names, types} <- [
-            {nil, [], []},
-            {"triggers", ["triggers"], ["triggers", "triggers"]},
-            {"jobs", ["jobs"], ["jobs", "jobs"]},
-            {"edges", ["edges"], ["edges", "edges"]},
-            {"jobs.project_credential", ["jobs"],
+            {nil, ["project"], []},
+            {"triggers", ["project", "triggers"], ["triggers", "triggers"]},
+            {"jobs", ["jobs", "project"], ["jobs", "jobs"]},
+            {"edges", ["edges", "project"], ["edges", "edges"]},
+            {"jobs.project_credential", ["jobs", "project"],
              ["jobs", "jobs", "project-credentials", "credentials"]},
-            {"jobs.keychain_credential", ["jobs"],
+            {"jobs.keychain_credential", ["jobs", "project"],
              ["jobs", "jobs", "keychain-credentials", "credentials"]}
           ] do
         response = list(context, include)
@@ -421,7 +426,10 @@ defmodule LightningWeb.API.V3.Workflows.IncludingTest do
         "inserted_at" => DateTime.to_iso8601(workflow.inserted_at),
         "updated_at" => DateTime.to_iso8601(workflow.updated_at)
       },
-      "relationships" => relationships
+      "relationships" =>
+        Map.put(relationships, "project", %{
+          "data" => %{"type" => "projects", "id" => workflow.project_id}
+        })
     }
   end
 

@@ -59,9 +59,11 @@ and this project adheres to
   them by name and carries every field v2's list does. It takes
   `include=triggers,jobs,edges,jobs.project_credential,jobs.keychain_credential`;
   the credential includes bring each job's project or keychain credential and
-  the credential it points at, never a credential's body or tokens.
-  `GET /api/v3/projects?include=workflows` now includes each workflow in this
-  same shape, where `/api/projects` still gives its name only.
+  the credential it points at, never a credential's body or tokens. Each
+  workflow carries its `project` as a relationship.
+  `GET /api/projects?include=workflows` and its `/api/v3` twin now include each
+  workflow in this same shape, not its name only; no client relies on the
+  name-only shape, which was never released.
   [#5310](https://github.com/OpenFn/lightning/pull/5310)
 - `GET /api/v3/me` reads the signed-in person's account, and
   `GET /api/v3/me/memberships` pages through their project memberships, each

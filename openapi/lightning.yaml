@@ -36,40 +36,12 @@ paths:
         access too. include adds each project's workflows or memberships, as
         JSON:API relationships with the records in included.
       parameters:
-        - name: include
-          in: query
-          description: >
-            Comma-separated list of workflows and members. Any other value
-            refuses the whole request.
-          schema:
-            type: string
-          example: workflows,members
-        - name: page
-          in: query
-          description: >
-            Read as its leading number. A value below 1, or one with no number,
-            is ignored.
-          schema:
-            type: integer
-            minimum: 1
-            default: 1
-        - name: page_size
-          in: query
-          description: >
-            Read as its leading number. A value below 1, or one with no number,
-            is ignored. The server cuts a value above 100 to 100, and the page
-            links and meta carry the size applied.
-          schema:
-            type: integer
-            minimum: 1
-            default: 10
+        - $ref: '#/components/parameters/ProjectsInclude'
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
       responses:
         '200':
-          description: A page of projects.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/V2ProjectList'
+          $ref: '#/components/responses/ProjectPage'
         '400':
           description: >
             invalid_parameter for an include other than workflows and members,
@@ -89,57 +61,13 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
         '401':
-          description: >
-            unauthenticated when the request sent no credentials, invalid_token
-            for a bearer token that isn't valid. Carries a WWW-Authenticate
-            challenge.
-          headers:
-            WWW-Authenticate:
-              description: The challenge for the bearer scheme.
-              schema:
-                type: string
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Problem'
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/Problem'
+          $ref: '#/components/responses/Unauthenticated'
         '403':
-          description: >
-            insufficient_scope for a service account token without the grant
-            this route needs (projects:write), named in scope and in the
-            WWW-Authenticate challenge.
-          headers:
-            WWW-Authenticate:
-              description: The bearer challenge, naming the missing scope.
-              schema:
-                type: string
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Problem'
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/Problem'
+          $ref: '#/components/responses/InsufficientScope'
         '406':
-          description: not_acceptable when Accept names no JSON type.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Problem'
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/Problem'
+          $ref: '#/components/responses/NotAcceptable'
         default:
-          description: Any other failure, such as 500 internal.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Problem'
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/Problem'
+          $ref: '#/components/responses/Unexpected'
 
   /api/v3/projects:
     get:
@@ -149,45 +77,22 @@ paths:
       description: >
         As GET /api/projects, with every link under /api/v3.
       parameters:
-        - name: include
-          in: query
-          description: >
-            Comma-separated list of workflows and members. Any other value
-            refuses the whole request.
-          schema:
-            type: string
-          example: workflows,members
-        - name: page
-          in: query
-          description: >
-            Read as its leading number. A value below 1, or one with no number,
-            is ignored.
-          schema:
-            type: integer
-            minimum: 1
-            default: 1
-        - name: page_size
-          in: query
-          description: >
-            Read as its leading number. A value below 1, or one with no number,
-            is ignored. The server cuts a value above 100 to 100, and the page
-            links and meta carry the size applied.
-          schema:
-            type: integer
-            minimum: 1
-            default: 10
+        - $ref: '#/components/parameters/ProjectsInclude'
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
       responses:
         '200':
-          description: A page of projects.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ProjectList'
+          $ref: '#/components/responses/ProjectPage'
         '400':
           description: >
             invalid_parameter for an include other than workflows and members,
             with one invalid_include entry at parameter include; invalid_request
             for a malformed Authorization header.
+          headers:
+            WWW-Authenticate:
+              description: Sent with invalid_request only.
+              schema:
+                type: string
           content:
             application/json:
               schema:
@@ -277,12 +182,7 @@ paths:
       description: >
         The project and its members, for a caller who may open it.
       parameters:
-        - name: id
-          in: path
-          required: true
-          schema:
-            type: string
-            format: uuid
+        - $ref: '#/components/parameters/ProjectId'
       responses:
         '200':
           description: The project.
@@ -295,6 +195,11 @@ paths:
             invalid_parameter, with an entry at path id, when the id isn't a
             UUID and the caller may learn which projects exist; invalid_request
             for a malformed Authorization header.
+          headers:
+            WWW-Authenticate:
+              description: Sent with invalid_request only.
+              schema:
+                type: string
           content:
             application/json:
               schema:
@@ -308,6 +213,11 @@ paths:
           description: >
             insufficient_scope for a token without projects:write; forbidden for
             a caller who may not open the project, whether or not it exists.
+          headers:
+            WWW-Authenticate:
+              description: Sent with insufficient_scope only.
+              schema:
+                type: string
           content:
             application/json:
               schema:
@@ -316,28 +226,11 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
         '404':
-          description: >
-            not_found, only to a superuser or the service account, for an id no
-            project has.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Problem'
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/Problem'
+          $ref: '#/components/responses/ProjectNotFound'
         '406':
           $ref: '#/components/responses/NotAcceptable'
         '409':
-          description:
-            scheduled_for_deletion for a project scheduled for deletion.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Problem'
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/Problem'
+          $ref: '#/components/responses/ScheduledForDeletion'
         default:
           $ref: '#/components/responses/Unexpected'
 
@@ -352,12 +245,7 @@ paths:
         meta.notify apply only then. The name is taken as sent. Errors point
         into the document, such as #/data/attributes/name.
       parameters:
-        - name: id
-          in: path
-          required: true
-          schema:
-            type: string
-            format: uuid
+        - $ref: '#/components/parameters/ProjectId'
       requestBody:
         required: true
         content:
@@ -382,6 +270,11 @@ paths:
             invalid_parameter, with an entry at path id, when the id isn't a
             UUID and the caller may create projects; otherwise as for any write
             (malformed, invalid_header, invalid_request).
+          headers:
+            WWW-Authenticate:
+              description: Sent with invalid_request only.
+              schema:
+                type: string
           content:
             application/json:
               schema:
@@ -437,13 +330,11 @@ paths:
       summary: List a project's workflows
       description: >
         A page of the project's workflows, deleted ones left out, by name A to
-        Z, to any member of the project and the service account. Whether a
-        workflow is live is for the client to work out from its triggers'
-        enabled, with include=triggers. Each workflow, trigger, job and edge
-        carries every field the v2 list does, so a whole workflow can be built
-        from this list; an id naming another record is a relationship. There is
-        no filter, search or sort: an enabled, search or sort parameter is
-        ignored, as any parameter the route doesn't read is.
+        Z, to any member of the project and the service account. Each workflow,
+        trigger, job and edge carries every field the v2 list does; an id naming
+        another record is a relationship. There is no filter, search or sort: an
+        enabled, search or sort parameter is ignored, as any parameter the route
+        doesn't read is.
       parameters:
         - name: project_id
           in: path
@@ -454,34 +345,26 @@ paths:
         - name: include
           in: query
           description: >
-            Comma-separated list of triggers, jobs, edges,
-            jobs.project_credential and jobs.keychain_credential. A jobs. path
+            The related records to include, comma-separated. A jobs. path
             includes jobs too. jobs.project_credential brings each job's
             project-credentials and the credentials they point at;
             jobs.keychain_credential brings keychain-credentials and their
             default credentials. Any other value refuses the whole request.
+          style: form
+          explode: false
           schema:
-            type: string
-          example: triggers,jobs,edges,jobs.project_credential
-        - name: page
-          in: query
-          description: >
-            Read as its leading number. A value below 1, or one with no number,
-            is ignored.
-          schema:
-            type: integer
-            minimum: 1
-            default: 1
-        - name: page_size
-          in: query
-          description: >
-            Read as its leading number. A value below 1, or one with no number,
-            is ignored. The server cuts a value above 100 to 100, and the page
-            links and meta carry the size applied.
-          schema:
-            type: integer
-            minimum: 1
-            default: 10
+            type: array
+            items:
+              type: string
+              enum:
+                - triggers
+                - jobs
+                - edges
+                - jobs.project_credential
+                - jobs.keychain_credential
+          example: [triggers, jobs, edges, jobs.project_credential]
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
       responses:
         '200':
           description: A page of workflows.
@@ -496,6 +379,11 @@ paths:
             invalid_parameter with an invalid_include entry at parameter include
             for an include the route doesn't offer; invalid_request for a
             malformed Authorization header.
+          headers:
+            WWW-Authenticate:
+              description: Sent with invalid_request only.
+              schema:
+                type: string
           content:
             application/json:
               schema:
@@ -510,6 +398,11 @@ paths:
             insufficient_scope for a token without projects:write; forbidden for
             a caller who isn't a member of the project, or hasn't met the MFA it
             requires, whether or not it exists.
+          headers:
+            WWW-Authenticate:
+              description: Sent with insufficient_scope only.
+              schema:
+                type: string
           content:
             application/json:
               schema:
@@ -518,28 +411,11 @@ paths:
               schema:
                 $ref: '#/components/schemas/Problem'
         '404':
-          description: >
-            not_found, only to a superuser or the service account, for an id no
-            project has.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Problem'
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/Problem'
+          $ref: '#/components/responses/ProjectNotFound'
         '406':
           $ref: '#/components/responses/NotAcceptable'
         '409':
-          description:
-            scheduled_for_deletion for a project scheduled for deletion.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Problem'
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/Problem'
+          $ref: '#/components/responses/ScheduledForDeletion'
         default:
           $ref: '#/components/responses/Unexpected'
 
@@ -560,16 +436,7 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
-          description: >
-            forbidden for the service account and a repo connection, whatever
-            their grants: only a person has an account of their own.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Problem'
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/Problem'
+          $ref: '#/components/responses/PeopleOnly'
         '406':
           $ref: '#/components/responses/NotAcceptable'
         default:
@@ -589,25 +456,8 @@ paths:
         through support access alone; where they hold a membership too, that
         membership is listed instead.
       parameters:
-        - name: page
-          in: query
-          description: >
-            Read as its leading number. A value below 1, or one with no number,
-            is ignored.
-          schema:
-            type: integer
-            minimum: 1
-            default: 1
-        - name: page_size
-          in: query
-          description: >
-            Read as its leading number. A value below 1, or one with no number,
-            is ignored. The server cuts a value above 100 to 100, and the page
-            links and meta carry the size applied.
-          schema:
-            type: integer
-            minimum: 1
-            default: 10
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
       responses:
         '200':
           description: A page of memberships.
@@ -620,22 +470,57 @@ paths:
         '401':
           $ref: '#/components/responses/Unauthenticated'
         '403':
-          description: >
-            forbidden for the service account and a repo connection, whatever
-            their grants: only a person has an account of their own.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Problem'
-            application/problem+json:
-              schema:
-                $ref: '#/components/schemas/Problem'
+          $ref: '#/components/responses/PeopleOnly'
         '406':
           $ref: '#/components/responses/NotAcceptable'
         default:
           $ref: '#/components/responses/Unexpected'
 
 components:
+  parameters:
+    Page:
+      name: page
+      in: query
+      description: >
+        Read as its leading number. A value below 1, or one with no number, is
+        ignored.
+      schema:
+        type: integer
+        minimum: 1
+        default: 1
+    PageSize:
+      name: page_size
+      in: query
+      description: >
+        Read as its leading number. A value below 1, or one with no number, is
+        ignored. The server cuts a value above 100 to 100, and the page links
+        and meta carry the size applied.
+      schema:
+        type: integer
+        minimum: 1
+        default: 10
+    ProjectId:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    ProjectsInclude:
+      name: include
+      in: query
+      description: >
+        The related records to include, comma-separated. Any other value refuses
+        the whole request.
+      style: form
+      explode: false
+      schema:
+        type: array
+        items:
+          type: string
+          enum: [workflows, members]
+      example: [workflows, members]
+
   securitySchemes:
     bearer:
       type: http
@@ -659,6 +544,11 @@ components:
         malformed for a body that isn't a JSON object; invalid_header for a
         session write without the x-csrf-token header; invalid_request, with a
         WWW-Authenticate challenge, for a malformed Authorization header.
+      headers:
+        WWW-Authenticate:
+          description: Sent with invalid_request only.
+          schema:
+            type: string
       content:
         application/json:
           schema:
@@ -743,6 +633,43 @@ components:
         application/problem+json:
           schema:
             $ref: '#/components/schemas/Problem'
+    ProjectPage:
+      description: A page of projects.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ProjectList'
+    PeopleOnly:
+      description: >
+        forbidden for the service account and a repo connection, whatever their
+        grants: only a person has an account of their own.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    ProjectNotFound:
+      description: >
+        not_found, only to a superuser or the service account, for an id no
+        project has.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    ScheduledForDeletion:
+      description: scheduled_for_deletion for a project scheduled for deletion.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
     Unexpected:
       description: >
         Any other failure, such as 500 internal.
@@ -772,33 +699,6 @@ components:
           items:
             oneOf:
               - $ref: '#/components/schemas/Workflow'
-              - $ref: '#/components/schemas/ProjectMembership'
-              - $ref: '#/components/schemas/User'
-        links:
-          $ref: '#/components/schemas/PageLinks'
-        meta:
-          $ref: '#/components/schemas/PageMeta'
-
-    V2ProjectList:
-      description: >
-        GET /api/projects, as ProjectList but with included workflows by name
-        only.
-      type: object
-      additionalProperties: false
-      required: [data, included, links, meta]
-      properties:
-        data:
-          type: array
-          items:
-            $ref: '#/components/schemas/Project'
-        included:
-          type: array
-          description: >
-            The records the projects' relationships name, each once, whichever
-            projects name it. Empty without include.
-          items:
-            oneOf:
-              - $ref: '#/components/schemas/V2Workflow'
               - $ref: '#/components/schemas/ProjectMembership'
               - $ref: '#/components/schemas/User'
         links:
@@ -1053,27 +953,6 @@ components:
           type: string
           format: uuid
 
-    V2Workflow:
-      type: object
-      description: >
-        A workflow as v2's projects list includes it: its name only.
-      additionalProperties: false
-      required: [type, id, attributes]
-      properties:
-        type:
-          type: string
-          enum: [workflows]
-        id:
-          type: string
-          format: uuid
-        attributes:
-          type: object
-          additionalProperties: false
-          required: [name]
-          properties:
-            name:
-              type: string
-
     ProjectMembership:
       type: object
       description: >
@@ -1321,10 +1200,11 @@ components:
     Workflow:
       type: object
       description: >
-        A workflow, as every v3 response gives it: the list's data, and the
-        projects routes' include=workflows, which carries no relationships.
+        A workflow, as every response gives it: the workflow list's data, and
+        the projects lists' include=workflows. It has no links.self until there
+        is a route for one workflow.
       additionalProperties: false
-      required: [type, id, attributes]
+      required: [type, id, attributes, relationships]
       properties:
         type:
           type: string
@@ -1366,6 +1246,7 @@ components:
                 when the editor lays the workflow out itself.
               additionalProperties:
                 type: object
+                required: [x, y]
                 properties:
                   x:
                     type: number
@@ -1374,6 +1255,9 @@ components:
             state:
               type: string
               enum: [draft, live]
+              description: >
+                The workflow's stored state. It isn't kept in step with its
+                triggers' enabled.
             inserted_at:
               type: string
               format: date-time
@@ -1383,10 +1267,20 @@ components:
         relationships:
           type: object
           description: >
-            One for each name include asked for, absent otherwise. A
-            relationship asked for and empty is {"data": []}.
+            Always its project; triggers, jobs and edges each when include asked
+            for it, absent otherwise. A relationship asked for and empty is
+            {"data": []}.
           additionalProperties: false
+          required: [project]
           properties:
+            project:
+              type: object
+              description: The project the workflow belongs to.
+              additionalProperties: false
+              required: [data]
+              properties:
+                data:
+                  $ref: '#/components/schemas/ProjectIdentifier'
             triggers:
               type: object
               additionalProperties: false

@@ -111,7 +111,21 @@ defmodule LightningWeb.API.Projects.IncludingTest do
                    do: %{
                      "type" => "workflows",
                      "id" => w.id,
-                     "attributes" => %{"name" => w.name}
+                     "attributes" => %{
+                       "name" => w.name,
+                       "lock_version" => w.lock_version,
+                       "concurrency" => w.concurrency,
+                       "enable_job_logs" => w.enable_job_logs,
+                       "positions" => w.positions,
+                       "state" => to_string(w.state),
+                       "inserted_at" => DateTime.to_iso8601(w.inserted_at),
+                       "updated_at" => DateTime.to_iso8601(w.updated_at)
+                     },
+                     "relationships" => %{
+                       "project" => %{
+                         "data" => %{"type" => "projects", "id" => alpha.id}
+                       }
+                     }
                    }
                  ) ++
                    Enum.map(memberships.(alpha), &membership_record/1) ++

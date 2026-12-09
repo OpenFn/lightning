@@ -4,10 +4,11 @@ defmodule LightningWeb.API.V3.WorkflowJSON do
 
   A workflow, and each included trigger, job and edge, carries every field v2's
   list does, so a client can build a whole workflow from it. Ids that name
-  another record are relationships: a job's `project_credential` and
-  `keychain_credential`, a trigger's `cron_cursor_job`, an edge's `source` and
-  `target`. Those always carry their identifier, or `null`, since the row
-  holds it; the records go in `included` only when `include` names them.
+  another record are relationships: a workflow's `project`, a job's
+  `project_credential` and `keychain_credential`, a trigger's
+  `cron_cursor_job`, an edge's `source` and `target`. Those always carry their
+  identifier, or `null`, since the row holds it; the records go in `included`
+  only when `include` names them.
 
   Whether a workflow is live is the client's to work out from its triggers'
   `enabled`, with `include=triggers`.
@@ -50,17 +51,21 @@ defmodule LightningWeb.API.V3.WorkflowJSON do
   end
 
   @doc """
-  A `workflows` resource object, the one shape every v3 response gives a
-  workflow. It carries a relationship for each of `include`'s `:triggers`,
-  `:jobs` and `:edges` that is loaded; with `[]`, as the projects routes'
-  `include=workflows` gives it, it has none.
+  A `workflows` resource object, the one shape every response gives a
+  workflow, the projects routes' `include=workflows` too. It always carries its
+  `project`, and a relationship for each of `include`'s `:triggers`, `:jobs`
+  and `:edges` that is loaded.
   """
   def workflow(workflow, include) do
     %{
       type: "workflows",
       id: workflow.id,
       attributes: Map.take(workflow, @fields),
-      relationships: relationships(include -- @nested, &related(workflow, &1))
+      relationships:
+        include
+        |> Kernel.--(@nested)
+        |> relationships(&related(workflow, &1))
+        |> Map.put(:project, to_one("projects", workflow.project_id))
     }
   end
 

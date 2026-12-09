@@ -94,7 +94,7 @@ defmodule LightningWeb.API.V3.Projects.ReadingTest do
   end
 
   describe "listing with include=workflows" do
-    test "includes each workflow whole, as the v3 workflow list gives it, with no relationships",
+    test "includes each workflow whole, as the v3 workflow list gives it, with only its project",
          %{conn: conn, user: user} do
       project = insert(:project, project_users: [%{user: user, role: :owner}])
 
@@ -126,7 +126,11 @@ defmodule LightningWeb.API.V3.Projects.ReadingTest do
                    "inserted_at" => DateTime.to_iso8601(workflow.inserted_at),
                    "updated_at" => DateTime.to_iso8601(workflow.updated_at)
                  },
-                 "relationships" => %{}
+                 "relationships" => %{
+                   "project" => %{
+                     "data" => %{"type" => "projects", "id" => project.id}
+                   }
+                 }
                }
              ]
 
