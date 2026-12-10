@@ -63,8 +63,13 @@ defmodule LightningWeb.Plugs.PersonOrServiceAccountAuth do
     case SessionToken.read(conn) do
       {%{state: :signed_in, user: user}, conn} ->
         case SessionToken.check_csrf(conn) do
-          :ok -> assign(conn, :current_resource, user)
-          {:error, problem} -> Problem.halt(conn, problem)
+          :ok ->
+            conn
+            |> assign(:current_resource, user)
+            |> assign(:session_token?, true)
+
+          {:error, problem} ->
+            Problem.halt(conn, problem)
         end
 
       {_no_session, conn} ->

@@ -13,6 +13,7 @@ defmodule LightningWeb.API.V3.MeJSON do
 
   import LightningWeb.API.Helpers
 
+  alias Lightning.Accounts
   alias Lightning.Accounts.UserToken
   alias Lightning.Policies.ProjectUsers
   alias Lightning.Tokens
@@ -51,6 +52,11 @@ defmodule LightningWeb.API.V3.MeJSON do
         :scheduled_deletion
       ])
       |> Map.put(:github_connected, not is_nil(user.github_oauth_token))
+      |> Map.put(
+        :experimental_features,
+        Accounts.experimental_features_enabled?(user)
+      )
+      |> Map.put(:pending_email, Accounts.pending_email(user))
 
     %{
       data:

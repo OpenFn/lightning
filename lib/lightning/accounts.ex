@@ -1465,4 +1465,41 @@ defmodule Lightning.Accounts do
   def experimental_features_enabled?(%User{preferences: preferences}) do
     Map.get(preferences || %{}, "experimental_features", false)
   end
+
+  @doc """
+  Creates a personal access token for the user and returns its stored entry,
+  whose `token` is the whole token. It is never shown again.
+  """
+  @spec create_personal_access_token(User.t()) :: {:ok, UserToken.t()}
+  def create_personal_access_token(%User{} = user) do
+    {_token, user_token} = UserToken.build_token(user, "api")
+    {:ok, Repo.insert!(user_token)}
+  end
+
+  @doc """
+  The user's own personal access token with the given id, or `nil` when it
+  doesn't exist or belongs to someone else.
+  """
+  @spec get_own_api_token(User.t(), Ecto.UUID.t()) :: UserToken.t() | nil
+  def get_own_api_token(%User{id: user_id}, id) do
+    Repo.get_by(UserToken, id: id, user_id: user_id, context: "api")
+  end
+
+  @doc """
+  The new address the user asked to change their email to, while its
+  confirmation link is still good, or `nil`.
+  """
+  @spec pending_email(User.t()) :: String.t() | nil
+  def pending_email(%User{} = user) do
+    context = "change:#{user.email}"
+
+    from(t in UserToken,
+      where: t.user_id == ^user.id and t.context == ^context,
+      where: t.inserted_at > ago(7, "day"),
+      order_by: [desc: t.inserted_at],
+      limit: 1,
+      select: t.sent_to
+    )
+    |> Repo.one()
+  end
 end

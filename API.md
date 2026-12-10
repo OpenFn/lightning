@@ -159,20 +159,33 @@ with 403 `forbidden`.
 
 ### Accounts
 
-| Method   | Path                     | What it does                                                   | Token grant                     |
-| -------- | ------------------------ | -------------------------------------------------------------- | ------------------------------- |
-| `POST`   | `/api/oauth/token`       | Exchanges a service account's assertion for a token            | None                            |
-| `POST`   | `/api/session`           | Signs in, or finishes signing in with an MFA code              | None                            |
-| `GET`    | `/api/session`           | Reads the session and its CSRF token                           | Session only                    |
-| `DELETE` | `/api/session`           | Signs out                                                      | Session only                    |
-| `GET`    | `/api/v3/me`             | Reads the signed-in person's account                           | Not open to the service account |
-| `GET`    | `/api/v3/me/memberships` | Lists the signed-in person's project memberships and abilities | Not open to the service account |
-| `GET`    | `/api/v3/me/tokens`      | Lists the signed-in person's personal access tokens, masked    | Not open to the service account |
-| `GET`    | `/api/users`             | Lists users, or finds one by `email`                           | `users:read`                    |
-| `GET`    | `/api/users/:id`         | Reads a user                                                   | `users:read`                    |
-| `POST`   | `/api/users`             | Creates a user                                                 | `users:write`                   |
-| `PATCH`  | `/api/users/:id`         | Changes a user                                                 | `users:write`                   |
-| `POST`   | `/api/users/register`    | Signs up, where the instance offers it                         | None                            |
+| Method   | Path                           | What it does                                                                   | Token grant                     |
+| -------- | ------------------------------ | ------------------------------------------------------------------------------ | ------------------------------- |
+| `POST`   | `/api/oauth/token`             | Exchanges a service account's assertion for a token                            | None                            |
+| `POST`   | `/api/session`                 | Signs in, or finishes signing in with an MFA code                              | None                            |
+| `GET`    | `/api/session`                 | Reads the session and its CSRF token                                           | Session only                    |
+| `DELETE` | `/api/session`                 | Signs out                                                                      | Session only                    |
+| `GET`    | `/api/v3/me`                   | Reads the signed-in person's account                                           | Not open to the service account |
+| `GET`    | `/api/v3/me/memberships`       | Lists the signed-in person's project memberships and abilities                 | Not open to the service account |
+| `GET`    | `/api/v3/me/tokens`            | Lists the signed-in person's personal access tokens, masked                    | Not open to the service account |
+| `PATCH`  | `/api/v3/me`                   | Changes the signed-in person's names, email, password or experimental features | Not open to the service account |
+| `DELETE` | `/api/v3/me`                   | Schedules the signed-in person's account for deletion                          | Session only, stepped up        |
+| `POST`   | `/api/v3/me/tokens`            | Creates a personal access token, shown once                                    | Session only, stepped up        |
+| `DELETE` | `/api/v3/me/tokens/:id`        | Revokes one of the signed-in person's personal access tokens                   | Not open to the service account |
+| `GET`    | `/api/v3/me/mfa`               | Reads MFA settings, with backup codes when stepped up                          | Session only                    |
+| `POST`   | `/api/v3/me/mfa`               | Starts setting up MFA                                                          | Session only                    |
+| `PUT`    | `/api/v3/me/mfa`               | Turns MFA on                                                                   | Session only                    |
+| `DELETE` | `/api/v3/me/mfa`               | Turns MFA off                                                                  | Session only, stepped up        |
+| `POST`   | `/api/v3/me/mfa/backup_codes`  | Replaces the MFA backup codes                                                  | Session only, stepped up        |
+| `GET`    | `/api/v3/me/github_connection` | Reads the GitHub connection and where to connect it                            | Session only                    |
+| `DELETE` | `/api/v3/me/github_connection` | Disconnects GitHub                                                             | Session only                    |
+| `POST`   | `/api/v3/me/email_corrections` | Corrects an unconfirmed account's email address                                | Session only                    |
+| `PUT`    | `/api/v3/confirmations/:token` | Confirms a new email address                                                   | Session only                    |
+| `GET`    | `/api/users`                   | Lists users, or finds one by `email`                                           | `users:read`                    |
+| `GET`    | `/api/users/:id`               | Reads a user                                                                   | `users:read`                    |
+| `POST`   | `/api/users`                   | Creates a user                                                                 | `users:write`                   |
+| `PATCH`  | `/api/users/:id`               | Changes a user                                                                 | `users:write`                   |
+| `POST`   | `/api/users/register`          | Signs up, where the instance offers it                                         | None                            |
 
 ### Projects
 

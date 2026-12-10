@@ -42,11 +42,13 @@ defmodule LightningWeb.API.SessionController do
 
   alias Lightning.Accounts
   alias Lightning.Accounts.SignInAttempts
+  alias Lightning.Accounts.User
   alias LightningWeb.API.FallbackController
   alias LightningWeb.API.Problem
   alias LightningWeb.API.SessionParams
   alias LightningWeb.Auth
   alias LightningWeb.SessionToken
+  alias LightningWeb.StepUp
   alias LightningWeb.UserAuth
 
   action_fallback FallbackController
@@ -143,6 +145,15 @@ defmodule LightningWeb.API.SessionController do
              {:ok, code} <- SessionParams.continuation(body),
              do: finish_pending(conn, user, code)
 
+      # Signed in, a password or an MFA code with no email steps the session
+      # up for five minutes, for the routes that need it.
+      {%{state: :signed_in, user: user}, conn}
+      when is_map_key(body, "password") or is_map_key(body, "mfa_code") ->
+        with :ok <- SessionToken.check_csrf(conn),
+             :ok <- check_step_up(user, body) do
+          conn |> StepUp.put_step_up(user) |> signed_in()
+        end
+
       # A code with no email finishes a pending sign-in, so without one it is
       # missing its authentication, not a field: a client whose pending
       # sign-in lapsed mid-flow hears 401, as any route does. Any other body
@@ -173,6 +184,21 @@ defmodule LightningWeb.API.SessionController do
         refuse_code(refused)
     end
   end
+
+  defp check_step_up(user, %{"password" => password}) when is_binary(password) do
+    if User.valid_password?(user, password),
+      do: :ok,
+      else: invalid_credentials()
+  end
+
+  defp check_step_up(%User{mfa_enabled: true} = user, %{"mfa_code" => code})
+       when is_binary(code) do
+    if Accounts.valid_user_totp?(user, code),
+      do: :ok,
+      else: invalid_credentials()
+  end
+
+  defp check_step_up(_user, _body), do: invalid_credentials()
 
   defp authenticate(email, password) do
     case SignInAttempts.check_password(email, password) do

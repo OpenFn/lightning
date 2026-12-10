@@ -221,6 +221,27 @@ defmodule LightningWeb.Router do
     get "/me", API.MeController, :show
     get "/me/memberships", API.MeController, :memberships
     get "/me/tokens", API.MeController, :tokens
+
+    patch "/me", API.AccountController, :update
+    delete "/me", API.AccountController, :delete
+    post "/me/tokens", API.AccountController, :create_token
+    delete "/me/tokens/:id", API.AccountController, :delete_token
+    get "/me/mfa", API.AccountController, :show_mfa
+    post "/me/mfa", API.AccountController, :start_mfa
+    put "/me/mfa", API.AccountController, :enable_mfa
+    delete "/me/mfa", API.AccountController, :disable_mfa
+    post "/me/mfa/backup_codes", API.AccountController, :regenerate_backup_codes
+    get "/me/github_connection", API.AccountController, :show_github
+    delete "/me/github_connection", API.AccountController, :delete_github
+    put "/confirmations/:token", API.AccountController, :confirm
+  end
+
+  ## v3, Lightning's own app for an account that may not be fully signed in:
+  ## the action reads the session cookie itself.
+  scope "/api/v3", LightningWeb, as: :api_v3, private: %{api_version: :v3} do
+    pipe_through [:session_api]
+
+    post "/me/email_corrections", API.AccountController, :correct_email
   end
 
   # An unmatched route is answered before authentication, so the catch-alls
