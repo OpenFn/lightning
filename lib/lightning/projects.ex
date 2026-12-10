@@ -925,9 +925,20 @@ defmodule Lightning.Projects do
   """
   @spec change_notification_prefs(ProjectUser.t(), map()) :: Ecto.Changeset.t()
   def change_notification_prefs(%ProjectUser{} = project_user, attrs) do
-    project_user
-    |> Ecto.Changeset.cast(attrs, @notification_pref_fields)
-    |> Ecto.Changeset.validate_required(@notification_pref_fields)
+    changeset =
+      Ecto.Changeset.cast(project_user, attrs, @notification_pref_fields)
+
+    # Both fields have a default, so `validate_required/2` would pass a body
+    # that leaves one out. Each must be sent.
+    for field <- @notification_pref_fields,
+        not Map.has_key?(attrs, field) and
+          not Map.has_key?(attrs, Atom.to_string(field)),
+        reduce: changeset do
+      changeset ->
+        Ecto.Changeset.add_error(changeset, field, "can't be blank",
+          validation: :required
+        )
+    end
   end
 
   @doc """

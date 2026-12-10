@@ -94,7 +94,11 @@ defmodule LightningWeb.API.ProjectSettingsController do
         |> validate_inclusion(:history_retention_period, allowed)
         |> validate_inclusion(:dataclip_retention_period, allowed)
 
-      with :ok <- Errors.refuse(entries ++ Errors.from_changeset(changeset)) do
+      # The plan's periods and the fixed list can refuse the same value, and
+      # the client hears it once.
+      entries = Enum.uniq(entries ++ Errors.from_changeset(changeset))
+
+      with :ok <- Errors.refuse(entries) do
         update(conn, project, attrs)
       end
     end
