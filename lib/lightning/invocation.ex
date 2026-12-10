@@ -218,6 +218,28 @@ defmodule Lightning.Invocation do
   def get_dataclip!(id), do: Repo.get!(Dataclip, id)
 
   @doc """
+  The id of the project the dataclip `id` belongs to, or
+  `{:error, :not_found}` when no dataclip has that id.
+  """
+  @spec get_dataclip_project_id(Ecto.UUID.t()) ::
+          {:ok, Ecto.UUID.t()} | {:error, :not_found}
+  def get_dataclip_project_id(id) do
+    from(d in Dataclip, where: d.id == ^id, select: d.project_id)
+    |> Repo.fetch_one()
+  end
+
+  @doc """
+  The dataclip `id` in project `project_id`, without its body, or
+  `{:error, :not_found}`.
+  """
+  @spec get_dataclip_for_project(Ecto.UUID.t(), Ecto.UUID.t()) ::
+          {:ok, Dataclip.t()} | {:error, :not_found}
+  def get_dataclip_for_project(project_id, id) do
+    from(d in Dataclip, where: d.id == ^id and d.project_id == ^project_id)
+    |> Repo.fetch_one()
+  end
+
+  @doc """
   Returns whether a dataclip with the given id belongs to the given project.
 
   `false` for a malformed id or a dataclip in another project.

@@ -221,6 +221,18 @@ defmodule LightningWeb.Router do
     get "/me", API.MeController, :show
     get "/me/memberships", API.MeController, :memberships
     get "/me/tokens", API.MeController, :tokens
+
+    post "/projects/:project_id/workflows/:workflow_id/work_orders",
+         API.WorkOrdersController,
+         :create
+
+    get "/runs/:id", API.RunController, :show
+    patch "/runs/:id", API.RunController, :update
+    post "/runs/:id/retries", API.RunController, :retry
+    get "/runs/:id/steps", API.RunController, :steps
+
+    get "/dataclips/:id", API.DataclipController, :show
+    patch "/dataclips/:id", API.DataclipController, :update
   end
 
   # An unmatched route is answered before authentication, so the catch-alls
