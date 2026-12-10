@@ -170,7 +170,7 @@ defmodule LightningWeb.API.ProjectSettingsController do
                apply_changes(changeset)
              ) do
         render(conn, "member.json",
-          project_user: Lightning.Repo.preload(project_user, :user),
+          project_user: project_user,
           conn: conn
         )
       end

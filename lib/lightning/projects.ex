@@ -973,7 +973,7 @@ defmodule Lightning.Projects do
   Sets a member's failure alert and digest for their project in one write.
 
   Takes only `:failure_alert` and `:digest`. Sending the values the member
-  already has writes nothing and answers `{:ok, project_user}` unchanged.
+  already has writes nothing. Answers the row with its `:user` loaded.
   """
   @spec set_notification_prefs(ProjectUser.t(), map()) ::
           {:ok, ProjectUser.t()} | {:error, Ecto.Changeset.t()}
@@ -984,9 +984,13 @@ defmodule Lightning.Projects do
         Map.take(prefs, @notification_pref_fields)
       )
 
-    if changeset.changes == %{},
-      do: {:ok, project_user},
-      else: Repo.update(changeset)
+    result =
+      if changeset.changes == %{},
+        do: {:ok, project_user},
+        else: Repo.update(changeset)
+
+    with {:ok, project_user} <- result,
+         do: {:ok, Repo.preload(project_user, :user)}
   end
 
   @spec add_project_users(Project.t(), [map(), ...], User.t(), boolean()) ::
