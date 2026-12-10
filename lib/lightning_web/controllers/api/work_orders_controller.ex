@@ -69,11 +69,17 @@ defmodule LightningWeb.API.WorkOrdersController do
   alias LightningWeb.API.Filters
   alias LightningWeb.API.Request
   alias LightningWeb.API.Target
+  alias LightningWeb.API.WorkOrderSelection
 
   action_fallback FallbackController
 
   plug LightningWeb.Plugs.AuthorizeAction,
        {:project_users, :access_project}
+       when action in [:index, :show]
+
+  plug LightningWeb.Plugs.AuthorizeAction,
+       {:project_users, :run_workflow}
+       when action in [:retries, :cancellations]
 
   @doc """
   Lists the work orders of the projects the caller may access, or of one project
@@ -149,6 +155,92 @@ defmodule LightningWeb.API.WorkOrdersController do
              &WorkOrders.get_for_project(&1, &2, include: [:workflow, runs: []])
            ) do
       render(conn, "show.json", work_order: work_order, conn: conn)
+    end
+  end
+
+  @doc """
+  Retries many work orders of a project at once, from each one's start or
+  from the job `job_id`. Takes `filter` or `work_order_ids`
+  (`LightningWeb.API.WorkOrderSelection`). Work orders whose input was wiped,
+  or whose workflow was deleted, are skipped and counted in `discarded`.
+
+      POST /api/projects/:project_id/work_orders/retries
+
+  Owners, admins and editors, with a personal access token. Answers 202
+  `{"enqueued": n, "discarded": m}`.
+  """
+  @spec retries(Plug.Conn.t(), map()) :: Plug.Conn.t() | {:error, term()}
+  def retries(conn, _params) do
+    scope = conn.assigns.scope
+
+    with :ok <- LightningWeb.API.People.only(scope),
+         {:ok, project} <-
+           Target.project(
+             scope,
+             Request.param(conn, "project_id"),
+             {:project_users, :run_workflow}
+           ),
+         {:ok, selection, extras} <-
+           WorkOrderSelection.read(conn, scope, [:job_id]),
+         work_orders = WorkOrders.select_for_project(project, selection),
+         :ok <- check_job(project, work_orders, extras[:job_id]),
+         {:ok, counts} <-
+           WorkOrders.retry_for_project(
+             project,
+             work_orders,
+             extras[:job_id],
+             scope.actor
+           ) do
+      conn |> put_status(:accepted) |> json(counts)
+    end
+  end
+
+  @doc """
+  Cancels the runs no worker has claimed yet of many work orders of a project
+  at once. Takes `filter` or `work_order_ids`.
+
+      POST /api/projects/:project_id/work_orders/cancellations
+
+  Owners, admins and editors, with a personal access token. Answers 202
+  `{"cancelled": n}`, the runs cancelled. More than 100 work orders are
+  cancelled in the background, and the answer is
+  `{"cancelled": null, "work_orders": n}`.
+  """
+  @spec cancellations(Plug.Conn.t(), map()) :: Plug.Conn.t() | {:error, term()}
+  def cancellations(conn, _params) do
+    scope = conn.assigns.scope
+
+    with :ok <- LightningWeb.API.People.only(scope),
+         {:ok, project} <-
+           Target.project(
+             scope,
+             Request.param(conn, "project_id"),
+             {:project_users, :run_workflow}
+           ),
+         {:ok, selection, _extras} <- WorkOrderSelection.read(conn, scope, []),
+         work_orders = WorkOrders.select_for_project(project, selection),
+         {:ok, result} <- WorkOrders.cancel_for_project(project, work_orders) do
+      conn |> put_status(:accepted) |> json(result)
+    end
+  end
+
+  defp check_job(_project, _work_orders, nil), do: :ok
+
+  defp check_job(project, work_orders, job_id) do
+    case Lightning.Jobs.get_job_for_project(project.id, job_id) do
+      {:ok, job} ->
+        if Enum.all?(work_orders, &(&1.workflow_id == job.workflow_id)),
+          do: :ok,
+          else:
+            Errors.refuse([
+              Errors.entry(
+                ["job_id"],
+                {"is not in the workflow of every work order", code: :mismatch}
+              )
+            ])
+
+      {:error, :not_found} ->
+        Errors.refuse([Errors.entry(["job_id"], Errors.not_visible())])
     end
   end
 

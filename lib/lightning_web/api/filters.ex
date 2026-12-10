@@ -85,11 +85,37 @@ defmodule LightningWeb.API.Filters do
     params
     |> split_list("id")
     |> split_list("state")
-    |> cast(
-      Query.work_order_filter_types(),
-      scope,
-      &Changeset.validate_subset(&1, :state, @work_order_states)
-    )
+    |> split_list("search_fields")
+    |> cast(Query.work_order_filter_types(), scope, fn changeset ->
+      changeset
+      |> Changeset.validate_subset(:state, @work_order_states)
+      |> Changeset.validate_subset(
+        :search_fields,
+        Query.work_order_search_fields()
+      )
+      |> Changeset.validate_inclusion(:sort, Query.work_order_sorts())
+    end)
+  end
+
+  @doc """
+  The filters of a run's steps in `params`: `job_id`, a UUID.
+  """
+  @spec steps(map()) :: {:ok, map()} | {:error, Changeset.t()}
+  def steps(params) do
+    {%{}, %{job_id: Ecto.UUID}}
+    |> Changeset.cast(params, [:job_id])
+    |> Changeset.apply_action(:validate)
+  end
+
+  @doc """
+  The channel request filters in `params`: `channel_id`, a UUID. Or a
+  changeset with an error on every bad parameter.
+  """
+  @spec channel_requests(map()) :: {:ok, map()} | {:error, Changeset.t()}
+  def channel_requests(params) do
+    {%{}, %{channel_id: Ecto.UUID}}
+    |> Changeset.cast(params, [:channel_id])
+    |> Changeset.apply_action(:validate)
   end
 
   @doc """

@@ -912,6 +912,102 @@ defmodule Lightning.WorkOrders do
     |> Repo.paginate(page)
   end
 
+  @doc """
+  The work orders of `project` that `selection` picks: `{:filter, filters}`,
+  matched now with the list endpoint's filters
+  (`Lightning.Invocation.Query.filter_work_orders/2`), or `{:ids, ids}`.
+  Ids outside the project are left out.
+  """
+  @spec select_for_project(
+          Project.t(),
+          {:filter, map()} | {:ids, [Ecto.UUID.t()]}
+        ) :: [WorkOrder.t()]
+  def select_for_project(%Project{} = project, {:filter, filters}) do
+    project
+    |> Lightning.Invocation.Query.work_orders_for()
+    |> Lightning.Invocation.Query.filter_work_orders(
+      Map.delete(filters, :project_id)
+    )
+    |> Repo.all()
+  end
+
+  def select_for_project(%Project{} = project, {:ids, ids}) do
+    project
+    |> Lightning.Invocation.Query.work_orders_for()
+    |> where([wo], wo.id in ^ids)
+    |> Repo.all()
+  end
+
+  @doc """
+  Retries `work_orders` of `project`, from each one's start, or from the job
+  `job_id`, as `user`. A work order whose input was wiped, or whose workflow
+  was deleted, is skipped and counted as discarded, as is one whose last run
+  never reached the job. Answers `{:ok, %{enqueued: n, discarded: m}}`, or a
+  limiter's refusal.
+  """
+  @spec retry_for_project(
+          Project.t(),
+          [WorkOrder.t()],
+          Ecto.UUID.t() | nil,
+          User.t()
+        ) ::
+          {:ok, %{enqueued: non_neg_integer(), discarded: non_neg_integer()}}
+          | UsageLimiting.error()
+          | {:error, :enqueue_error}
+  def retry_for_project(_project, [], _job_id, _user),
+    do: {:ok, %{enqueued: 0, discarded: 0}}
+
+  def retry_for_project(%Project{id: project_id}, work_orders, nil, user) do
+    with {:ok, enqueued, discarded} <-
+           retry_many(work_orders, created_by: user, project_id: project_id) do
+      {:ok, %{enqueued: enqueued, discarded: discarded}}
+    end
+  end
+
+  def retry_for_project(%Project{id: project_id}, work_orders, job_id, user) do
+    retriable_ids =
+      work_orders
+      |> Enum.map(& &1.id)
+      |> fetch_retriable_workorders()
+      |> Enum.map(& &1.id)
+
+    retriable = Enum.filter(work_orders, &(&1.id in retriable_ids))
+
+    result =
+      case retriable do
+        [] ->
+          {:ok, 0, 0}
+
+        _some ->
+          retry_many(retriable, job_id, created_by: user, project_id: project_id)
+      end
+
+    with {:ok, enqueued, _failed} <- result do
+      {:ok, %{enqueued: enqueued, discarded: length(work_orders) - enqueued}}
+    end
+  end
+
+  @doc """
+  Cancels the runs of `work_orders` in `project` that no worker has claimed
+  yet. Up to 100 work orders are cancelled now, answering
+  `{:ok, %{cancelled: runs}}`; a larger set is cancelled in the background,
+  answering `{:ok, %{cancelled: nil, work_orders: n}}`.
+  """
+  @spec cancel_for_project(Project.t(), [WorkOrder.t()]) ::
+          {:ok, map()} | {:error, term()}
+  def cancel_for_project(%Project{id: project_id}, work_orders)
+      when length(work_orders) <= 100 do
+    with {:ok, n} <- cancel_many(work_orders, project_id: project_id) do
+      {:ok, %{cancelled: n}}
+    end
+  end
+
+  def cancel_for_project(%Project{id: project_id}, work_orders) do
+    with {:ok, _job} <- cancel_many_async(work_orders, project_id: project_id) do
+      {:ok, %{cancelled: nil, work_orders: length(work_orders)}}
+    end
+  end
+
   defp new_retry_run(
          snapshot,
          workorder,

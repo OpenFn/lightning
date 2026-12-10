@@ -88,6 +88,21 @@ defmodule Lightning.Runs do
   end
 
   @doc """
+  The run `id` in project `project_id` with its steps in the order they ran,
+  or `{:error, :not_found}`.
+  """
+  @spec get_with_steps_for_project(Ecto.UUID.t(), Ecto.UUID.t()) ::
+          {:ok, Run.t()} | {:error, :not_found}
+  def get_with_steps_for_project(project_id, id) do
+    steps =
+      from(s in Lightning.Invocation.Step,
+        order_by: [asc_nulls_last: s.started_at, asc: s.inserted_at]
+      )
+
+    get_for_project(project_id, id, include: [steps: steps])
+  end
+
+  @doc """
   The id of the project the run `id` sits in, or `{:error, :not_found}` when
   no run has that id.
   """

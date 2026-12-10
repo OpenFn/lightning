@@ -296,8 +296,30 @@ defmodule Lightning.Invocation.Query do
     updated_before: :utc_datetime_usec,
     project_id: Ecto.UUID,
     workflow_id: Ecto.UUID,
-    state: {:array, :string}
+    state: {:array, :string},
+    last_activity_after: :utc_datetime_usec,
+    last_activity_before: :utc_datetime_usec,
+    search: :string,
+    search_fields: {:array, :string},
+    sort: :string
   }
+
+  @search_fields ~w(id dataclip_name body log)
+  @search_field_atoms %{
+    "id" => :id,
+    "dataclip_name" => :dataclip_name,
+    "body" => :body,
+    "log" => :log
+  }
+  @sorts ~w(inserted_at -inserted_at last_activity -last_activity)
+
+  @doc "The fields a work order `search` can look in."
+  @spec work_order_search_fields() :: [String.t()]
+  def work_order_search_fields, do: @search_fields
+
+  @doc "The values a work order list's `sort` takes."
+  @spec work_order_sorts() :: [String.t()]
+  def work_order_sorts, do: @sorts
 
   @doc """
   The filters `filter_work_orders/2` takes, each with its type.
@@ -310,8 +332,38 @@ defmodule Lightning.Invocation.Query do
   `work_order_filter_types/0` says.
   """
   @spec filter_work_orders(Ecto.Queryable.t(), map()) :: Ecto.Queryable.t()
-  def filter_work_orders(query, filters),
-    do: Enum.reduce(filters, query, &where_work_order/2)
+  def filter_work_orders(query, filters) do
+    {search, filters} = Map.split(filters, [:search, :search_fields])
+
+    filters
+    |> Enum.reduce(query, &where_work_order/2)
+    |> search_work_orders(search)
+  end
+
+  defp search_work_orders(query, %{search: term} = search)
+       when is_binary(term) and term != "" do
+    fields =
+      search
+      |> Map.get(:search_fields, @search_fields)
+      |> Enum.map(&Map.fetch!(@search_field_atoms, &1))
+
+    ids = Lightning.Invocation.work_order_ids_matching(term, fields)
+    from(wo in query, where: wo.id in subquery(ids))
+  end
+
+  defp search_work_orders(query, _search), do: query
+
+  defp where_work_order({:last_activity_after, at}, query),
+    do: from(wo in query, where: wo.last_activity >= ^at)
+
+  defp where_work_order({:last_activity_before, at}, query),
+    do: from(wo in query, where: wo.last_activity <= ^at)
+
+  defp where_work_order({:sort, "-" <> field}, query),
+    do: sort_work_orders(query, :desc, field)
+
+  defp where_work_order({:sort, field}, query),
+    do: sort_work_orders(query, :asc, field)
 
   defp where_work_order({:id, ids}, query),
     do: from(wo in query, where: wo.id in ^ids)
@@ -327,6 +379,18 @@ defmodule Lightning.Invocation.Query do
 
   defp where_work_order(timestamp_filter, query),
     do: where_timestamps(timestamp_filter, query)
+
+  defp sort_work_orders(query, direction, "inserted_at"),
+    do:
+      query
+      |> exclude(:order_by)
+      |> order_by([wo], [{^direction, wo.inserted_at}, {^direction, wo.id}])
+
+  defp sort_work_orders(query, direction, "last_activity"),
+    do:
+      query
+      |> exclude(:order_by)
+      |> order_by([wo], [{^direction, wo.last_activity}, {^direction, wo.id}])
 
   @doc """
   Log lines of every project the caller may list

@@ -1972,6 +1972,33 @@ defmodule Lightning.Projects do
   end
 
   @doc """
+  A page of `project`'s files, newest first, with their creators.
+  """
+  @spec paginate_project_files(Project.t(), keyword()) :: Scrivener.Page.t()
+  def paginate_project_files(%Project{id: project_id}, page) do
+    from(pf in Projects.File,
+      where: pf.project_id == ^project_id,
+      order_by: [desc: pf.inserted_at, desc: pf.id],
+      preload: [:created_by]
+    )
+    |> Repo.paginate(page)
+  end
+
+  @doc """
+  The file `id` of the project `project_id`, with its creator, or
+  `{:error, :not_found}`.
+  """
+  @spec get_project_file_for_project(Ecto.UUID.t(), Ecto.UUID.t()) ::
+          {:ok, Projects.File.t()} | {:error, :not_found}
+  def get_project_file_for_project(project_id, id) do
+    from(pf in Projects.File,
+      where: pf.project_id == ^project_id and pf.id == ^id,
+      preload: [:created_by]
+    )
+    |> Repo.fetch_one()
+  end
+
+  @doc """
   Removes every stored file belonging to a project, both the object in the
   storage backend and the `project_files` row.
 

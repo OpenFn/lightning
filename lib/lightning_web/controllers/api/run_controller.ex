@@ -145,6 +145,36 @@ defmodule LightningWeb.API.RunController do
     end
   end
 
+  @doc """
+  Lists a run's steps in the order they ran, to a person who may access its
+  project. `job_id` narrows them to that job's steps.
+
+      GET /api/runs/:id/steps
+      GET /api/runs/:id/steps?job_id=:job_id
+  """
+  @spec steps(Plug.Conn.t(), map()) :: Plug.Conn.t() | {:error, term()}
+  def steps(conn, params) do
+    with :ok <- LightningWeb.API.People.only(conn.assigns.scope),
+         {:ok, run} <-
+           Target.in_project_of(
+             conn.assigns.scope,
+             Request.param(conn, "id"),
+             {:project_users, :access_project},
+             &Runs.get_project_id/1,
+             &Runs.get_with_steps_for_project/2
+           ),
+         {:ok, filters} <-
+           params |> Filters.steps() |> Errors.refuse_parameters() do
+      steps =
+        case filters do
+          %{job_id: job_id} -> Enum.filter(run.steps, &(&1.job_id == job_id))
+          _all -> run.steps
+        end
+
+      render(conn, "steps.json", steps: steps, conn: conn)
+    end
+  end
+
   defp list(project_or_scope, conn, params, filters) do
     page =
       Runs.paginate_runs_for(project_or_scope, filters, Filters.page(params))

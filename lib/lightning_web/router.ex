@@ -151,6 +151,21 @@ defmodule LightningWeb.Router do
       resources "/work_orders", API.WorkOrdersController, only: [:index, :show]
       resources "/runs", API.RunController, only: [:index, :show]
       # resources "/logs"...
+
+      post "/work_orders/retries", API.WorkOrdersController, :retries
+
+      post "/work_orders/cancellations",
+           API.WorkOrdersController,
+           :cancellations
+
+      resources "/history_exports", API.HistoryExportController,
+        only: [:index, :show, :create]
+
+      get "/history_exports/:id/download",
+          API.HistoryExportController,
+          :download
+
+      get "/channel_requests", API.ChannelRequestController, :index
     end
 
     resources "/credentials", API.CredentialController,
@@ -169,6 +184,8 @@ defmodule LightningWeb.Router do
     resources "/jobs", API.JobController, only: [:index, :show]
     resources "/work_orders", API.WorkOrdersController, only: [:index, :show]
     resources "/runs", API.RunController, only: [:index, :show]
+    get "/runs/:id/steps", API.RunController, :steps
+    get "/dataclips/:id", API.DataclipController, :show
     resources "/log_lines", API.LogLinesController, only: [:index]
   end
 

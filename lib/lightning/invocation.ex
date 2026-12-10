@@ -1040,6 +1040,57 @@ defmodule Lightning.Invocation do
     end
   end
 
+  @doc """
+  The id of the project the dataclip `id` belongs to, or
+  `{:error, :not_found}`.
+  """
+  @spec get_dataclip_project_id(Ecto.UUID.t()) ::
+          {:ok, Ecto.UUID.t()} | {:error, :not_found}
+  def get_dataclip_project_id(id) do
+    from(d in Dataclip, where: d.id == ^id, select: d.project_id)
+    |> Repo.fetch_one()
+  end
+
+  @doc """
+  The dataclip `id` in project `project_id`, with `body` set to its contents
+  as a map, scrubbed of the values of the credentials its steps used, as
+  `GET /dataclip/body/:id` serves it. A wiped dataclip's body is `nil`.
+  """
+  @spec get_scrubbed_dataclip_for_project(Ecto.UUID.t(), Ecto.UUID.t()) ::
+          {:ok, Dataclip.t()} | {:error, :not_found}
+  def get_scrubbed_dataclip_for_project(project_id, id) do
+    with {:ok, dataclip} <-
+           from(d in Dataclip,
+             where: d.id == ^id and d.project_id == ^project_id
+           )
+           |> Repo.fetch_one() do
+      text = get_dataclip_with_body!(id)
+
+      body =
+        %{body: text.body_json, type: text.type, id: text.id}
+        |> Lightning.DataclipScrubber.scrub_dataclip_body!()
+        |> then(fn
+          nil -> nil
+          json -> Jason.decode!(json)
+        end)
+
+      {:ok, %{dataclip | body: body}}
+    end
+  end
+
+  @doc """
+  A query of the ids of the work orders whose id, runs' or steps' ids, input's
+  name, steps' inputs or runs' log lines match `term`, looking only in
+  `fields` (`:id`, `:dataclip_name`, `:body`, `:log`), as the History page's
+  search does.
+  """
+  @spec work_order_ids_matching(String.t(), [atom()]) :: Ecto.Query.t()
+  def work_order_ids_matching(term, fields) do
+    from(workorder in WorkOrder, as: :workorder)
+    |> filter_by_body_or_log_or_id(fields, term)
+    |> select([workorder: wo], wo.id)
+  end
+
   def get_workorders_by_ids(ids) do
     from(wo in Lightning.WorkOrder, where: wo.id in ^ids)
   end
