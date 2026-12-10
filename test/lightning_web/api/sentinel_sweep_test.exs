@@ -298,13 +298,18 @@ defmodule LightningWeb.API.SentinelSweepTest do
   defp expected(%{verb: :post, path: "/api/provision"}, :array),
     do: {403, :forbidden, []}
 
-  # Only the service account and superusers may use the users routes, so a
-  # person is refused before the action reads an id or a body.
+  # Only the service account and superusers may use the users routes, and
+  # only superusers the instance's own settings, so a person is refused before
+  # the action reads an id or a body.
   defp expected(%{path: path}, attempt)
        when path in [
               "/api/users",
               "/api/users/:id",
-              "/api/users/:id/scheduled_deletion"
+              "/api/users/:id/scheduled_deletion",
+              "/api/auth_provider",
+              "/api/auth_provider/tests",
+              "/api/adaptor_catalogue/refreshes",
+              "/api/adaptor_icons/refreshes"
             ] and
               attempt in [:planted, :array],
        do: @forbidden

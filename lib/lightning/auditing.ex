@@ -28,6 +28,47 @@ defmodule Lightning.Auditing do
     end)
   end
 
+  @doc """
+  A page of audit events, newest first, each with its `actor_display`, matching
+  every filter given: `item_type`, `item_id`, `actor_id`, `event`, and
+  `inserted_after` and `inserted_before` (both exclusive).
+  """
+  @spec paginate_events(map(), keyword() | map()) :: Scrivener.Page.t()
+  def paginate_events(filters, page) do
+    from(a in Audit,
+      left_join: p in ProjectRepoConnection,
+      on: p.id == a.actor_id and a.actor_type == :project_repo_connection,
+      left_join: t in Trigger,
+      on: t.id == a.actor_id and a.actor_type == :trigger,
+      left_join: u in User,
+      on: u.id == a.actor_id and a.actor_type == :user,
+      select: %{audit: a, user: u, trigger: t, project_repo_connection: p},
+      order_by: [desc: a.inserted_at, desc: a.id]
+    )
+    |> filter_events(filters)
+    |> Repo.paginate(page)
+    |> then(fn %{entries: entries} = result ->
+      Map.put(result, :entries, Enum.map(entries, &assign_actor_display/1))
+    end)
+  end
+
+  defp filter_events(query, filters) do
+    Enum.reduce(filters, query, fn
+      {key, value}, query
+      when key in [:item_type, :item_id, :actor_id, :event] ->
+        where(query, [a], field(a, ^key) == ^value)
+
+      {:inserted_after, at}, query ->
+        where(query, [a], a.inserted_at > ^naive(at))
+
+      {:inserted_before, at}, query ->
+        where(query, [a], a.inserted_at < ^naive(at))
+    end)
+  end
+
+  defp naive(%DateTime{} = at), do: DateTime.to_naive(at)
+  defp naive(at), do: at
+
   defp assign_actor_display(%{audit: %{actor_type: :service_account} = audit}) do
     %{
       audit

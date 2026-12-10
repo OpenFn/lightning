@@ -241,6 +241,19 @@ lines at the top level.
 | `GET`   | `/api/runs/:id`                             | Reads a run                                                     | `projects:write` |
 | `GET`   | `/api/log_lines`                            | Lists log lines                                                 | `projects:write` |
 
+### Instance administration
+
+| Method   | Path                               | What it does                                       | Token grant                     |
+| -------- | ---------------------------------- | -------------------------------------------------- | ------------------------------- |
+| `GET`    | `/api/audit_events`                | Lists the instance's audit trail                   | `audit:read`                    |
+| `GET`    | `/api/auth_provider`               | Reads the single sign-on provider                  | Not open to the service account |
+| `PUT`    | `/api/auth_provider`               | Sets up or replaces the single sign-on provider    | Not open to the service account |
+| `DELETE` | `/api/auth_provider`               | Turns off single sign-on                           | Not open to the service account |
+| `POST`   | `/api/auth_provider/tests`         | Tests a sign-on provider's settings without saving | Not open to the service account |
+| `POST`   | `/api/adaptor_catalogue/refreshes` | Starts a refresh of the adaptor catalogue          | Not open to the service account |
+| `POST`   | `/api/adaptor_icons/refreshes`     | Refreshes every adaptor's icons                    | Not open to the service account |
+| `GET`    | `/api/usage_tracking`              | Says whether anonymous usage metrics are sent      | Not open to the service account |
+
 ### Lightning's web app
 
 | Method | Path                                                               | What it does                  | Token grant  |

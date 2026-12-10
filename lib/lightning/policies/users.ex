@@ -18,6 +18,9 @@ defmodule Lightning.Policies.Users do
           | :read_users
           | :write_users
           | :read_own_account
+          | :manage_auth_provider
+          | :maintain_instance
+          | :read_audit_events
 
   @spec authorize(actions(), User.t() | Scope.t(), any()) ::
           boolean() | {:error, Decision.insufficient_scope()}
@@ -41,6 +44,28 @@ defmodule Lightning.Policies.Users do
   # at a grant that couldn't help it.
   def authorize(:read_own_account, %Scope{actor: actor}, _subject),
     do: match?(%User{}, actor)
+
+  # The instance's sign-in provider is set up by a superuser, in person. The
+  # service account isn't offered it, whatever its token carries, so no grant
+  # is named.
+  def authorize(:manage_auth_provider, %Scope{actor: actor}, _subject),
+    do: match?(%User{role: :superuser}, actor)
+
+  # The instance's maintenance page, for superusers alone: refreshing the
+  # adaptor catalogue and its icons, and reading how usage is reported.
+  def authorize(:maintain_instance, %Scope{actor: actor}, _subject),
+    do: match?(%User{role: :superuser}, actor)
+
+  # The instance's audit trail: superusers, and the service account with
+  # `audit:read`.
+  def authorize(:read_audit_events, %Scope{} = scope, _subject),
+    do:
+      Decision.instance(
+        scope,
+        nil,
+        "audit:read",
+        Scope.operator?(scope) or scope.instance_role == :superuser
+      )
 
   def authorize(:access_admin_space, %User{role: role}, _params) do
     role in [:superuser]

@@ -190,6 +190,23 @@ defmodule LightningWeb.Router do
     resources "/work_orders", API.WorkOrdersController, only: [:index, :show]
     resources "/runs", API.RunController, only: [:index, :show]
     resources "/log_lines", API.LogLinesController, only: [:index]
+
+    get "/auth_provider", API.AuthProviderController, :show
+    put "/auth_provider", API.AuthProviderController, :update
+    delete "/auth_provider", API.AuthProviderController, :delete
+    post "/auth_provider/tests", API.AuthProviderController, :test
+
+    get "/audit_events", API.InstanceAdminController, :audit_events
+
+    post "/adaptor_catalogue/refreshes",
+         API.InstanceAdminController,
+         :refresh_catalogue
+
+    post "/adaptor_icons/refreshes",
+         API.InstanceAdminController,
+         :refresh_icons
+
+    get "/usage_tracking", API.InstanceAdminController, :usage_tracking
   end
 
   scope "/api", LightningWeb, as: :api do
