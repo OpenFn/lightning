@@ -75,6 +75,11 @@ defmodule Lightning.Workflows.WebhookAuthMethod do
     struct
     |> cast(params, [:name])
     |> validate_required([:name])
+    |> unique_constraint(
+      :name,
+      name: "webhook_auth_methods_name_project_id_index",
+      message: "must be unique within the project"
+    )
   end
 
   defp validate_auth_fields(changeset) do

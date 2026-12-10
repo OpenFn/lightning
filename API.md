@@ -234,6 +234,10 @@ lines at the top level.
 | `GET`    | `/api/workflow_templates`                                 | Lists workflow templates                                        | `projects:write` |
 | `GET`    | `/api/projects/:project_id/workflows/:workflow_id/yaml`   | Exports a workflow as YAML                                      | `projects:write` |
 | `POST`   | `/api/projects/:project_id/workflows/:workflow_id/copies` | Copies a workflow                                               | `projects:write` |
+| `GET`    | `/api/projects/:project_id/webhook_auth_methods`          | Lists a project's webhook auth methods                          | `projects:write` |
+| `GET`    | `/api/projects/:project_id/webhook_auth_methods/:id`      | Reads a webhook auth method (owner or admin)                    | `projects:write` |
+| `PUT`    | `/api/projects/:project_id/webhook_auth_methods/:id`      | Creates or replaces a webhook auth method                       | `projects:write` |
+| `DELETE` | `/api/projects/:project_id/webhook_auth_methods/:id`      | Deletes a webhook auth method                                   | `projects:write` |
 | `GET`    | `/api/jobs`                                               | Lists jobs across projects                                      | `projects:write` |
 | `GET`    | `/api/jobs/:id`                                           | Reads a job                                                     | `projects:write` |
 | `GET`    | `/api/work_orders`                                        | Lists work orders across projects                               | `projects:write` |

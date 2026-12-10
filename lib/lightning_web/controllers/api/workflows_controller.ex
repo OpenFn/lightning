@@ -83,6 +83,7 @@ defmodule LightningWeb.API.WorkflowsController do
   use LightningWeb, :controller
 
   alias Ecto.Changeset
+  alias Lightning.WebhookAuthMethods
   alias Lightning.Workflows
   alias Lightning.Workflows.GraphRules
   alias Lightning.Workflows.Presence
@@ -289,6 +290,7 @@ defmodule LightningWeb.API.WorkflowsController do
          :ok <- refuse_being_edited(workflow),
          :ok <- refuse_read_only(workflow),
          :ok <- Request.check_object(body),
+         {:ok, auth_sets} <- read_auth_sets(conn, body),
          {:ok, workflow} <-
            workflow
            |> Workflows.change_workflow(body)
@@ -298,7 +300,8 @@ defmodule LightningWeb.API.WorkflowsController do
              workflow.project_id
            )
            |> Request.validate_matches_path(body, :id, workflow.id)
-           |> save(conn.assigns.current_resource) do
+           |> save(conn.assigns.current_resource),
+         :ok <- apply_auth_sets(workflow, auth_sets, conn) do
       json(conn, %{workflow: WorkflowsJSON.workflow(workflow)})
     end
   end
@@ -433,6 +436,71 @@ defmodule LightningWeb.API.WorkflowsController do
   defp delete_result({:ok, changes}), do: {:ok, changes}
   defp delete_result({:error, _step, %Changeset{} = cs, _}), do: {:error, cs}
   defp delete_result({:error, :audit, _value, _}), do: {:error, :audit_failed}
+
+  # A trigger in an update may carry `webhook_auth_method_ids`, the set of
+  # the project's auth methods a webhook request must pass, which replaces the
+  # trigger's set. Choosing them is an owner's or admin's
+  # (`:write_webhook_auth_method`), and a sandbox uses its parent's methods, so
+  # it can't choose them. Each id must name a method of the project.
+  defp read_auth_sets(conn, %{"triggers" => triggers}) when is_list(triggers) do
+    sets =
+      for {%{"webhook_auth_method_ids" => ids} = trigger, index} <-
+            Enum.with_index(triggers),
+          do: {index, trigger["id"], ids}
+
+    if sets == [], do: {:ok, []}, else: check_auth_sets(conn, sets)
+  end
+
+  defp read_auth_sets(_conn, _body), do: {:ok, []}
+
+  defp check_auth_sets(conn, sets) do
+    with {:ok, project} <-
+           Target.project(
+             conn.assigns.scope,
+             Request.param(conn, "project_id"),
+             {:project_users, :write_webhook_auth_method}
+           ),
+         :ok <- if(project.parent_id, do: {:error, :forbidden}, else: :ok),
+         %Lightning.Accounts.User{} <- conn.assigns.current_resource do
+      {sets, entries} =
+        Enum.map_reduce(sets, [], fn {index, trigger_id, ids}, entries ->
+          pointer = ["triggers", index, "webhook_auth_method_ids"]
+
+          if is_list(ids) and
+               Enum.all?(ids, &match?({:ok, _}, Ecto.UUID.cast(&1))) do
+            ids = Enum.uniq(ids)
+            methods = WebhookAuthMethods.list_by_ids(project.id, ids)
+
+            if length(methods) == length(ids),
+              do: {{trigger_id, methods}, entries},
+              else:
+                {nil, [Errors.entry(pointer, Errors.not_visible()) | entries]}
+          else
+            {nil, [Errors.entry(pointer, {"is invalid", code: :type}) | entries]}
+          end
+        end)
+
+      with :ok <- Errors.refuse(Enum.reverse(entries)), do: {:ok, sets}
+    else
+      {:error, _reason} = refused -> refused
+      _not_a_person -> {:error, :forbidden}
+    end
+  end
+
+  defp apply_auth_sets(_workflow, [], _conn), do: :ok
+
+  defp apply_auth_sets(workflow, sets, conn) do
+    Enum.each(sets, fn {trigger_id, methods} ->
+      trigger = Enum.find(workflow.triggers, &(&1.id == trigger_id))
+
+      if trigger do
+        {:ok, _} =
+          WebhookAuthMethods.update_trigger_auth_methods(trigger, methods,
+            actor: conn.assigns.current_resource
+          )
+      end
+    end)
+  end
 
   # A live workflow is read-only on its own project (main) for every role; it
   # is edited in a sandbox, or after it is switched to draft

@@ -168,8 +168,26 @@ defmodule Lightning.WebhookAuthMethods do
   """
   @spec create_auth_method(map(), actor: User.t()) ::
           {:ok, WebhookAuthMethod.t()} | {:error, Ecto.Changeset.t()}
-  def create_auth_method(attrs, actor: %User{} = user) do
-    changeset = WebhookAuthMethod.changeset(%WebhookAuthMethod{}, attrs)
+  def create_auth_method(attrs, actor: %User{} = user),
+    do: insert_auth_method(%WebhookAuthMethod{}, attrs, user)
+
+  @doc """
+  Creates a `WebhookAuthMethod` under the id `id`, chosen by the caller, as
+  `create_auth_method/2` does otherwise. The project, the key and the deletion
+  date come only from `attrs` the caller has already filtered.
+  """
+  @spec create_auth_method_at(Ecto.UUID.t(), map(), actor: User.t()) ::
+          {:ok, WebhookAuthMethod.t()} | {:error, Ecto.Changeset.t()}
+  def create_auth_method_at(id, attrs, actor: %User{} = user),
+    do: insert_auth_method(%WebhookAuthMethod{id: id}, attrs, user)
+
+  defp insert_auth_method(struct, attrs, user) do
+    changeset =
+      struct
+      |> WebhookAuthMethod.changeset(attrs)
+      |> Ecto.Changeset.unique_constraint(:id,
+        name: "webhook_auth_methods_pkey"
+      )
 
     Multi.new()
     |> Multi.insert(:auth_method, changeset)
@@ -615,6 +633,53 @@ defmodule Lightning.WebhookAuthMethods do
       :error ->
         nil
     end
+  end
+
+  @doc """
+  The auth method `id` in the project `project_id`, scheduled for deletion or
+  not, with its triggers, or `{:error, :not_found}`.
+  """
+  @spec fetch_for_project(Ecto.UUID.t(), Ecto.UUID.t()) ::
+          {:ok, WebhookAuthMethod.t()} | {:error, :not_found}
+  def fetch_for_project(project_id, id) do
+    from(w in WebhookAuthMethod,
+      where: w.id == ^id and w.project_id == ^project_id,
+      preload: [:triggers]
+    )
+    |> Repo.fetch_one()
+  end
+
+  @doc "Whether any auth method, in any project, has the id `id`."
+  @spec id_in_use?(Ecto.UUID.t()) :: boolean()
+  def id_in_use?(id),
+    do: Repo.exists?(from(w in WebhookAuthMethod, where: w.id == ^id))
+
+  @doc """
+  A page of the project's auth methods by name, with their triggers, leaving
+  out those scheduled for deletion.
+  """
+  @spec paginate_for_project(Ecto.UUID.t(), keyword()) :: Scrivener.Page.t()
+  def paginate_for_project(project_id, page) do
+    from(w in WebhookAuthMethod,
+      where: w.project_id == ^project_id and is_nil(w.scheduled_deletion),
+      order_by: [asc: w.name, asc: w.id],
+      preload: [:triggers]
+    )
+    |> Repo.paginate(page)
+  end
+
+  @doc """
+  The auth methods with `ids` in the project `project_id` that are not
+  scheduled for deletion.
+  """
+  @spec list_by_ids(Ecto.UUID.t(), [Ecto.UUID.t()]) :: [WebhookAuthMethod.t()]
+  def list_by_ids(project_id, ids) do
+    from(w in WebhookAuthMethod,
+      where:
+        w.project_id == ^project_id and w.id in ^ids and
+          is_nil(w.scheduled_deletion)
+    )
+    |> Repo.all()
   end
 
   @doc """

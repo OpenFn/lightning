@@ -165,6 +165,22 @@ defmodule LightningWeb.Router do
         API.CollectionController,
         :update
 
+    get "/projects/:project_id/webhook_auth_methods",
+        API.WebhookAuthMethodController,
+        :index
+
+    get "/projects/:project_id/webhook_auth_methods/:id",
+        API.WebhookAuthMethodController,
+        :show
+
+    put "/projects/:project_id/webhook_auth_methods/:id",
+        API.WebhookAuthMethodController,
+        :update
+
+    delete "/projects/:project_id/webhook_auth_methods/:id",
+           API.WebhookAuthMethodController,
+           :delete
+
     get "/projects/:project_id/workflows/:workflow_id/yaml",
         API.WorkflowsController,
         :export
