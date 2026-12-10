@@ -260,6 +260,10 @@ defmodule LightningWeb.API.RepoConnectionController do
   defp github_error({:error, _reason, %Message{}} = limited, _under),
     do: limited
 
+  # The GitHub sync limiter drops its reason, so any refusal is the plan's.
+  defp github_error({:error, %Message{}}, _under),
+    do: {:error, Problem.new(:exceeds_limit)}
+
   # The export pre-flight names colliding workflows or jobs.
   defp github_error({:error, reason}, _under) when is_binary(reason),
     do: {:error, Problem.new(:export_conflict)}
