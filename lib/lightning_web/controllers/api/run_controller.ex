@@ -225,7 +225,7 @@ defmodule LightningWeb.API.RunController do
          {:ok, new_run} <- do_retry(run, step_id, scope.actor) do
       conn
       |> put_status(:created)
-      |> render("show.json", run: new_run, conn: conn)
+      |> render("created.json", run: new_run, conn: conn)
     end
   end
 

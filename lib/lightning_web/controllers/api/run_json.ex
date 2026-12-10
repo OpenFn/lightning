@@ -31,6 +31,14 @@ defmodule LightningWeb.API.RunJSON do
     }
   end
 
+  def render("created.json", %{run: run, conn: conn}) do
+    %{
+      data: resource(conn, run),
+      included: [],
+      links: %{self: Routes.api_run_url(conn, :show, run)}
+    }
+  end
+
   def render("steps.json", %{steps: steps, conn: conn}) do
     %{
       data: Enum.map(steps, &step/1),
