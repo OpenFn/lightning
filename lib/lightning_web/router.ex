@@ -170,6 +170,26 @@ defmodule LightningWeb.Router do
     resources "/work_orders", API.WorkOrdersController, only: [:index, :show]
     resources "/runs", API.RunController, only: [:index, :show]
     resources "/log_lines", API.LogLinesController, only: [:index]
+
+    get "/projects/:project_id/ai_sessions", API.AiSessionController, :index
+    post "/projects/:project_id/ai_sessions", API.AiSessionController, :create
+    get "/ai_sessions/:id", API.AiSessionController, :show
+
+    post "/ai_sessions/:id/messages",
+         API.AiSessionController,
+         :create_message
+
+    post "/ai_sessions/:id/messages/:message_id/retries",
+         API.AiSessionController,
+         :retry
+
+    post "/ai_sessions/:id/messages/:message_id/applied_changes",
+         API.AiSessionController,
+         :apply
+
+    delete "/ai_sessions/:id/applied_changes/:applied_change_id",
+           API.AiSessionController,
+           :revert
   end
 
   scope "/api", LightningWeb, as: :api do
