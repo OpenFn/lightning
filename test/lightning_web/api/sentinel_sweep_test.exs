@@ -305,6 +305,14 @@ defmodule LightningWeb.API.SentinelSweepTest do
               attempt in [:planted, :array],
        do: @forbidden
 
+  # The AI assistant takes only the web app's session, so a member's personal
+  # token is refused before the action reads an id or a body.
+  defp expected(%{path: "/api/v3/" <> rest}, attempt)
+       when attempt in [:planted, :array] and
+              (binary_part(rest, 0, 11) == "ai_sessions" or
+                 rest == "projects/:project_id/ai_sessions"),
+       do: @forbidden
+
   defp expected(%{pipeline: [:session_api], verb: verb, path: path}, _attempt),
     do: Map.fetch!(@session_api, {verb, path})
 
