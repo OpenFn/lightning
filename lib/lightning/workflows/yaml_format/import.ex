@@ -38,14 +38,13 @@ defmodule Lightning.Workflows.YamlFormat.Import do
   defp from_document(document) do
     steps = Map.get(document, "steps")
 
-    reasons =
-      cond do
-        not is_binary(Map.get(document, "name")) ->
-          [{["name"], "can't be blank"}]
+    name_reasons =
+      if is_binary(Map.get(document, "name")),
+        do: [],
+        else: [{["name"], "can't be blank"}]
 
-        true ->
-          []
-      end ++
+    reasons =
+      name_reasons ++
         cond do
           is_nil(steps) -> [{["steps"], "can't be blank"}]
           not is_list(steps) -> [{["steps"], "must be a list"}]
