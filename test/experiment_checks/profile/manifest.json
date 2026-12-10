@@ -1,0 +1,187 @@
+[
+  {
+    "story": "PROFILE-01",
+    "line": "story",
+    "test": "PROFILE-01 story a user changes their own name with a personal access token"
+  },
+  {
+    "story": "PROFILE-01",
+    "line": "cross:auth.missing_grant",
+    "test": "PROFILE-01 cross:auth.missing_grant a token without the users grant is refused"
+  },
+  {
+    "story": "PROFILE-02",
+    "line": "story",
+    "test": "PROFILE-02 story a user changes their email address and confirms it"
+  },
+  {
+    "story": "PROFILE-02",
+    "line": "req:1",
+    "test": "PROFILE-02 req:1 change takes effect only after confirming the new address"
+  },
+  {
+    "story": "PROFILE-02",
+    "line": "cross:auth.missing_grant",
+    "test": "PROFILE-02 cross:auth.missing_grant a personal access token can't change the email"
+  },
+  {
+    "story": "PROFILE-03",
+    "line": "story",
+    "test": "PROFILE-03 story a user changes their password"
+  },
+  {
+    "story": "PROFILE-03",
+    "line": "req:1",
+    "test": "PROFILE-03 req:1 requires the current password"
+  },
+  {
+    "story": "PROFILE-03",
+    "line": "req:2",
+    "test": "PROFILE-03 req:2 revokes all other sessions and personal access tokens"
+  },
+  {
+    "story": "PROFILE-03",
+    "line": "cross:auth.missing_grant",
+    "test": "PROFILE-03 cross:auth.missing_grant a personal access token can't change the password"
+  },
+  {
+    "story": "PROFILE-04",
+    "line": "story",
+    "test": "PROFILE-04 story a user turns on multi-factor authentication"
+  },
+  {
+    "story": "PROFILE-04",
+    "line": "req:1",
+    "test": "PROFILE-04 req:1 backup codes are issued"
+  },
+  {
+    "story": "PROFILE-04",
+    "line": "cross:auth.missing_grant",
+    "test": "PROFILE-04 cross:auth.missing_grant a personal access token can't set up MFA"
+  },
+  {
+    "story": "PROFILE-05",
+    "line": "story",
+    "test": "PROFILE-05 story a user views their MFA backup codes"
+  },
+  {
+    "story": "PROFILE-05",
+    "line": "scen:auth.sudo_expired",
+    "test": "PROFILE-05 scen:auth.sudo_expired must re-enter their password or an MFA code first"
+  },
+  {
+    "story": "PROFILE-05",
+    "line": "cross:auth.missing_grant",
+    "test": "PROFILE-05 cross:auth.missing_grant a personal access token can't read backup codes"
+  },
+  {
+    "story": "PROFILE-06",
+    "line": "story",
+    "test": "PROFILE-06 story a user regenerates their MFA backup codes"
+  },
+  {
+    "story": "PROFILE-06",
+    "line": "req:1",
+    "test": "PROFILE-06 req:1 old codes stop working"
+  },
+  {
+    "story": "PROFILE-06",
+    "line": "scen:auth.sudo_expired",
+    "test": "PROFILE-06 scen:auth.sudo_expired must re-enter their password or an MFA code first"
+  },
+  {
+    "story": "PROFILE-06",
+    "line": "cross:auth.missing_grant",
+    "test": "PROFILE-06 cross:auth.missing_grant a personal access token can't regenerate backup codes"
+  },
+  {
+    "story": "PROFILE-07",
+    "line": "story",
+    "test": "PROFILE-07 story a user turns off multi-factor authentication"
+  },
+  {
+    "story": "PROFILE-07",
+    "line": "cross:auth.missing_grant",
+    "test": "PROFILE-07 cross:auth.missing_grant a personal access token can't turn off MFA"
+  },
+  {
+    "story": "PROFILE-08",
+    "line": "story",
+    "test": "PROFILE-08 story a user creates a personal access token"
+  },
+  {
+    "story": "PROFILE-08",
+    "line": "req:1",
+    "test": "PROFILE-08 req:1 token value is shown only once"
+  },
+  {
+    "story": "PROFILE-08",
+    "line": "cross:auth.missing_grant",
+    "test": "PROFILE-08 cross:auth.missing_grant a personal access token can't create another"
+  },
+  {
+    "story": "PROFILE-09",
+    "line": "story",
+    "test": "PROFILE-09 story a user deletes a personal access token"
+  },
+  {
+    "story": "PROFILE-09",
+    "line": "req:1",
+    "test": "PROFILE-09 req:1 deleted token stops working immediately"
+  },
+  {
+    "story": "PROFILE-09",
+    "line": "cross:auth.missing_grant",
+    "test": "PROFILE-09 cross:auth.missing_grant a token without the grant can't delete tokens"
+  },
+  {
+    "story": "PROFILE-10",
+    "line": "story",
+    "test": "PROFILE-10 story a user is offered a GitHub connection and sees it connected"
+  },
+  {
+    "story": "PROFILE-10",
+    "line": "scen:instance.feature_off",
+    "test": "PROFILE-10 scen:instance.feature_off not offered"
+  },
+  {
+    "story": "PROFILE-11",
+    "line": "story",
+    "test": "PROFILE-11 story a user disconnects their GitHub account"
+  },
+  {
+    "story": "PROFILE-11",
+    "line": "cross:auth.missing_grant",
+    "test": "PROFILE-11 cross:auth.missing_grant a personal access token can't disconnect GitHub"
+  },
+  {
+    "story": "PROFILE-12",
+    "line": "story",
+    "test": "PROFILE-12 story a user opts in to experimental features"
+  },
+  {
+    "story": "PROFILE-12",
+    "line": "cross:auth.missing_grant",
+    "test": "PROFILE-12 cross:auth.missing_grant a token without the grant can't opt in"
+  },
+  {
+    "story": "PROFILE-13",
+    "line": "story",
+    "test": "PROFILE-13 story a user deletes their own account"
+  },
+  {
+    "story": "PROFILE-13",
+    "line": "req:1",
+    "test": "PROFILE-13 req:1 account is disabled and its sessions and tokens revoked at once"
+  },
+  {
+    "story": "PROFILE-13",
+    "line": "scen:actor.superuser",
+    "test": "PROFILE-13 scen:actor.superuser refused"
+  },
+  {
+    "story": "PROFILE-13",
+    "line": "cross:auth.missing_grant",
+    "test": "PROFILE-13 cross:auth.missing_grant a personal access token can't delete the account"
+  }
+]
