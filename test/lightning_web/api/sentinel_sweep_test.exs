@@ -341,8 +341,19 @@ defmodule LightningWeb.API.SentinelSweepTest do
 
   defp by_parent(answer, _route, _attempt), do: answer
 
+  # A run or a dataclip at the top level sits in a project only the record
+  # names, and only the service account, which these write routes refuse, may
+  # learn that an id names nothing.
   defp no_standing_on_parent?(%{path: path}, :array),
-    do: path in ["/api/projects/:id", "/api/v3/projects/:id", "/api/provision"]
+    do:
+      path in [
+        "/api/projects/:id",
+        "/api/v3/projects/:id",
+        "/api/provision",
+        "/api/runs/:id",
+        "/api/runs/:id/retries",
+        "/api/dataclips/:id"
+      ]
 
   defp no_standing_on_parent?(%{path: path}, :planted) do
     path in [
@@ -352,6 +363,9 @@ defmodule LightningWeb.API.SentinelSweepTest do
       "/api/workflows/:id",
       "/api/jobs/:id",
       "/api/runs/:id",
+      "/api/runs/:id/retries",
+      "/api/runs/:id/steps",
+      "/api/dataclips/:id",
       "/api/work_orders/:id"
     ] or String.contains?(path, ":project_id")
   end

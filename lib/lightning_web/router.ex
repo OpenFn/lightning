@@ -169,7 +169,17 @@ defmodule LightningWeb.Router do
     resources "/jobs", API.JobController, only: [:index, :show]
     resources "/work_orders", API.WorkOrdersController, only: [:index, :show]
     resources "/runs", API.RunController, only: [:index, :show]
+    patch "/runs/:id", API.RunController, :update
+    post "/runs/:id/retries", API.RunController, :retry
+    get "/runs/:id/steps", API.RunController, :steps
     resources "/log_lines", API.LogLinesController, only: [:index]
+
+    get "/dataclips/:id", API.DataclipController, :show
+    patch "/dataclips/:id", API.DataclipController, :update
+
+    post "/projects/:project_id/workflows/:workflow_id/work_orders",
+         API.WorkOrdersController,
+         :create
   end
 
   scope "/api", LightningWeb, as: :api do

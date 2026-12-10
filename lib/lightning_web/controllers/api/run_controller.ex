@@ -56,10 +56,13 @@ defmodule LightningWeb.API.RunController do
   """
   use LightningWeb, :controller
 
+  alias Lightning.Policies.Permissions
   alias Lightning.Runs
+  alias Lightning.WorkOrders
   alias LightningWeb.API.Errors
   alias LightningWeb.API.FallbackController
   alias LightningWeb.API.Filters
+  alias LightningWeb.API.Problem
   alias LightningWeb.API.Request
   alias LightningWeb.API.Target
 
@@ -67,6 +70,17 @@ defmodule LightningWeb.API.RunController do
 
   plug LightningWeb.Plugs.AuthorizeAction,
        {:project_users, :access_project}
+       when action in [:index, :show]
+
+  plug LightningWeb.Plugs.AuthorizeAction,
+       {:runs, :run_workflow}
+       when action in [:update, :retry]
+
+  plug LightningWeb.Plugs.AuthorizeAction,
+       {:runs, :read_run_details}
+       when action == :steps
+
+  @not_a_uuid {"is not a UUID", validation: :cast, type: :binary_id}
 
   @doc """
   Lists the runs of the projects the caller may access, or of one project on the
@@ -142,6 +156,177 @@ defmodule LightningWeb.API.RunController do
              &Runs.get_for_project(&1, &2, include: [work_order: :workflow])
            ) do
       render(conn, "show.json", run: run, conn: conn)
+    end
+  end
+
+  @doc """
+  Cancels a run no worker has claimed yet. The body is `{"state": "cancelled"}`
+  and nothing else.
+
+      PATCH /api/runs/a1b2c3d4-5e6f-7a8b-9c0d-1e2f3a4b5c6d
+  """
+  @spec update(Plug.Conn.t(), map()) :: Plug.Conn.t() | {:error, term()}
+  def update(conn, _params) do
+    with {:ok, run} <- run_for(conn, :run_workflow, []),
+         {:ok, entries} <- Request.check(conn, nil, [:state]),
+         :ok <- Errors.refuse(entries ++ cancel_entries(conn.body_params)),
+         {:ok, run} <- cancel(run) do
+      render(conn, "show.json", run: run, conn: conn)
+    end
+  end
+
+  defp cancel_entries(%{"state" => "cancelled"}), do: []
+
+  defp cancel_entries(%{"state" => _other}),
+    do: [
+      Errors.entry(
+        [:state],
+        {"can only be cancelled", code: :not_allowed}
+      )
+    ]
+
+  defp cancel_entries(_body),
+    do: [Errors.entry([:state], {"can't be blank", validation: :required})]
+
+  defp cancel(run) do
+    case Runs.cancel_run(run) do
+      {:ok, run} ->
+        {:ok, run}
+
+      {:error, :not_available} ->
+        Errors.refuse([
+          Errors.entry(
+            [:state],
+            {"a run a worker has claimed can't be cancelled", code: :not_allowed}
+          )
+        ])
+
+      {:error, _changeset} = error ->
+        error
+    end
+  end
+
+  @doc """
+  Retries a run from one of its steps, adding a new run to the same work
+  order. The step's original input is reused.
+
+      POST /api/runs/a1b2c3d4-.../retries
+      {"step_id": "..."}
+  """
+  @spec retry(Plug.Conn.t(), map()) :: Plug.Conn.t() | {:error, term()}
+  def retry(conn, _params) do
+    scope = conn.assigns.scope
+
+    with {:ok, run} <- run_for(conn, :run_workflow, [:steps]),
+         {:ok, entries} <- Request.check(conn, nil, [:step_id]),
+         {:ok, step_id} <- step_in(run, conn.body_params, entries),
+         {:ok, project_id} <- Runs.get_project_id(run.id),
+         :ok <- WorkOrders.limit_run_creation(project_id),
+         {:ok, new_run} <- do_retry(run, step_id, scope.actor) do
+      conn
+      |> put_status(:created)
+      |> render("show.json", run: new_run, conn: conn)
+    end
+  end
+
+  defp step_in(run, body, entries) do
+    step_entries =
+      case Map.fetch(body, "step_id") do
+        :error ->
+          [Errors.entry([:step_id], {"can't be blank", validation: :required})]
+
+        {:ok, id} ->
+          case Ecto.UUID.cast(id) do
+            {:ok, id} ->
+              if Enum.any?(run.steps, &(&1.id == id)),
+                do: [],
+                else: [
+                  Errors.entry(
+                    [:step_id],
+                    {"is not a step of this run", code: :not_found}
+                  )
+                ]
+
+            :error ->
+              [Errors.entry([:step_id], @not_a_uuid)]
+          end
+      end
+
+    with :ok <- Errors.refuse(entries ++ step_entries),
+         do: {:ok, String.downcase(body["step_id"])}
+  end
+
+  defp do_retry(run, step_id, actor) do
+    case WorkOrders.retry(run.id, step_id, created_by: actor) do
+      {:ok, run} ->
+        {:ok, run}
+
+      {:error, :workflow_deleted} ->
+        {:error, :scheduled_for_deletion}
+
+      {:error, %Ecto.Changeset{} = changeset} ->
+        {:error, Errors.problem(changeset, %{input_dataclip_id: :step_id})}
+    end
+  end
+
+  @doc """
+  Lists a run's steps in the order they ran, optionally only those of one
+  job.
+
+      GET /api/runs/a1b2c3d4-.../steps?job_id=...
+  """
+  @spec steps(Plug.Conn.t(), map()) :: Plug.Conn.t() | {:error, term()}
+  def steps(conn, params) do
+    with {:ok, run} <- run_for(conn, :read_run_details, [:steps]),
+         {:ok, job_id} <- job_filter(params) do
+      steps =
+        run.steps
+        |> Enum.filter(&(is_nil(job_id) or &1.job_id == job_id))
+        |> Enum.sort_by(
+          &{&1.started_at || &1.inserted_at, &1.inserted_at},
+          fn a, b -> compare_times(a, b) != :gt end
+        )
+
+      render(conn, "steps.json", steps: steps, conn: conn)
+    end
+  end
+
+  defp compare_times({a1, a2}, {b1, b2}) do
+    case DateTime.compare(a1, b1) do
+      :eq -> DateTime.compare(a2, b2)
+      other -> other
+    end
+  end
+
+  defp job_filter(%{"job_id" => job_id}) do
+    case Ecto.UUID.cast(job_id) do
+      {:ok, id} ->
+        {:ok, id}
+
+      :error ->
+        {:error,
+         Problem.new(:invalid_parameter,
+           errors: [Errors.entry({:parameter, "job_id"}, @not_a_uuid)]
+         )}
+    end
+  end
+
+  defp job_filter(_params), do: {:ok, nil}
+
+  # The run the path names, once the caller may apply `action` to its project.
+  # The service account is refused first, on the part of the rule that needs
+  # no run, so it hears 403 whether or not the run exists.
+  defp run_for(conn, action, include) do
+    scope = conn.assigns.scope
+
+    with :ok <- Permissions.permit(:runs, action, scope, nil) do
+      Target.in_project_of(
+        scope,
+        Request.param(conn, "id"),
+        {:runs, action},
+        &Runs.get_project_id/1,
+        &Runs.get_for_project(&1, &2, include: include)
+      )
     end
   end
 
