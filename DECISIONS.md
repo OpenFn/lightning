@@ -409,4 +409,26 @@ Two choices run through every story:
 
 ## Test run
 
-See the end of this file (filled in from the final run).
+New tests only:
+
+```
+mix test test/lightning_web/controllers/api/admin
+48 tests, 0 failures
+```
+
+New tests plus the existing tests near the changes (all web tests, policies, and
+the accounts, projects, collections, auditing and auth provider contexts):
+
+```
+mix test test/lightning_web test/lightning/policies test/lightning/accounts_test.exs \
+  test/lightning/projects_test.exs test/lightning/collections_test.exs \
+  test/lightning/auditing_test.exs test/lightning/auth_providers
+3711 tests, 1 failure, 13 skipped
+```
+
+The one failure was `LightningWeb.AiAssistantChannelTest` "delegates to
+handle_unsaved_job_message when job_id is provided but not found in DB", a
+1000ms `assert_receive` timeout in a file this work doesn't touch. Run alone
+(`mix test test/lightning_web/channels/ai_assistant_channel_test.exs`) it
+passes: 153 tests, 0 failures. I take it for a timing flake under load. The full
+suite (`mix test` with no path) was not run.
