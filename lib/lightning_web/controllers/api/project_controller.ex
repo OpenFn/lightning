@@ -73,6 +73,10 @@ defmodule LightningWeb.API.ProjectController do
        {:project_users, :delete_project}
        when action == :delete
 
+  plug AuthorizeAction,
+       {:project_users, :edit_project}
+       when action == :merge
+
   @accepted [:name, :description, :members]
   @member_types %{email: :string, role: ProjectUser.RolesEnum}
 
@@ -286,6 +290,139 @@ defmodule LightningWeb.API.ProjectController do
       end
     end
   end
+
+  @merge_types %{
+    target_id: :binary_id,
+    workflow_ids: {:array, :binary_id},
+    project_credential_ids: {:array, :binary_id},
+    collections: {:array, :string}
+  }
+
+  @doc """
+  Merges the path's sandbox into another project in its workspace. Only
+  `/api/v3` routes to it.
+
+  The caller must be an admin or owner of the sandbox and at least an editor
+  on the target. The body is `{"data": {"type": "merges", "attributes":
+  {...}}, "meta": {"force": false}}`, where the attributes are:
+
+    * `target_id` (required) - the project to merge into, in the sandbox's
+      workspace (its parent, a sibling, or the root). One the caller can't
+      edit workflows in is a 422 `not_found` entry; one outside the workspace
+      a `not_allowed` entry.
+    * `workflow_ids` - the sandbox's workflows to bring; all when absent.
+    * `project_credential_ids` - the sandbox's project credentials to attach
+      to the target first; none when absent.
+    * `collections` - names of the sandbox's collections to create in the
+      target; all it lacks when absent.
+
+  When the target's workflows changed since the sandbox was made, the merge
+  answers 409 `target_changed` unless `meta.force` is `true`. A
+  GitHub-connected target is synced before and after. Afterwards the sandbox
+  is scheduled for deletion. Answers 200 with the target project.
+  """
+  @spec merge(Plug.Conn.t(), map()) :: Plug.Conn.t() | {:error, term()}
+  def merge(conn, _params) do
+    scope = conn.assigns.scope
+
+    # The service account is refused before any lookup: a merge is recorded
+    # against a person.
+    with {:ok, actor} <- person(conn.assigns.current_resource),
+         {:ok, sandbox} <-
+           Target.project(
+             scope,
+             Request.param(conn, "id"),
+             {:project_users, :edit_project}
+           ),
+         {:ok, body} <-
+           Request.document(conn, "merges",
+             attributes: Map.keys(@merge_types),
+             meta: [:force]
+           ),
+         under = body.attributes_under,
+         changeset =
+           {%{}, @merge_types}
+           |> cast(body.attributes, Map.keys(@merge_types))
+           |> validate_required([:target_id]),
+         force =
+           {%{force: false}, %{force: :boolean}}
+           |> cast(body.meta, [:force]),
+         :ok <-
+           Errors.refuse(
+             body.entries ++
+               Errors.from_changeset(changeset, %{}, under: under) ++
+               Errors.from_changeset(force, %{}, under: body.meta_under)
+           ),
+         {:ok, target} <-
+           merge_target(scope, sandbox, get_field(changeset, :target_id), under),
+         {:ok, _merged} <-
+           sandbox
+           |> Projects.Sandboxes.merge_and_retire(
+             target,
+             actor,
+             merge_opts(changeset),
+             get_field(force, :force)
+           )
+           |> merge_result() do
+      render_project(conn, target)
+    end
+  end
+
+  defp person(%Lightning.Accounts.User{} = user), do: {:ok, user}
+  defp person(_service_account), do: {:error, :forbidden}
+
+  defp merge_target(scope, sandbox, target_id, under) do
+    at = under ++ [:target_id]
+
+    with {:ok, target} <-
+           scope
+           |> Target.project(
+             {[:target_id], target_id},
+             {:project_users, :create_workflow}
+           )
+           |> refuse_target(at) do
+      root = Projects.root_of(sandbox)
+
+      if sandbox.parent_id != nil and target.id != sandbox.id and
+           Projects.root_of(target).id == root.id do
+        {:ok, target}
+      else
+        Errors.refuse([
+          Errors.entry(
+            at,
+            {"is not another project in the sandbox's workspace",
+             code: :not_allowed}
+          )
+        ])
+      end
+    end
+  end
+
+  defp refuse_target({:ok, target}, _at), do: {:ok, target}
+
+  defp refuse_target({:error, _refused}, at),
+    do: Errors.refuse([Errors.entry(at, Errors.not_visible())])
+
+  defp merge_opts(changeset) do
+    %{
+      selected_workflow_ids: get_field(changeset, :workflow_ids),
+      selected_credential_ids:
+        get_field(changeset, :project_credential_ids) || [],
+      collection_names: get_field(changeset, :collections)
+    }
+    |> Map.reject(fn {_key, value} -> is_nil(value) end)
+  end
+
+  defp merge_result({:ok, merged}), do: {:ok, merged}
+
+  defp merge_result({:error, {:target_changed, _names}}),
+    do: {:error, :target_changed}
+
+  defp merge_result({:error, %Lightning.Extensions.Message{}}),
+    do: {:error, :exceeds_limit}
+
+  defp merge_result({:error, :merge_failed}),
+    do: {:error, LightningWeb.API.Problem.new(:internal)}
 
   defp replace(conn, project, fields, entries, under) do
     changeset = Project.changeset(project, fields)

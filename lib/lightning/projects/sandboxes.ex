@@ -271,6 +271,59 @@ defmodule Lightning.Projects.Sandboxes do
   end
 
   @doc """
+  Merges `sandbox` into `target` as the merge screen does, for callers that
+  have already authorised it: a GitHub-connected target is synced to its repo
+  before and after, the merge itself is `merge/4`, and the sandbox is then
+  scheduled for deletion. Workflows open in the editor are reset to the
+  merged version by `merge/4`.
+
+  Unless `force` is true, a target whose workflows changed since the sandbox
+  was made is refused with `{:error, {:target_changed, names}}`, naming them,
+  and nothing is merged.
+
+  `opts` are `merge/4`'s, with `:collection_names`, when given, the source's
+  collections to bring across; any other the target lacks is skipped.
+  """
+  @spec merge_and_retire(Project.t(), Project.t(), User.t(), map(), boolean()) ::
+          {:ok, Project.t()}
+          | {:error, {:target_changed, [String.t()]} | merge_error()}
+  def merge_and_retire(sandbox, target, actor, opts, force) do
+    diverged = MergeProjects.diverged_workflows(sandbox, target)
+
+    if diverged != [] and not force do
+      {:error, {:target_changed, diverged}}
+    else
+      opts = collections_to_skip(sandbox, target, opts)
+
+      sync_to_github(target, "pre-merge commit")
+
+      with {:ok, updated} <- merge(sandbox, target, actor, opts) do
+        sync_to_github(target, "Merged sandbox #{sandbox.name}")
+        do_schedule_sandbox_deletion(sandbox)
+        {:ok, updated}
+      end
+    end
+  end
+
+  defp collections_to_skip(sandbox, target, opts) do
+    case Map.pop(opts, :collection_names) do
+      {nil, opts} ->
+        opts
+
+      {names, opts} ->
+        %{to_create: missing} = preview_collections(sandbox, target)
+        Map.put(opts, :skip_collections, missing -- names)
+    end
+  end
+
+  defp sync_to_github(project, message) do
+    case Lightning.VersionControl.get_repo_connection_for_project(project.id) do
+      nil -> :ok
+      connection -> Lightning.VersionControl.initiate_sync(connection, message)
+    end
+  end
+
+  @doc """
   Merges a sandbox into its target project, in one transaction.
 
   Imports the sandbox's workflows into the target through the provisioner and
