@@ -236,6 +236,10 @@ defmodule LightningWeb.Router do
          API.WorkflowsController,
          :copy
 
+    post "/projects/:project_id/workflows/:id/push",
+         API.WorkflowsController,
+         :push
+
     get "/me", API.MeController, :show
     get "/me/memberships", API.MeController, :memberships
     get "/me/tokens", API.MeController, :tokens

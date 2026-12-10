@@ -54,6 +54,7 @@ defmodule LightningWeb.API.CodesTest do
       scheduled_for_deletion:
         {409, "This is scheduled for deletion. Cancel the deletion first."},
       id_taken: {409, "The id is already in use."},
+      not_connected: {409, "This project is not connected to a GitHub repo."},
       being_edited: {409, "This workflow is open in the editor."},
       concurrent_edit:
         {409,
@@ -76,6 +77,8 @@ defmodule LightningWeb.API.CodesTest do
       internal: {500, "Something went wrong."},
       not_implemented: {501, "This is not available on this instance."},
       bad_gateway: {502, "The channel could not reach its destination."},
+      github_unavailable:
+        {502, "GitHub could not be reached or refused the sync."},
       service_unavailable: {503, "Try again shortly."},
       not_ready: {503, "This is not ready yet. Try again shortly."},
       timeout: {504, "The workflow did not finish in time."}

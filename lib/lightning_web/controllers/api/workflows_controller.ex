@@ -93,6 +93,7 @@ defmodule LightningWeb.API.WorkflowsController do
   alias LightningWeb.API.Errors
   alias LightningWeb.API.FallbackController
   alias LightningWeb.API.Filters
+  alias LightningWeb.API.Problem
   alias LightningWeb.API.Request
   alias LightningWeb.API.Target
   alias LightningWeb.API.Version
@@ -411,6 +412,85 @@ defmodule LightningWeb.API.WorkflowsController do
       conn
       |> put_status(:created)
       |> render("show.json", workflow: workflow)
+    end
+  end
+
+  @doc """
+  Pushes the path's project to the GitHub repo it is connected to, after the
+  workflow has been saved (`PATCH /api/projects/:project_id/workflows/:id`).
+  Only `/api/v3` routes to it. Needs the editor role.
+
+  The body is optional: `{"meta": {"commit_message": "..."}}`. Without one the
+  commit is called "Pushed <workflow name> from the API".
+
+  Answers 202 with no body once GitHub has accepted the sync; the commit lands
+  when the repo's Action runs. A project with no repo connection answers 409
+  `not_connected`, an instance with GitHub off 501 `not_implemented`, and a
+  sync GitHub refuses 502 `github_unavailable`.
+
+      POST /api/v3/projects/:project_id/workflows/:id/push
+  """
+  @spec push(Plug.Conn.t(), map()) :: Plug.Conn.t() | {:error, term()}
+  def push(conn, _params) do
+    with {:ok, workflow} <-
+           Target.in_project(
+             conn.assigns.scope,
+             Request.param(conn, "project_id"),
+             {:project_users, :initiate_github_sync},
+             Request.param(conn, "id"),
+             &Workflows.get_workflow_for_project(&1, &2, [])
+           ),
+         {:ok, message} <- commit_message(conn, workflow),
+         :ok <- github_enabled(),
+         {:ok, connection} <- repo_connection(workflow.project_id),
+         :ok <- sync(connection, message) do
+      send_resp(conn, :accepted, "")
+    end
+  end
+
+  defp commit_message(%{body_params: body}, workflow) when body == %{},
+    do: {:ok, "Pushed #{workflow.name} from the API"}
+
+  defp commit_message(conn, workflow) do
+    with :ok <- Request.check_object(conn.body_params) do
+      changeset =
+        {%{}, %{commit_message: :string}}
+        |> Changeset.cast(conn.body_params["meta"] || %{}, [:commit_message])
+
+      unknown =
+        for key <- Map.keys(conn.body_params),
+            key != "meta",
+            do: Errors.entry([key], {"is not accepted", code: :unknown_key})
+
+      with :ok <-
+             Errors.refuse(
+               unknown ++ Errors.from_changeset(changeset, %{}, under: [:meta])
+             ) do
+        {:ok,
+         Changeset.get_field(changeset, :commit_message) ||
+           "Pushed #{workflow.name} from the API"}
+      end
+    end
+  end
+
+  defp github_enabled do
+    if Lightning.VersionControl.github_enabled?(),
+      do: :ok,
+      else: {:error, Problem.new(:not_implemented)}
+  end
+
+  defp repo_connection(project_id) do
+    case Lightning.VersionControl.get_repo_connection_for_project(project_id) do
+      nil -> {:error, :not_connected}
+      connection -> {:ok, connection}
+    end
+  end
+
+  defp sync(connection, message) do
+    case Lightning.VersionControl.initiate_sync(connection, message) do
+      :ok -> :ok
+      {:error, %Lightning.Extensions.Message{}} -> {:error, :exceeds_limit}
+      {:error, _github} -> {:error, Problem.new(:github_unavailable)}
     end
   end
 

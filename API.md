@@ -224,6 +224,7 @@ lines at the top level.
 | `POST`  | `/api/v3/projects/:project_id/workflows/import`   | Creates a workflow from YAML                                    | `projects:write` |
 | `GET`   | `/api/v3/projects/:project_id/workflows/:id/yaml` | Exports a workflow as YAML                                      | `projects:write` |
 | `POST`  | `/api/v3/projects/:project_id/workflows/:id/copy` | Copies a workflow                                               | `projects:write` |
+| `POST`  | `/api/v3/projects/:project_id/workflows/:id/push` | Pushes a workflow's project to its GitHub repo                  | `projects:write` |
 | `GET`   | `/api/projects/:project_id/jobs`                  | Lists a project's jobs                                          | `projects:write` |
 | `GET`   | `/api/projects/:project_id/jobs/:id`              | Reads a job                                                     | `projects:write` |
 | `GET`   | `/api/projects/:project_id/work_orders`           | Lists a project's work orders                                   | `projects:write` |

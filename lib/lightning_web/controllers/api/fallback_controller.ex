@@ -61,6 +61,7 @@ defmodule LightningWeb.API.FallbackController do
              :in_use,
              :not_removable,
              :target_changed,
+             :not_connected,
              :export_conflict,
              :ambiguous_name,
              :exceeds_limit
