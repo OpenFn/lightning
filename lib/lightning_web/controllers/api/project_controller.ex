@@ -73,6 +73,10 @@ defmodule LightningWeb.API.ProjectController do
        {:project_users, :delete_project}
        when action == :delete
 
+  plug AuthorizeAction,
+       {:project_users, :copy_project}
+       when action == :copy
+
   @accepted [:name, :description, :members]
   @member_types %{email: :string, role: ProjectUser.RolesEnum}
 
@@ -293,6 +297,60 @@ defmodule LightningWeb.API.ProjectController do
       end
     end
   end
+
+  @doc """
+  Copies a project into a new main project the caller owns, as
+  `Lightning.Projects.Copy` describes. Only the project's owner may. Only
+  `/api/v3` routes to it.
+
+  The body is optional: `{"data": {"type": "projects", "attributes":
+  {"name", "description"}}}`. Answers 201 with the copy, and its URL in
+  `location`.
+  """
+  @spec copy(Plug.Conn.t(), map()) :: Plug.Conn.t() | {:error, term()}
+  def copy(conn, _params) do
+    # The service account can own no project, so it is refused before the
+    # lookup, which this needs no record to decide.
+    with :ok <- person(conn.assigns.current_resource),
+         {:ok, source} <-
+           Target.project(
+             conn.assigns.scope,
+             Request.param(conn, "id"),
+             {:project_users, :copy_project}
+           ),
+         {:ok, body} <- copy_body(conn),
+         %{actor: actor} = conn.assigns.scope,
+         changeset = Projects.Copy.change(actor, source, body.attributes),
+         :ok <-
+           Errors.refuse(
+             body.entries ++ from_changeset(changeset, body.attributes_under)
+           ) do
+      case Projects.Copy.copy(source, actor, body.attributes) do
+        {:ok, copy} ->
+          conn
+          |> put_status(:created)
+          |> put_resp_header("location", ~p"/api/v3/projects/#{copy}")
+          |> render_project(copy)
+
+        {:error, %Ecto.Changeset{} = changeset} ->
+          {:error, problem(changeset, body.attributes_under)}
+
+        error ->
+          error
+      end
+    end
+  end
+
+  defp person(%Lightning.Accounts.User{}), do: :ok
+  defp person(_service_account), do: {:error, :forbidden}
+
+  defp copy_body(%{body_params: body}) when map_size(body) == 0,
+    do:
+      {:ok,
+       %{attributes: %{}, entries: [], attributes_under: [:data, :attributes]}}
+
+  defp copy_body(conn),
+    do: Request.document(conn, "projects", attributes: [:name, :description])
 
   defp replace(conn, project, fields, entries, under) do
     changeset = Project.changeset(project, fields)
