@@ -89,6 +89,42 @@ defmodule LightningWeb.API.Sandboxes.ManagingTest do
     end
   end
 
+  describe "who may reach a project's sandboxes" do
+    test "an admin who hasn't set up MFA on a project that requires it is refused",
+         %{conn: conn} do
+      short_of_mfa = insert(:user)
+
+      root =
+        insert(:project,
+          requires_mfa: true,
+          project_users: [%{user_id: short_of_mfa.id, role: :admin}]
+        )
+
+      sandbox =
+        insert(:project,
+          parent: root,
+          requires_mfa: true,
+          project_users: [%{user_id: short_of_mfa.id, role: :owner}]
+        )
+
+      conn = assign_bearer(conn, short_of_mfa)
+
+      conn
+      |> get(~p"/api/projects/#{root}/sandboxes")
+      |> assert_problem(403, :forbidden, [])
+
+      conn
+      |> put(~p"/api/projects/#{root}/sandboxes/#{Ecto.UUID.generate()}", %{
+        "name" => "x"
+      })
+      |> assert_problem(403, :forbidden, [])
+
+      conn
+      |> delete(~p"/api/projects/#{sandbox}")
+      |> assert_problem(403, :forbidden, [])
+    end
+  end
+
   describe "editing a sandbox" do
     test "a sandbox admin changes its name and colour", %{
       conn: conn,
