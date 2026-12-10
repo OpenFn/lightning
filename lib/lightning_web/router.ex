@@ -138,6 +138,20 @@ defmodule LightningWeb.Router do
     get "/projects/:id", API.ProjectController, :show
     put "/projects/:id", API.ProjectController, :update
 
+    get "/projects/:project_id/members", API.ProjectMemberController, :index
+
+    put "/projects/:project_id/members/:user_id",
+        API.ProjectMemberController,
+        :update
+
+    delete "/projects/:project_id/members/:user_id",
+           API.ProjectMemberController,
+           :delete
+
+    post "/projects/:project_id/invitations",
+         API.ProjectMemberController,
+         :invite
+
     get "/provision/yaml", API.ProvisioningController, :show_yaml
     resources "/provision", API.ProvisioningController, only: [:create, :show]
 

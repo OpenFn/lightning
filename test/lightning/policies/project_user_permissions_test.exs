@@ -477,6 +477,7 @@ defmodule Lightning.Policies.ProjectUserPermissionsTest do
       expected =
         ~w(
           access_project
+          change_project_user_role
           list_project_credentials
           delete_project
           add_project_user

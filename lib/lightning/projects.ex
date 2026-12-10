@@ -538,6 +538,134 @@ defmodule Lightning.Projects do
   end
 
   @doc """
+  A page of a project's members, sorted by first name, each with its user
+  loaded. A project with no members, or no such project, is an empty page.
+  """
+  @spec paginate_project_members(Ecto.UUID.t(), keyword() | map()) ::
+          Scrivener.Page.t()
+  def paginate_project_members(project_id, page) do
+    from(pu in ProjectUser,
+      join: u in assoc(pu, :user),
+      where: pu.project_id == ^project_id,
+      order_by: [asc: u.first_name, asc: u.last_name, asc: u.id],
+      preload: [user: u]
+    )
+    |> Repo.paginate(page)
+  end
+
+  @doc """
+  The membership of the user `user_id` in the project `project_id`, with its
+  user and project loaded.
+  """
+  @spec get_project_member(Ecto.UUID.t(), Ecto.UUID.t()) ::
+          {:ok, ProjectUser.t()} | {:error, :not_found}
+  def get_project_member(project_id, user_id) do
+    from(pu in ProjectUser,
+      where: pu.project_id == ^project_id and pu.user_id == ^user_id,
+      preload: [:user, :project]
+    )
+    |> Repo.one()
+    |> case do
+      nil -> {:error, :not_found}
+      project_user -> {:ok, project_user}
+    end
+  end
+
+  @doc """
+  Adds `user` to `project` with `role`, emailing them when `notify` is true.
+
+  Returns the new membership, with its user loaded.
+  """
+  @spec add_project_member(
+          Project.t(),
+          User.t(),
+          atom() | String.t(),
+          Lightning.Actor.t(),
+          boolean()
+        ) :: {:ok, ProjectUser.t()} | {:error, Ecto.Changeset.t()}
+  def add_project_member(
+        %Project{} = project,
+        %User{} = user,
+        role,
+        actor,
+        notify
+      ) do
+    with {:ok, _members} <-
+           add_project_users(
+             project,
+             [%{user_id: user.id, role: role}],
+             actor,
+             notify
+           ) do
+      get_project_member(project.id, user.id)
+    end
+  end
+
+  @doc """
+  Changes the role of `project_user`, recording the change against `actor`.
+  A role equal to the current one writes nothing and returns
+  `{:ok, project_user}` unchanged.
+  """
+  @spec change_project_member_role(
+          ProjectUser.t(),
+          atom() | String.t(),
+          Lightning.Actor.t()
+        ) :: {:ok, ProjectUser.t()} | {:error, Ecto.Changeset.t()}
+  def change_project_member_role(%ProjectUser{} = project_user, role, actor) do
+    if to_string(project_user.role) == to_string(role) do
+      {:ok, project_user}
+    else
+      project = Repo.get!(Project, project_user.project_id)
+
+      {project, params} =
+        membership_params(project, [%{id: project_user.id, role: role}])
+
+      with {:ok, _project} <-
+             update_project_with_users(project, params, actor, false) do
+        get_project_member(project_user.project_id, project_user.user_id)
+      end
+    end
+  end
+
+  @doc """
+  Removes `project_user` from its project, revoking the project's access to
+  credentials they own and recording the removal against `actor`.
+
+  Refuses, without raising, to remove the owner (`{:error, :owner}`), an admin
+  removing themself (`{:error, :self}`), and an admin or owner of a sandbox's
+  parent project from the sandbox (`{:error, :parent_admin}`).
+  """
+  @spec remove_project_member(ProjectUser.t(), Lightning.Actor.t()) ::
+          {:ok, ProjectUser.t()}
+          | {:error, :owner | :self | :parent_admin | Ecto.Changeset.t()}
+  def remove_project_member(%ProjectUser{} = project_user, actor) do
+    project_user = Repo.preload(project_user, [:user, :project])
+
+    cond do
+      project_user.role == :owner ->
+        {:error, :owner}
+
+      match?(%User{}, actor) and actor.id == project_user.user_id and
+          project_user.role == :admin ->
+        {:error, :self}
+
+      Project.sandbox?(project_user.project) and
+          Sandboxes.parent_admin?(project_user.project, project_user.user) ->
+        {:error, :parent_admin}
+
+      true ->
+        {project, params} =
+          membership_params(project_user.project, [
+            %{id: project_user.id, delete: true}
+          ])
+
+        with {:ok, _project} <-
+               update_project_with_users(project, params, actor, false),
+             do: {:ok, project_user}
+    end
+  end
+
+  @doc """
   Lists emails of users with `:owner` or `:admin` roles in the project
   """
   @spec list_project_admin_emails(Ecto.UUID.t()) :: [String.t(), ...] | []
@@ -689,12 +817,17 @@ defmodule Lightning.Projects do
     end
   end
 
-  @spec update_project_with_users(Project.t(), map(), User.t(), boolean()) ::
+  @spec update_project_with_users(
+          Project.t(),
+          map(),
+          Lightning.Actor.t(),
+          boolean()
+        ) ::
           {:ok, Project.t()} | {:error, Ecto.Changeset.t()}
   def update_project_with_users(
         %Project{} = project,
         attrs,
-        %User{} = actor,
+        actor,
         notify_users \\ true
       ) do
     project = Repo.preload(project, :project_users)
@@ -888,7 +1021,12 @@ defmodule Lightning.Projects do
     end
   end
 
-  @spec add_project_users(Project.t(), [map(), ...], User.t(), boolean()) ::
+  @spec add_project_users(
+          Project.t(),
+          [map(), ...],
+          Lightning.Actor.t(),
+          boolean()
+        ) ::
           {:ok, [ProjectUser.t(), ...]} | {:error, Ecto.Changeset.t()}
   def add_project_users(project, project_users, actor, notify_users \\ true) do
     {project, params} = membership_params(project, project_users)
@@ -2188,6 +2326,25 @@ defmodule Lightning.Projects do
 
   defp delete_until_empty(delete_batch) do
     if delete_batch.() > 0, do: delete_until_empty(delete_batch), else: :ok
+  end
+
+  @doc """
+  Creates an account for one person and adds them to `project` with `role`,
+  emailing them a link to set their password, as `invite_collaborators/3`
+  does for a list. `attrs` holds `:email`, `:first_name`, `:last_name` and
+  `:role`.
+
+  Returns the new membership with its user loaded, or
+  `{:error, :user_registration_failed}` when the account can't be created,
+  such as for an email already taken.
+  """
+  @spec invite_project_member(Project.t(), map(), Lightning.Actor.t()) ::
+          {:ok, ProjectUser.t()} | {:error, term()}
+  def invite_project_member(%Project{} = project, attrs, inviter) do
+    with {:ok, changes} <- invite_collaborators(project, [attrs], inviter) do
+      user = changes[{:new_user, attrs.email}]
+      get_project_member(project.id, user.id)
+    end
   end
 
   def invite_collaborators(project, collaborators, inviter) do
