@@ -92,6 +92,7 @@ defmodule LightningWeb.API.WorkflowsController do
   alias LightningWeb.API.Errors
   alias LightningWeb.API.FallbackController
   alias LightningWeb.API.Filters
+  alias LightningWeb.API.Problem
   alias LightningWeb.API.Request
   alias LightningWeb.API.Target
   alias LightningWeb.API.Version
@@ -328,9 +329,14 @@ defmodule LightningWeb.API.WorkflowsController do
 
   defp serialize(workflow) do
     case YamlFormat.V2.serialize_workflow(workflow) do
-      {:ok, yaml} -> {:ok, yaml}
-      {:error, message} when is_binary(message) -> {:error, :export_conflict}
-      {:error, reason} -> raise "workflow export failed: #{inspect(reason)}"
+      {:ok, yaml} ->
+        {:ok, yaml}
+
+      {:error, message} when is_binary(message) ->
+        {:error, Problem.new(:export_conflict)}
+
+      {:error, reason} ->
+        raise "workflow export failed: #{inspect(reason)}"
     end
   end
 

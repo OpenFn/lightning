@@ -234,6 +234,10 @@ defmodule LightningWeb.Router do
 
     delete "/projects/:project_id/members/:id", API.MembershipController, :delete
 
+    get "/projects/:project_id/changes", API.SandboxController, :changes
+    post "/projects/:project_id/merges", API.SandboxController, :merge
+    post "/projects/:project_id/promotions", API.SandboxController, :promote
+
     get "/me", API.MeController, :show
     get "/me/memberships", API.MeController, :memberships
     get "/me/tokens", API.MeController, :tokens

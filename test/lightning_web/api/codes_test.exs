@@ -61,6 +61,9 @@ defmodule LightningWeb.API.CodesTest do
       in_use: {409, "This has been used by runs and cannot be deleted."},
       ambiguous_name:
         {409, "More than one collection has this name. Add project_id."},
+      target_diverged:
+        {409,
+         "The target changed since the sandbox was made. Confirm to merge anyway."},
       export_conflict:
         {409, "Two items in this project export under the same key."},
       content_too_large: {413, "The body is too large."},
