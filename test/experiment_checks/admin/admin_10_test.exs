@@ -20,7 +20,8 @@ defmodule LightningWeb.ExperimentChecks.Admin.Admin10Test do
       client_secret: "super-secret-value",
       discovery_url:
         "https://sso.example.org/realms/main/.well-known/openid-configuration",
-      redirect_uri: "https://lightning.example.org/authenticate/keycloak/callback"
+      redirect_uri:
+        "https://lightning.example.org/authenticate/keycloak/callback"
     })
   end
 

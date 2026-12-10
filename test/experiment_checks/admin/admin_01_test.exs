@@ -45,7 +45,8 @@ defmodule LightningWeb.ExperimentChecks.Admin.Admin01Test do
     assert roles[a.id] == "user"
     assert roles[b.id] == "superuser"
 
-    for key <- ~w(self first last next prev), do: assert(Map.has_key?(links, key))
+    for key <- ~w(self first last next prev),
+        do: assert(Map.has_key?(links, key))
   end
 
   @tag story: "ADMIN-01", story_line: "cross:auth.missing_grant"

@@ -43,7 +43,10 @@ defmodule LightningWeb.ExperimentChecks.Admin.Admin11Test do
     sa = register_service_account()
 
     resp = request_token(sa, ["users:read"])
-    assert %{"access_token" => token, "scope" => scope} = json_response(resp, 200)
+
+    assert %{"access_token" => token, "scope" => scope} =
+             json_response(resp, 200)
+
     assert String.split(scope, " ") == ["users:read"]
 
     allowed = build_conn() |> bearer(token) |> get("/api/users")

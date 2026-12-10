@@ -36,7 +36,9 @@ defmodule LightningWeb.ExperimentChecks.Admin.Admin14Test do
     assert %{"data" => data, "links" => links} = json_response(resp, 200)
     assert Enum.any?(data, &(&1["id"] == audit.id))
     assert Enum.all?(data, &(&1["type"] == "audit_events"))
-    for key <- ~w(self first last next prev), do: assert(Map.has_key?(links, key))
+
+    for key <- ~w(self first last next prev),
+        do: assert(Map.has_key?(links, key))
   end
 
   @tag story: "ADMIN-14", story_line: "req:1"
