@@ -845,6 +845,68 @@ defmodule Lightning.Credentials do
 
   def check_catalogue(_schema_name), do: :ok
 
+  # OAuth adaptors take an `oauth` credential, so the credential form offers no
+  # body for them.
+  @oauth_adaptors ["@openfn/language-googlesheets", "@openfn/language-gmail"]
+
+  @doc """
+  The credential types a credential can be created with: `raw`, which takes
+  any object, and every adaptor in the catalogue with a credential schema,
+  except those that take an OAuth credential. Each has its `name` (the
+  adaptor's package name) and a `title`, its short name. Ordered by name.
+  `{:error, :not_ready}` before the catalogue first loads.
+  """
+  @spec list_credential_schemas() ::
+          {:ok, [%{name: String.t(), title: String.t()}]}
+          | {:error, :not_ready | term()}
+  def list_credential_schemas do
+    with {:ok, packages} <- Lightning.Adaptors.packages() do
+      adaptors =
+        for %{has_schema: true, name: name} <- packages,
+            name not in @oauth_adaptors,
+            do: %{
+              name: name,
+              title: Lightning.Adaptors.PackageName.short_name(name)
+            }
+
+      {:ok,
+       Enum.sort_by(
+         [%{name: "raw", title: "Raw JSON"} | adaptors],
+         & &1.name
+       )}
+    end
+  end
+
+  @doc """
+  One credential type by name, a short name such as `dhis2` resolved to its
+  package, with its JSON Schema decoded, or `nil` for `raw`, which takes any
+  object. `{:error, :not_found}` for a name that is no adaptor in the
+  catalogue, and `{:error, :not_ready}` before the catalogue first loads.
+  """
+  @spec get_credential_schema(String.t()) ::
+          {:ok, %{name: String.t(), title: String.t(), schema: map() | nil}}
+          | {:error, :not_found | :not_ready | term()}
+  def get_credential_schema("raw"),
+    do: {:ok, %{name: "raw", title: "Raw JSON", schema: nil}}
+
+  def get_credential_schema("oauth"), do: {:error, :not_found}
+
+  def get_credential_schema(name) do
+    with {:ok, resolved} <- Lightning.Adaptors.resolve_name(name),
+         {:ok, json} <- Lightning.Adaptors.schema(resolved),
+         {:ok, schema} <- Jason.decode(json) do
+      {:ok,
+       %{
+         name: resolved,
+         title: Lightning.Adaptors.PackageName.short_name(resolved),
+         schema: schema
+       }}
+    else
+      {:error, %Jason.DecodeError{}} -> {:error, :not_found}
+      error -> error
+    end
+  end
+
   @doc """
   Creates a credential schema from credential json schema.
 

@@ -220,6 +220,8 @@ The service account must send `project_id` to list credentials at
 | `GET`    | `/api/projects/:project_id/oauth_clients`            | Lists a project's OAuth clients and the global ones      | `credentials:write`             |
 | `PUT`    | `/api/oauth_clients/:id`                             | Creates or replaces an OAuth client you own              | Not open to the service account |
 | `DELETE` | `/api/oauth_clients/:id`                             | Deletes an OAuth client you own                          | Not open to the service account |
+| `GET`    | `/api/credential_schemas`                            | Lists the credential types                               | `credentials:write`             |
+| `GET`    | `/api/credential_schemas/:name`                      | Reads a credential type's JSON Schema                    | `credentials:write`             |
 
 ### Workflows and runs
 
