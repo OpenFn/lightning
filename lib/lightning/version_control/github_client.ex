@@ -223,6 +223,11 @@ defmodule Lightning.VersionControl.GithubClient do
         {:ok, %{status: 403, body: %{"message" => message} = resp}} ->
           {:error, GithubError.api_error(message, resp)}
 
+        # GitHub down or refusing for another reason: the caller decides
+        # whether that fails the request
+        {:ok, %Tesla.Env{} = resp} ->
+          {:error, resp}
+
         {:error, reason} ->
           {:error, reason}
       end

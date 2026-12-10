@@ -508,9 +508,29 @@ defmodule Lightning.VersionControl do
                  )
              }
            ) do
-      :ok
+      touch(repo_connection, :last_synced_at)
     end
   end
+
+  @doc """
+  Records that the repo deployed to its project, for
+  `last_deployed_at`. Called once a deploy made with the connection's own
+  token succeeds.
+  """
+  @spec record_deploy(ProjectRepoConnection.t()) :: :ok
+  def record_deploy(%ProjectRepoConnection{} = repo_connection),
+    do: touch(repo_connection, :last_deployed_at)
+
+  defp touch(%ProjectRepoConnection{id: id}, field) when is_binary(id) do
+    now = DateTime.utc_now()
+
+    from(c in ProjectRepoConnection, where: c.id == ^id)
+    |> Repo.update_all(set: [{field, now}])
+
+    :ok
+  end
+
+  defp touch(_unsaved, _field), do: :ok
 
   # GitHub rejects a dispatch whose inputs don't match the repo's pull.yml.
   # v2 connections made before the v2 templates were committed with the v1
@@ -1312,6 +1332,66 @@ defmodule Lightning.VersionControl do
          GithubError.repo_secret_not_found(
            "#{secret_name} has not been set in the repo"
          )}
+    end
+  end
+
+  @doc """
+  Checks the repo on GitHub for everything a connection needs, without
+  stopping at the first thing missing. Returns the list of what is missing:
+
+    * `:missing_pull_yml` - the pull workflow on the default branch
+    * `:missing_deploy_yml` - the deploy workflow on the branch
+    * `:missing_config` - the config file on the branch (not on v2)
+    * `:missing_api_secret` - the repo secret holding the sync token
+    * `:github_unreachable` - GitHub didn't answer, or the installation
+      can't reach the repo; nothing else could be checked
+
+  An empty list means the connection is healthy.
+  """
+  @spec check_repo_connection(ProjectRepoConnection.t()) :: [atom()]
+  def check_repo_connection(repo_connection) do
+    with {:ok, client} <-
+           GithubClient.build_installation_client(
+             repo_connection.github_installation_id
+           ),
+         {:ok, %{status: 200, body: %{"default_branch" => default_branch}}} <-
+           GithubClient.get_repo(client, repo_connection.repo) do
+      %{repo: repo, branch: branch} = repo_connection
+
+      [
+        {:missing_pull_yml,
+         fn ->
+           verify_file_exists(
+             client,
+             repo,
+             default_branch,
+             pull_yml_target_path()
+           )
+         end},
+        {:missing_deploy_yml,
+         fn ->
+           verify_file_exists(
+             client,
+             repo,
+             branch,
+             deploy_yml_target_path(repo_connection)
+           )
+         end},
+        {:missing_config,
+         fn -> maybe_verify_config_exists(client, repo_connection) end},
+        {:missing_api_secret,
+         fn ->
+           verify_repo_secret_exists(
+             client,
+             repo_connection,
+             api_secret_name(repo_connection)
+           )
+         end}
+      ]
+      |> Enum.reject(fn {_problem, check} -> check.() == :ok end)
+      |> Enum.map(fn {problem, _check} -> problem end)
+    else
+      _unreachable -> [:github_unreachable]
     end
   end
 end

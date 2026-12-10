@@ -437,4 +437,89 @@ defmodule Lightning.GithubHelpers do
       end
     )
   end
+
+  @doc """
+  Stubs every GitHub call with a plausible answer, for tests that care what a
+  route does rather than which GitHub calls it makes in which order. Each call
+  is sent to the test as `{:github, method, url}`.
+
+  Options:
+
+    * `missing:` - what the repo lacks, any of `:pull_yml`, `:deploy_yml`,
+      `:config` and `:api_secret`; checking for it answers 404
+    * `unreachable: true` - every call answers 503
+  """
+  def stub_github_api(opts \\ []) do
+    test = self()
+    missing = Keyword.get(opts, :missing, [])
+    unreachable = Keyword.get(opts, :unreachable, false)
+
+    Mox.stub(Lightning.Tesla.Mock, :call, fn %{method: method, url: url},
+                                             _opts ->
+      send(test, {:github, method, url})
+
+      if unreachable,
+        do: {:ok, %Tesla.Env{status: 503, body: %{}}},
+        else: github_answer(method, url, missing)
+    end)
+  end
+
+  defp github_answer(method, url, missing) do
+    {status, body} =
+      cond do
+        String.ends_with?(url, "/access_tokens") ->
+          {201, %{"token" => "some-token"}}
+
+        method == :get and String.contains?(url, "/contents/") ->
+          file_answer(url, missing)
+
+        String.ends_with?(url, "/actions/secrets/public-key") ->
+          {200, %{"key" => Base.encode64(@public_key), "key_id" => "0123456789"}}
+
+        method == :get and String.contains?(url, "/actions/secrets/") ->
+          if :api_secret in missing, do: {404, %{}}, else: {200, %{}}
+
+        method == :get and String.contains?(url, "/commits/heads/") ->
+          {200, %{"sha" => "6dc", "commit" => %{"tree" => %{"sha" => "7ec"}}}}
+
+        method == :get and String.contains?(url, "/git/trees/") ->
+          {200, %{"truncated" => false, "tree" => []}}
+
+        method == :get and String.ends_with?(url, "/runs") ->
+          {200, %{"workflow_runs" => []}}
+
+        method == :get and Regex.match?(~r{/repos/[^/]+/[^/]+$}, url) ->
+          [_, repo] = Regex.run(~r{/repos/([^/]+/[^/]+)$}, url)
+          {200, %{"full_name" => repo, "default_branch" => "main"}}
+
+        method == :post and String.ends_with?(url, "/dispatches") ->
+          {204, ""}
+
+        method == :post ->
+          {201, %{"sha" => "3a0f8"}}
+
+        method == :put ->
+          {201, ""}
+
+        method == :delete ->
+          {204, ""}
+
+        true ->
+          {200, %{"sha" => "somesha"}}
+      end
+
+    {:ok, %Tesla.Env{status: status, body: body}}
+  end
+
+  defp file_answer(url, missing) do
+    file =
+      cond do
+        String.ends_with?(url, "openfn-pull.yml") -> :pull_yml
+        String.contains?(url, "deploy.yml") -> :deploy_yml
+        String.contains?(url, "config") -> :config
+        true -> :other
+      end
+
+    if file in missing, do: {404, %{}}, else: {200, %{"sha" => "somesha"}}
+  end
 end

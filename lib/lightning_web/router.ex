@@ -218,6 +218,22 @@ defmodule LightningWeb.Router do
 
     get "/projects/:project_id/workflows", API.WorkflowsController, :index
 
+    get "/projects/:project_id/repo_connection",
+        API.RepoConnectionController,
+        :show
+
+    put "/projects/:project_id/repo_connection",
+        API.RepoConnectionController,
+        :update
+
+    delete "/projects/:project_id/repo_connection",
+           API.RepoConnectionController,
+           :delete
+
+    post "/projects/:project_id/repo_connection/syncs",
+         API.RepoConnectionController,
+         :sync
+
     get "/me", API.MeController, :show
     get "/me/memberships", API.MeController, :memberships
     get "/me/tokens", API.MeController, :tokens

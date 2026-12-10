@@ -103,6 +103,8 @@ defmodule LightningWeb.API.ProvisioningController do
              conn.assigns.current_resource,
              body
            ) do
+      record_deploy(conn.assigns.current_resource)
+
       conn
       |> put_status(:created)
       |> put_resp_header("location", ~p"/api/provision/#{project.id}")
@@ -246,4 +248,10 @@ defmodule LightningWeb.API.ProvisioningController do
       {:provisioning, :describe_project}
     )
   end
+
+  # A deploy made with a repo connection's own token came from its branch.
+  defp record_deploy(%Lightning.VersionControl.ProjectRepoConnection{} = rc),
+    do: Lightning.VersionControl.record_deploy(rc)
+
+  defp record_deploy(_person), do: :ok
 end
