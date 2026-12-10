@@ -231,9 +231,26 @@ defmodule Lightning.DashboardStats do
     where(query, [r], field(r, ^column) > ^window_start())
   end
 
-  defp batch_count_workorders(workflow_ids) do
-    from(wo in WorkOrder, where: wo.workflow_id in ^workflow_ids)
-    |> filter_days_ago(:last_activity)
+  @doc """
+  Each workflow's work orders active since `since`, by
+  `Lightning.WorkOrder.outcome/1`: a map of workflow id to `success`,
+  `failed`, `pending` and `cancelled` counts. A workflow with none is left out.
+
+  `since` defaults to `window_start/0`, the window every dashboard figure is
+  bound to; pass it to know the exact window a count was taken over.
+  """
+  @spec batch_count_workorders([Ecto.UUID.t()], DateTime.t()) :: %{
+          Ecto.UUID.t() => %{
+            success: non_neg_integer(),
+            failed: non_neg_integer(),
+            pending: non_neg_integer(),
+            cancelled: non_neg_integer()
+          }
+        }
+  def batch_count_workorders(workflow_ids, since \\ window_start()) do
+    from(wo in WorkOrder,
+      where: wo.workflow_id in ^workflow_ids and wo.last_activity > ^since
+    )
     |> group_by([wo], [wo.workflow_id, wo.state])
     |> select([wo], {wo.workflow_id, wo.state, count(wo.id)})
     |> Repo.all()

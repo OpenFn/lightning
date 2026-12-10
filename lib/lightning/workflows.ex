@@ -14,8 +14,10 @@ defmodule Lightning.Workflows do
 
   alias Lightning.Config
   alias Lightning.Credentials.Scoping
+  alias Lightning.DashboardStats
   alias Lightning.Projects.Project
   alias Lightning.Repo
+  alias Lightning.Run
   alias Lightning.Workflows.Audit
   alias Lightning.Workflows.Edge
   alias Lightning.Workflows.Events
@@ -916,6 +918,17 @@ defmodule Lightning.Workflows do
   credential and OAuth client, and `:"jobs.keychain_credential"`, loading its
   keychain credential with its default credential and OAuth client. A
   credential's bodies are never loaded.
+
+  It also takes, each one query for the whole page:
+
+    * `:stats`: sets `stats` to the workflow dashboard's work order counts
+      (`Lightning.DashboardStats.batch_count_workorders/2`), a map of
+      `work_orders_count`, `failed_work_orders_count` and `since`, the start of
+      the window they were counted over.
+    * `:last_run`: sets `last_run` to the workflow's newest run ever, by
+      `inserted_at` then `id`, or `nil`.
+    * `:last_work_order`: sets `last_work_order` to the workflow's work order
+      with the latest `last_activity` ever, then by `id`, or `nil`.
   """
   @spec paginate_project_workflows(Ecto.UUID.t(), keyword() | :all, keyword()) ::
           Scrivener.Page.t()
@@ -927,14 +940,89 @@ defmodule Lightning.Workflows do
       )
       |> paginate(page)
 
+    include = Keyword.get(opts, :include, [])
+
     %{
       page
       | entries:
-          Repo.preload(
-            page.entries,
-            workflow_preloads(Keyword.get(opts, :include, []))
-          )
+          page.entries
+          |> Repo.preload(workflow_preloads(include))
+          |> put_activity(include)
     }
+  end
+
+  # Each costs one query for the whole page, scoped to its workflow ids.
+  defp put_activity([], _include), do: []
+
+  defp put_activity(workflows, include) do
+    ids = Enum.map(workflows, & &1.id)
+
+    loaded =
+      for name <- [:stats, :last_run, :last_work_order],
+          name in include,
+          do: {name, activity(name, ids)}
+
+    Enum.map(workflows, fn workflow ->
+      Enum.reduce(loaded, workflow, fn {name, by_workflow}, workflow ->
+        Map.put(workflow, name, by_workflow.(workflow.id))
+      end)
+    end)
+  end
+
+  # The same counts the workflow dashboard shows, over the same window.
+  defp activity(:stats, ids) do
+    since = DashboardStats.window_start()
+    counts = DashboardStats.batch_count_workorders(ids, since)
+
+    fn id ->
+      by_outcome = Map.get(counts, id, %{})
+
+      %{
+        work_orders_count: by_outcome |> Map.values() |> Enum.sum(),
+        failed_work_orders_count: Map.get(by_outcome, :failed, 0),
+        since: since
+      }
+    end
+  end
+
+  # Runs carry no workflow id, so no index orders a workflow's runs: this
+  # sorts every run of the page's workflows.
+  # ponytail: one sort over the page's runs, ~100ms for 200k runs; a
+  # `runs.workflow_id` with an index on it and `inserted_at` makes it a lookup.
+  defp activity(:last_run, ids) do
+    from(r in Run,
+      join: wo in assoc(r, :work_order),
+      where: wo.workflow_id in ^ids,
+      distinct: wo.workflow_id,
+      order_by: [desc: r.inserted_at, desc: r.id],
+      select: {wo.workflow_id, r}
+    )
+    |> latest_by_workflow()
+  end
+
+  # One index lookup per workflow, on `work_orders (workflow_id,
+  # last_activity)`.
+  defp activity(:last_work_order, ids) do
+    latest =
+      from(wo in WorkOrder,
+        where: wo.workflow_id == parent_as(:workflow).id,
+        order_by: [desc: wo.last_activity, desc: wo.id],
+        limit: 1
+      )
+
+    from(w in Workflow,
+      as: :workflow,
+      where: w.id in ^ids,
+      inner_lateral_join: wo in subquery(latest),
+      on: true,
+      select: {w.id, wo}
+    )
+    |> latest_by_workflow()
+  end
+
+  defp latest_by_workflow(query) do
+    latest = query |> Repo.all() |> Map.new()
+    &Map.get(latest, &1)
   end
 
   defp paginate(query, :all) do

@@ -297,7 +297,9 @@ paths:
         trigger, job and edge carries all its fields; an id naming another
         record is a relationship. There is no filter, search or sort: an
         enabled, search or sort parameter is ignored, as any parameter the route
-        doesn't read is.
+        doesn't read is. With include, each workflow can also carry its work
+        order counts over the last 30 days (stats), its newest run (last_run)
+        and its latest work order (last_work_order).
       parameters:
         - name: project_id
           in: path
@@ -312,7 +314,10 @@ paths:
             includes jobs too. jobs.project_credential brings each job's
             project-credentials and the credentials they point at;
             jobs.keychain_credential brings keychain-credentials and their
-            default credentials. Any other value refuses the whole request.
+            default credentials. stats brings a workflow-stats record per
+            workflow; last_run its newest runs record and last_work_order its
+            latest work-orders record, each null when there is none. Any other
+            value refuses the whole request.
           style: form
           explode: false
           schema:
@@ -325,7 +330,10 @@ paths:
                 - edges
                 - jobs.project_credential
                 - jobs.keychain_credential
-          example: [triggers, jobs, edges, jobs.project_credential]
+                - stats
+                - last_run
+                - last_work_order
+          example: [triggers, stats, last_run]
         - $ref: '#/components/parameters/Page'
         - $ref: '#/components/parameters/PageSize'
       responses:
@@ -1239,6 +1247,9 @@ components:
               - $ref: '#/components/schemas/ProjectCredential'
               - $ref: '#/components/schemas/KeychainCredential'
               - $ref: '#/components/schemas/Credential'
+              - $ref: '#/components/schemas/WorkflowStats'
+              - $ref: '#/components/schemas/Run'
+              - $ref: '#/components/schemas/WorkOrder'
         links:
           $ref: '#/components/schemas/PageLinks'
         meta:
@@ -1314,9 +1325,10 @@ components:
         relationships:
           type: object
           description: >
-            Always its project; triggers, jobs and edges each when include asked
-            for it, absent otherwise. A relationship asked for and empty is
-            {"data": []}.
+            Always its project; triggers, jobs, edges, stats, last_run and
+            last_work_order each when include asked for it, absent otherwise,
+            and only on the workflow list. A relationship asked for and empty is
+            {"data": []}, or {"data": null} for one record.
           additionalProperties: false
           required: [project]
           properties:
@@ -1355,6 +1367,212 @@ components:
                   type: array
                   items:
                     $ref: '#/components/schemas/EdgeIdentifier'
+            stats:
+              type: object
+              description: The workflow's work order counts.
+              additionalProperties: false
+              required: [data]
+              properties:
+                data:
+                  $ref: '#/components/schemas/WorkflowStatsIdentifier'
+            last_run:
+              type: object
+              description: >
+                The workflow's newest run ever, by when it was made; null when
+                it has never run.
+              additionalProperties: false
+              required: [data]
+              properties:
+                data:
+                  type: object
+                  nullable: true
+                  allOf:
+                    - $ref: '#/components/schemas/RunIdentifier'
+            last_work_order:
+              type: object
+              description: >
+                The workflow's work order with the latest activity ever; null
+                when it has none.
+              additionalProperties: false
+              required: [data]
+              properties:
+                data:
+                  type: object
+                  nullable: true
+                  allOf:
+                    - $ref: '#/components/schemas/WorkOrderIdentifier'
+
+    WorkflowStatsIdentifier:
+      type: object
+      additionalProperties: false
+      required: [type, id]
+      properties:
+        type:
+          type: string
+          enum: [workflow-stats]
+        id:
+          type: string
+          format: uuid
+          description: The workflow's id.
+
+    RunIdentifier:
+      type: object
+      additionalProperties: false
+      required: [type, id]
+      properties:
+        type:
+          type: string
+          enum: [runs]
+        id:
+          type: string
+          format: uuid
+
+    WorkOrderIdentifier:
+      type: object
+      additionalProperties: false
+      required: [type, id]
+      properties:
+        type:
+          type: string
+          enum: [work-orders]
+        id:
+          type: string
+          format: uuid
+
+    WorkflowStats:
+      type: object
+      description: >
+        A workflow's work orders over a fixed window, the same figures the
+        workflow dashboard shows. Its id is the workflow's.
+      additionalProperties: false
+      required: [type, id, attributes]
+      properties:
+        type:
+          type: string
+          enum: [workflow-stats]
+        id:
+          type: string
+          format: uuid
+        attributes:
+          type: object
+          additionalProperties: false
+          required: [work_orders_count, failed_work_orders_count, since]
+          properties:
+            work_orders_count:
+              type: integer
+              minimum: 0
+              description: >
+                Work orders with activity since since, in any state.
+            failed_work_orders_count:
+              type: integer
+              minimum: 0
+              description: >
+                Of those, the ones that ended in failure: rejected, failed,
+                crashed, killed, exception or lost. Cancelled isn't a failure.
+            since:
+              type: string
+              format: date-time
+              description: >
+                The start of the window, 30 days before the response was made.
+
+    Run:
+      type: object
+      description: >
+        One attempt to run a workflow for a work order. A retry is a new run on
+        the same work order.
+      additionalProperties: false
+      required: [type, id, attributes]
+      properties:
+        type:
+          type: string
+          enum: [runs]
+        id:
+          type: string
+          format: uuid
+        attributes:
+          type: object
+          additionalProperties: false
+          required:
+            - state
+            - started_at
+            - finished_at
+            - priority
+            - error_type
+            - inserted_at
+          properties:
+            state:
+              type: string
+              enum:
+                - available
+                - claimed
+                - started
+                - success
+                - failed
+                - crashed
+                - cancelled
+                - killed
+                - exception
+                - lost
+            started_at:
+              type: string
+              format: date-time
+              nullable: true
+            finished_at:
+              type: string
+              format: date-time
+              nullable: true
+            priority:
+              type: string
+              enum: [immediate, normal]
+            error_type:
+              type: string
+              nullable: true
+              description: What went wrong, for a run that didn't succeed.
+            inserted_at:
+              type: string
+              format: date-time
+              description: When the run was made, before it was queued.
+
+    WorkOrder:
+      type: object
+      description: >
+        A request to run a workflow, from a trigger or by hand, and every run
+        made for it.
+      additionalProperties: false
+      required: [type, id, attributes]
+      properties:
+        type:
+          type: string
+          enum: [work-orders]
+        id:
+          type: string
+          format: uuid
+        attributes:
+          type: object
+          additionalProperties: false
+          required: [state, inserted_at, last_activity]
+          properties:
+            state:
+              type: string
+              description: The state of its latest run, or rejected.
+              enum:
+                - rejected
+                - pending
+                - running
+                - success
+                - failed
+                - crashed
+                - cancelled
+                - killed
+                - exception
+                - lost
+            inserted_at:
+              type: string
+              format: date-time
+            last_activity:
+              type: string
+              format: date-time
+              description: When the work order or one of its runs last changed.
 
     TriggerIdentifier:
       type: object
