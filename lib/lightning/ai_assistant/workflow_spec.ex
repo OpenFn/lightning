@@ -162,38 +162,44 @@ defmodule Lightning.AiAssistant.WorkflowSpec do
 
   defp edges(edges, job_ids, trigger_ids) do
     Enum.reduce_while(edges, {:ok, []}, fn {_key, edge}, {:ok, acc} ->
-      target = job_ids[edge["target_job"]]
-      source_job = edge["source_job"] && job_ids[edge["source_job"]]
-
-      source_trigger =
-        edge["source_trigger"] && trigger_ids[edge["source_trigger"]]
-
-      cond do
-        is_nil(target) ->
-          {:halt, {:error, "has an edge to a job it doesn't define"}}
-
-        edge["source_job"] && is_nil(source_job) ->
-          {:halt, {:error, "has an edge from a job it doesn't define"}}
-
-        edge["source_trigger"] && is_nil(source_trigger) ->
-          {:halt, {:error, "has an edge from a trigger it doesn't define"}}
-
-        true ->
-          attrs = %{
-            "id" => Ecto.UUID.generate(),
-            "target_job_id" => target,
-            "source_job_id" => source_job,
-            "source_trigger_id" => source_trigger,
-            "condition_type" => edge["condition_type"] || "always",
-            "condition_expression" => edge["condition_expression"],
-            "condition_label" => edge["condition_label"],
-            "enabled" => Map.get(edge, "enabled", true)
-          }
-
-          {:cont, {:ok, [attrs | acc]}}
+      case edge_attrs(edge, job_ids, trigger_ids) do
+        {:ok, attrs} -> {:cont, {:ok, [attrs | acc]}}
+        error -> {:halt, error}
       end
     end)
     |> reverse()
+  end
+
+  defp edge_attrs(edge, job_ids, trigger_ids) do
+    with {:ok, target} <- lookup(job_ids, edge["target_job"], "to a job"),
+         {:ok, source_job} <- lookup(job_ids, edge["source_job"], "from a job"),
+         {:ok, source_trigger} <-
+           lookup(trigger_ids, edge["source_trigger"], "from a trigger") do
+      {:ok,
+       %{
+         "id" => Ecto.UUID.generate(),
+         "target_job_id" => target,
+         "source_job_id" => source_job,
+         "source_trigger_id" => source_trigger,
+         "condition_type" => edge["condition_type"] || "always",
+         "condition_expression" => edge["condition_expression"],
+         "condition_label" => edge["condition_label"],
+         "enabled" => Map.get(edge, "enabled", true)
+       }}
+    end
+  end
+
+  # A source may be left out; the target may not.
+  defp lookup(_ids, nil, "to a job"),
+    do: {:error, "has an edge to a job it doesn't define"}
+
+  defp lookup(_ids, nil, _what), do: {:ok, nil}
+
+  defp lookup(ids, key, what) do
+    case Map.fetch(ids, key) do
+      {:ok, id} -> {:ok, id}
+      :error -> {:error, "has an edge #{what} it doesn't define"}
+    end
   end
 
   defp reverse({:ok, list}), do: {:ok, Enum.reverse(list)}
