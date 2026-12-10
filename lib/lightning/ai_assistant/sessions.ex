@@ -187,7 +187,9 @@ defmodule Lightning.AiAssistant.Sessions do
   @doc "Checks the body of a new session; see `create/3`."
   @spec cast_create(Project.t(), map()) :: Ecto.Changeset.t()
   def cast_create(project, attrs) do
-    {%{}, @create_types}
+    types = Map.merge(@create_types, %{job: :any, workflow: :any})
+
+    {%{}, types}
     |> Ecto.Changeset.cast(attrs, Map.keys(@create_types))
     |> Ecto.Changeset.validate_required([:kind])
     |> Ecto.Changeset.validate_inclusion(:kind, Map.keys(@kinds),
