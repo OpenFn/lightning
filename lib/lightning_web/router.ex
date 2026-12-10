@@ -179,6 +179,14 @@ defmodule LightningWeb.Router do
          API.AuthProviderController,
          :test
 
+    post "/adaptors/refreshes", API.MaintenanceController, :refresh_adaptors
+
+    post "/adaptors/icon_refreshes",
+         API.MaintenanceController,
+         :refresh_icons
+
+    get "/usage_metrics", API.MaintenanceController, :usage_metrics
+
     get "/projects/:project_id/collections/:id", API.CollectionController, :show
 
     delete "/projects/:project_id/collections/:id",
