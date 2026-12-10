@@ -1,0 +1,91 @@
+You are one session in an overnight experiment on OpenFn's Lightning. The experiment measures how much uncertainty there is in building Lightning's v3 API by having several sessions build the same thing independently and comparing where they disagree. Nobody is watching: never stop to ask a question. Where something is unclear, choose, write the choice down, and carry on.
+
+SETUP (do this first)
+1. In the lightning checkout: `git checkout -B experiment/score-sandbox 4103af7fadf64609f262cfd40ed23d3576b35f47` and confirm `git rev-parse HEAD` is 4103af7fadf64609f262cfd40ed23d3576b35f47. Every session starts from exactly this commit.
+2. `source /etc/profile.d/elixir.sh` (Erlang 28 + Elixir 1.19 are in /opt). Start Postgres: `service postgresql start && su postgres -c "psql -qc \"ALTER USER postgres PASSWORD 'postgres';\""`.
+3. The container's setup script normally precompiled Lightning. If `MIX_ENV=test mix compile` is not already clean, run `mix deps.get`, `MIX_ENV=test mix compile` and `MIX_ENV=test mix lightning.install_runtime` (the last creates priv/openfn, which the app needs to boot). A quick check that the setup works: `mix test test/lightning_web/controllers/api/collection_controller_test.exs` passes at the base commit.
+4. Run `date -u` and note the time. You have about 90 minutes of work from here.
+
+GIT RULES
+- You read other branches: that is your job. You push only to experiment/score-sandbox. Never push to any other branch, never open a pull request, never change a build branch or experiment/checks.
+- Push with `git push -u origin experiment/score-sandbox`, retrying network errors with backoff.
+
+YOUR JOB: SCORE AREA SANDBOX
+Three independent builds of area SANDBOX were made from the same commit (4103af7fadf64609f262cfd40ed23d3576b35f47), each following the API spec: experiment/b-run1-sandbox, experiment/b-run2-sandbox, experiment/b-run3-sandbox. A separate session wrote frozen checks (ExUnit tests over HTTP) that the builders never saw: they are in test/experiment_checks/sandbox/ on experiment/checks. You score the builds two ways. Never edit a check or a build to change a result: a failing check is a result.
+
+1. CHECKS. Fetch experiment/checks and the three build branches by name. For each run N:
+   - Make a worktree of experiment/b-runN-sandbox (`git worktree add ../runN origin/experiment/b-runN-sandbox` after fetching), copy test/experiment_checks/sandbox/ from experiment/checks into it unchanged, and run them with their own database: `cd ../runN && MIX_TEST_PARTITION=N mix test test/experiment_checks/sandbox` (deps: symlink or copy deps/ and run mix deps.get; the test alias creates and migrates the database). Record each test's result by its story and story_line tags (pass, fail, or error). The JUnit report in test/reports/ has every test's name and outcome.
+   - If the build plus checks do not compile, record every check for that run as "error" with the compiler's first error, and move on.
+   - Also record `git diff --shortstat 4103af7fadf64609f262cfd40ed23d3576b35f47 origin/experiment/b-runN-sandbox` and `git diff --name-only` count, and the build's final commit SHA.
+   - Also run the checks once at the base commit (copy into a worktree at 4103af7fadf64609f262cfd40ed23d3576b35f47) so the report can tell what the builds added.
+2. DIVERGENCE. For each story below, read the three builds' DECISIONS.md entries and the code each changed for it. Class the three builds:
+   - agree: all three made the same choices (routes, status codes, request and response fields, migrations, authorisation approach);
+   - split: two camps;
+   - scatter: three camps (all differ).
+   Ignore differences that are only naming or code style. A build that didn't attempt a story is its own camp, and say so. Say in one or two sentences what the disagreement is about, and for a split or scatter, state it as the decision a person needs to make ("Should renaming a collection keep its old name as an alias? Run 1 and 3 say no, run 2 yes").
+   Also note where all three builds agree and all three fail the same checks: these are shared blind spots, so say what they all missed.
+
+Write, on a branch experiment/score-sandbox made from 4103af7fadf64609f262cfd40ed23d3576b35f47, a folder experiment/score/sandbox/ with:
+- score.json: {"area":"SANDBOX", "base":[{"story","story_line","test","result"}], "runs":[{"run":N, "branch", "sha", "compiled":bool, "compile_error", "files_changed", "insertions", "deletions", "checks":[{"story","story_line","test","result"}]}], "stories":[{"story","class","camps":[[run numbers]],"about","decision","blind_spot"}]}
+- SCORE.md: a short readable summary: a table of story × run with checks passed/total, the class of each story, the decisions, the blind spots, and anything that stopped you scoring a run.
+
+Stories in this area:
+```yaml
+SANDBOX:
+  name: Working in sandboxes
+  entities:
+  - sandboxes
+  - projects
+  - workflows
+  - credentials
+  - collections
+  - dataclips
+  - channels
+  stories:
+  - id: SANDBOX-01
+    story: Editor can create a sandbox from a project
+    version: v2.x
+    scenarios:
+      project.sandbox: Refused beyond the instance's nesting depth
+    requirements:
+    - Copies workflows, channels, named dataclips, credential links, collaborators and project settings;
+      collections arrive empty
+    - Triggers arrive switched off
+  - id: SANDBOX-02
+    story: Viewer can list a project's sandboxes
+    version: v2.x
+    requirements:
+    - Lists only sandboxes the actor collaborates on
+  - id: SANDBOX-03
+    story: Admin can edit a sandbox's details
+    version: v2.x
+  - id: SANDBOX-04
+    story: Admin can merge a sandbox into another project in its workspace
+    version: v2.x
+    requirements:
+    - Needs editor on the target
+    - Choose which workflows, credentials and collections to bring across
+    - Warns when the target changed since the sandbox was made
+    - The sandbox is scheduled for deletion afterwards
+    - A GitHub-connected target is synced to the repo before and after the merge
+    - Workflows open in the editor are reset to the merged version, dropping unsaved changes
+  - id: SANDBOX-05
+    story: Admin can delete a sandbox
+    version: v2.x
+    requirements:
+    - Its own sandboxes go too
+    - Root project admins can delete any sandbox in the workspace
+  - id: SANDBOX-06
+    story: Admin can restore a sandbox scheduled for deletion
+    version: v2.x
+  - id: SANDBOX-07
+    story: Editor can create a promotion request from a sandbox
+    version: v3.x
+    requirements:
+    - Lists what the sandbox changes against its parent
+    - Merges the changes into the parent as a new version, including what the sandbox removed
+  - id: SANDBOX-08
+    story: Editor can choose the environment a sandbox's runs use
+    version: v3.x
+```
+Time box: about 90 minutes. If you run short, finish the checks for all three runs first, then divergence. When you finish, reply with one line: runs scored, and the SHA you pushed.

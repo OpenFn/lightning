@@ -114,3 +114,61 @@ for a in areas:
 for n in range(1,6):
     open(f'{D}/prompts/a-run{n}.txt','w').write(builder_prompt(ARM_A,f'experiment/a-run{n}','A','THESE 12 STORIES'))
 print(len(os.listdir(f'{D}/prompts')))
+
+# ---- scorers ----
+SCORE_HEAD = COMMON_HEAD.split("TIME BOX")[0].replace("$BRANCH","$SBRANCH").split("GIT RULES")[0] + f"""GIT RULES
+- You read other branches: that is your job. You push only to $SBRANCH. Never push to any other branch, never open a pull request, never change a build branch or experiment/checks.
+- Push with `git push -u origin $SBRANCH`, retrying network errors with backoff.
+
+"""
+def scorer_prompt(area):
+    ids=areas[area]; a=area.lower(); sb=f'experiment/score-{a}'
+    return SCORE_HEAD.replace('$SBRANCH',sb).replace('git checkout -B experiment/score','git checkout -B experiment/score') + f"""YOUR JOB: SCORE AREA {area}
+Three independent builds of area {area} were made from the same commit ({BASE}), each following the API spec: experiment/b-run1-{a}, experiment/b-run2-{a}, experiment/b-run3-{a}. A separate session wrote frozen checks (ExUnit tests over HTTP) that the builders never saw: they are in test/experiment_checks/{a}/ on experiment/checks. You score the builds two ways. Never edit a check or a build to change a result: a failing check is a result.
+
+1. CHECKS. Fetch experiment/checks and the three build branches by name. For each run N:
+   - Make a worktree of experiment/b-runN-{a} (`git worktree add ../runN origin/experiment/b-runN-{a}` after fetching), copy test/experiment_checks/{a}/ from experiment/checks into it unchanged, and run them with their own database: `cd ../runN && MIX_TEST_PARTITION=N mix test test/experiment_checks/{a}` (deps: symlink or copy deps/ and run mix deps.get; the test alias creates and migrates the database). Record each test's result by its story and story_line tags (pass, fail, or error). The JUnit report in test/reports/ has every test's name and outcome.
+   - If the build plus checks do not compile, record every check for that run as "error" with the compiler's first error, and move on.
+   - Also record `git diff --shortstat {BASE} origin/experiment/b-runN-{a}` and `git diff --name-only` count, and the build's final commit SHA.
+   - Also run the checks once at the base commit (copy into a worktree at {BASE}) so the report can tell what the builds added.
+2. DIVERGENCE. For each story below, read the three builds' DECISIONS.md entries and the code each changed for it. Class the three builds:
+   - agree: all three made the same choices (routes, status codes, request and response fields, migrations, authorisation approach);
+   - split: two camps;
+   - scatter: three camps (all differ).
+   Ignore differences that are only naming or code style. A build that didn't attempt a story is its own camp, and say so. Say in one or two sentences what the disagreement is about, and for a split or scatter, state it as the decision a person needs to make ("Should renaming a collection keep its old name as an alias? Run 1 and 3 say no, run 2 yes").
+   Also note where all three builds agree and all three fail the same checks: these are shared blind spots, so say what they all missed.
+
+Write, on a branch {sb} made from {BASE}, a folder experiment/score/{a}/ with:
+- score.json: {{"area":"{area}", "base":[{{"story","story_line","test","result"}}], "runs":[{{"run":N, "branch", "sha", "compiled":bool, "compile_error", "files_changed", "insertions", "deletions", "checks":[{{"story","story_line","test","result"}}]}}], "stories":[{{"story","class","camps":[[run numbers]],"about","decision","blind_spot"}}]}}
+- SCORE.md: a short readable summary: a table of story × run with checks passed/total, the class of each story, the decisions, the blind spots, and anything that stopped you scoring a run.
+
+Stories in this area:
+```yaml
+{stories_yaml(ids)}```
+Time box: about 90 minutes. If you run short, finish the checks for all three runs first, then divergence. When you finish, reply with one line: runs scored, and the SHA you pushed.
+"""
+def arm_a_scorer_prompt():
+    sb='experiment/score-arm-a'
+    return SCORE_HEAD.replace('$SBRANCH',sb) + f"""YOUR JOB: SCORE ARM A
+Five independent builds were made from the same commit ({BASE}) of the same 12 stories, given only the feature map and not the API spec, so each designed its own routes: experiment/a-run1 to experiment/a-run5. Each has DECISIONS.md at its root.
+
+For each of the 12 stories, read the five builds' DECISIONS.md entries and the code each changed for it, and class them:
+- agree: all five made the same choices (routes, status codes, request and response fields, migrations, authorisation approach);
+- split: two camps;
+- scatter: three or more camps.
+Ignore differences that are only naming or code style. A build that didn't attempt a story is its own camp. Say in one or two sentences what the disagreement is about, and state a split or scatter as the decision a person needs to make.
+Also give the class using only runs 1 to 3, because arm B (built with the spec) has three runs per story, and the report compares the two arms.
+Also record for each run: final SHA, `git diff --shortstat {BASE} <branch>`, files changed, and each story's status from its DECISIONS.md.
+
+Write, on a branch {sb} made from {BASE}, a folder experiment/score/arm-a/ with:
+- score.json: {{"runs":[{{"run":N,"branch","sha","files_changed","insertions","deletions","story_status":{{"STORY-ID":"done|partial|not started"}}}}], "stories":[{{"story","class_5","camps_5":[[runs]],"class_3","camps_3":[[runs]],"about","decision"}}]}}
+- SCORE.md: a short readable summary of the same.
+
+The stories:
+```yaml
+{stories_yaml(ARM_A)}```
+Time box: about 90 minutes. When you finish, reply with one line: runs read, and the SHA you pushed.
+"""
+for a in areas:
+    open(f'{D}/prompts/score-{a.lower()}.txt','w').write(scorer_prompt(a))
+open(f'{D}/prompts/score-arm-a.txt','w').write(arm_a_scorer_prompt())
