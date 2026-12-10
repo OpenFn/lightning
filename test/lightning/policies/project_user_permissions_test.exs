@@ -213,6 +213,27 @@ defmodule Lightning.Policies.ProjectUserPermissionsTest do
     end
   end
 
+  describe "changing a member's role" do
+    test "only a superuser may, even one who isn't a member; no project role grants it",
+         %{project: project} = context do
+      superuser = insert(:user, role: :superuser)
+
+      assert ProjectUsers.authorize(
+               :change_project_user_role,
+               superuser,
+               project
+             )
+
+      for role <- [:owner, :admin, :editor, :viewer] do
+        refute ProjectUsers.authorize(
+                 :change_project_user_role,
+                 context[role],
+                 project
+               ) == true
+      end
+    end
+  end
+
   describe "Support users" do
     test "can access projects that allow support access", %{project: project} do
       support_user = insert(:user, support_user: true)
@@ -495,6 +516,7 @@ defmodule Lightning.Policies.ProjectUserPermissionsTest do
           create_channel
           update_channel
           delete_channel
+          change_project_user_role
         )a
 
       refused = ~w(publish_template edit_digest_alerts edit_failure_alerts)a

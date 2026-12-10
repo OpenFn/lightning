@@ -967,7 +967,7 @@ defmodule Lightning.Projects do
           Lightning.Actor.t()
         ) ::
           {:ok, ProjectUser.t()}
-          | {:error, :one_owner}
+          | {:error, :one_owner | :concurrent_edit | :not_found}
           | {:error, Ecto.Changeset.t()}
   def change_project_user_role(%ProjectUser{} = project_user, role, actor) do
     role = to_string(role)
@@ -985,11 +985,43 @@ defmodule Lightning.Projects do
         {project, params} =
           membership_params(project, [%{id: project_user.id, role: role}])
 
-        with {:ok, _project} <-
+        with :ok <- still_member(project, project_user),
+             {:ok, _project} <-
                update_project_with_users(project, params, actor, false) do
           fetch_project_member(project_user.project_id, project_user.user_id)
         end
     end
+  end
+
+  @doc """
+  Removes a member, as `delete_project_user!/2` does, once
+  `check_removable/2` allows it. Answers `{:error, :concurrent_edit}` when
+  the membership is gone by the time it is written, so nothing is removed
+  twice.
+  """
+  @spec remove_project_user(ProjectUser.t(), Lightning.Actor.t()) ::
+          :ok | {:error, :concurrent_edit}
+  def remove_project_user(%ProjectUser{} = project_user, actor) do
+    project_user = Repo.preload(project_user, [:user, :project])
+
+    {project, params} =
+      membership_params(project_user.project, [
+        %{id: project_user.id, delete: true}
+      ])
+
+    with :ok <- still_member(project, project_user),
+         {:ok, _project} <-
+           update_project_with_users(project, params, actor, false) do
+      :ok
+    end
+  end
+
+  # A membership another request removed since it was read is missing from the
+  # freshly read list, and `membership_params/2` would drop it silently.
+  defp still_member(%Project{project_users: rows}, %ProjectUser{id: id}) do
+    if Enum.any?(rows, &(&1.id == id)),
+      do: :ok,
+      else: {:error, :concurrent_edit}
   end
 
   @doc """
@@ -1011,10 +1043,7 @@ defmodule Lightning.Projects do
         {:error, :not_allowed}
 
       Project.sandbox?(project_user.project) and
-          Lightning.Projects.Sandboxes.parent_admin?(
-            project_user.project,
-            project_user.user
-          ) ->
+          Sandboxes.parent_admin?(project_user.project, project_user.user) ->
         {:error, :not_allowed}
 
       true ->

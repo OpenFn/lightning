@@ -144,8 +144,8 @@ defmodule LightningWeb.API.ProjectMemberController do
              Request.param(conn, "user_id"),
              &Projects.fetch_project_member/2
            ),
-         :ok <- removable(project_user, actor) do
-      Projects.delete_project_user!(project_user, actor)
+         :ok <- removable(project_user, actor),
+         :ok <- Projects.remove_project_user(project_user, actor) do
       send_resp(conn, :no_content, "")
     end
   end
@@ -215,9 +215,17 @@ defmodule LightningWeb.API.ProjectMemberController do
            body.role,
            conn.assigns.current_resource
          ) do
-      {:ok, member} -> render_member(conn, member)
-      {:error, :one_owner} -> Errors.refuse([one_owner_role()])
-      {:error, _changeset} = error -> error
+      {:ok, member} ->
+        render_member(conn, member)
+
+      {:error, :one_owner} ->
+        Errors.refuse([one_owner_role()])
+
+      {:error, reason} when reason in [:concurrent_edit, :not_found] ->
+        {:error, :concurrent_edit}
+
+      {:error, _changeset} = error ->
+        error
     end
   end
 
