@@ -511,6 +511,37 @@ defmodule Lightning.WorkOrders do
   end
 
   @doc """
+  Every work order of `project` that matches `filters`, keyed and typed as
+  `Lightning.Invocation.Query.work_order_filter_types/0` says, newest activity
+  first. Used by the bulk actions, which work out their set when they receive
+  the request.
+  """
+  @spec list_for_project(Project.t(), map()) :: [WorkOrder.t()]
+  def list_for_project(%Project{} = project, filters) do
+    project
+    |> Lightning.Invocation.Query.work_orders_for()
+    |> Lightning.Invocation.Query.filter_work_orders(filters)
+    |> Repo.all()
+  end
+
+  @doc """
+  Cancels every run of `work_orders` that no worker has claimed yet, in
+  batches of `cancel_many/2`, until none are left. Returns the number of runs
+  cancelled.
+  """
+  @spec cancel_all([WorkOrder.t()], keyword()) ::
+          {:ok, non_neg_integer()} | {:error, any()}
+  def cancel_all(work_orders, opts), do: cancel_all(work_orders, opts, 0)
+
+  defp cancel_all(work_orders, opts, so_far) do
+    case cancel_many(work_orders, opts) do
+      {:ok, 0} -> {:ok, so_far}
+      {:ok, n} -> cancel_all(work_orders, opts, so_far + n)
+      {:error, _} = error -> error
+    end
+  end
+
+  @doc """
   Cancels available runs for the given work orders.
 
   For small batches, cancels synchronously via atomic UPDATE. Returns

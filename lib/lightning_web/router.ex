@@ -173,6 +173,14 @@ defmodule LightningWeb.Router do
 
     get "/runs/:id/steps", API.RunController, :steps
     get "/dataclips/:id", API.DataclipController, :show
+
+    post "/projects/:project_id/work_orders/retries",
+         API.WorkOrderActionsController,
+         :retry
+
+    post "/projects/:project_id/work_orders/cancellations",
+         API.WorkOrderActionsController,
+         :cancel
   end
 
   scope "/api", LightningWeb, as: :api do
