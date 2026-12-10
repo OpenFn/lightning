@@ -223,6 +223,18 @@ defmodule LightningWeb.Router do
 
     get "/projects/:project_id/workflows", API.WorkflowsController, :index
 
+    post "/projects/:project_id/workflows/import",
+         API.WorkflowsController,
+         :import_yaml
+
+    get "/projects/:project_id/workflows/:id/yaml",
+        API.WorkflowsController,
+        :export_yaml
+
+    post "/projects/:project_id/workflows/:id/copy",
+         API.WorkflowsController,
+         :copy
+
     get "/me", API.MeController, :show
     get "/me/memberships", API.MeController, :memberships
     get "/me/tokens", API.MeController, :tokens

@@ -88,6 +88,8 @@ defmodule LightningWeb.API.WorkflowsController do
   alias Lightning.Workflows.Presence
   alias Lightning.Workflows.Workflow
   alias Lightning.Workflows.WorkflowUsageLimiter
+  alias Lightning.Workflows.YamlFormat
+  alias Lightning.Workflows.YamlImport
   alias LightningWeb.API.Errors
   alias LightningWeb.API.FallbackController
   alias LightningWeb.API.Filters
@@ -297,6 +299,138 @@ defmodule LightningWeb.API.WorkflowsController do
            |> save(conn.assigns.current_resource) do
       json(conn, %{workflow: WorkflowsJSON.workflow(workflow)})
     end
+  end
+
+  @doc """
+  Exports a workflow as v2 portability YAML. Only `/api/v3` routes to it. Any
+  collaborator may.
+
+  Answers `{"data": {"type": "workflows", "id", "attributes": {"name",
+  "yaml"}}}`.
+
+      GET /api/v3/projects/:project_id/workflows/:id/yaml
+  """
+  @spec export_yaml(Plug.Conn.t(), map()) :: Plug.Conn.t() | {:error, term()}
+  def export_yaml(conn, _params) do
+    with {:ok, workflow} <-
+           Target.in_project(
+             conn.assigns.scope,
+             Request.param(conn, "project_id"),
+             @access_project,
+             Request.param(conn, "id"),
+             &Workflows.get_workflow_for_project(&1, &2,
+               include: [:edges, :jobs, :triggers]
+             )
+           ),
+         {:ok, yaml} <- serialize(workflow) do
+      render(conn, "yaml.json", workflow: workflow, yaml: yaml)
+    end
+  end
+
+  defp serialize(workflow) do
+    case YamlFormat.V2.serialize_workflow(workflow) do
+      {:ok, yaml} -> {:ok, yaml}
+      {:error, _reason} -> {:error, :export_conflict}
+    end
+  end
+
+  @doc """
+  Creates a workflow in the path's project from v2 portability YAML, as
+  `GET .../workflows/:id/yaml` exports it. Only `/api/v3` routes to it. Needs
+  the editor role.
+
+  The body is `{"data": {"type": "workflows", "attributes": {"yaml": "..."}}}`.
+  YAML that can't be read, or isn't a workflow, is 422 `invalid` with one
+  `invalid` entry at `#/data/attributes/yaml` whose detail says why. A
+  workflow that reads but breaks a rule is the same 422 `POST
+  .../workflows` gives, with its entries at the workflow's fields. Answers
+  201 with the workflow.
+  """
+  @spec import_yaml(Plug.Conn.t(), map()) :: Plug.Conn.t() | {:error, term()}
+  def import_yaml(conn, _params) do
+    with {:ok, project} <-
+           Target.project(
+             conn.assigns.scope,
+             Request.param(conn, "project_id"),
+             {:project_users, :create_workflow}
+           ),
+         {:ok, body} <-
+           Request.document(conn, "workflows", attributes: [:yaml]),
+         :ok <- Errors.refuse(body.entries),
+         {:ok, params} <- read_yaml(body.attributes["yaml"], body),
+         {:ok, workflow} <- create_in(project, params, conn) do
+      conn
+      |> put_status(:created)
+      |> render("show.json", workflow: workflow)
+    end
+  end
+
+  defp read_yaml(yaml, body) do
+    case YamlImport.to_params(yaml) do
+      {:ok, params} ->
+        {:ok, params}
+
+      {:error, reason} ->
+        Errors.refuse([
+          Errors.entry(
+            body.attributes_under ++ [:yaml],
+            {reason, code: :invalid}
+          )
+        ])
+    end
+  end
+
+  @doc """
+  Copies a workflow, with its jobs, triggers and edges, into a new workflow in
+  the same project. Only `/api/v3` routes to it. Needs the editor role.
+
+  The body is optional: `{"data": {"type": "workflows", "attributes":
+  {"name": "..."}}}`. Without a name the copy is called "<name> (copy)". The
+  copy's triggers are disabled, so it doesn't run beside the original until
+  someone turns it on; a webhook trigger gets a new URL. Answers 201 with the
+  copy.
+
+      POST /api/v3/projects/:project_id/workflows/:id/copy
+  """
+  @spec copy(Plug.Conn.t(), map()) :: Plug.Conn.t() | {:error, term()}
+  def copy(conn, _params) do
+    with {:ok, original} <-
+           Target.in_project(
+             conn.assigns.scope,
+             Request.param(conn, "project_id"),
+             {:project_users, :create_workflow},
+             Request.param(conn, "id"),
+             &Workflows.get_workflow_for_project(&1, &2,
+               include: [:edges, :jobs, :triggers]
+             )
+           ),
+         {:ok, name} <- copy_name(conn),
+         params = Workflows.copy_params(original, name),
+         {:ok, workflow} <-
+           create_in(%{id: original.project_id}, params, conn) do
+      conn
+      |> put_status(:created)
+      |> render("show.json", workflow: workflow)
+    end
+  end
+
+  # The body is optional, so an empty one asks for the default name.
+  defp copy_name(%{body_params: body}) when body == %{}, do: {:ok, nil}
+
+  defp copy_name(conn) do
+    with {:ok, body} <- Request.document(conn, "workflows", attributes: [:name]),
+         :ok <- Errors.refuse(body.entries),
+         do: {:ok, body.attributes["name"]}
+  end
+
+  defp create_in(project, params, conn) do
+    %Workflow{}
+    |> Workflow.changeset(
+      params
+      |> remap_client_ids()
+      |> Map.put("project_id", project.id)
+    )
+    |> save(conn.assigns.current_resource)
   end
 
   defp refuse_being_edited(workflow) do

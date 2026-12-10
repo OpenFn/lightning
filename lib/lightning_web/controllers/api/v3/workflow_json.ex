@@ -50,6 +50,25 @@ defmodule LightningWeb.API.V3.WorkflowJSON do
     }
   end
 
+  def render("show.json", %{workflow: workflow}) do
+    include = [:triggers, :jobs, :edges]
+
+    %{
+      data: workflow(workflow, include),
+      included: included(for name <- include, do: related(workflow, name))
+    }
+  end
+
+  def render("yaml.json", %{workflow: workflow, yaml: yaml}) do
+    %{
+      data: %{
+        type: "workflows",
+        id: workflow.id,
+        attributes: %{name: workflow.name, yaml: yaml}
+      }
+    }
+  end
+
   @doc """
   A `workflows` resource object, the one shape every response gives a
   workflow, the projects routes' `include=workflows` too. It always carries its

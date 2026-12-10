@@ -1600,4 +1600,52 @@ defmodule Lightning.Workflows do
   defp update_triggers(triggers, enabled?) do
     Enum.map(triggers, &Ecto.Changeset.change(&1, %{enabled: enabled?}))
   end
+
+  @doc """
+  The parameters that create a copy of `workflow`, whose jobs, triggers and
+  edges must be loaded, in the shape the API's create takes: each job and
+  trigger keeps its own id as a client id for the edges to name, to be
+  replaced with a new UUID before saving.
+
+  The copy is called `name`, or "<name> (copy)" when `name` is nil. Its
+  triggers are disabled, so it doesn't run beside the original.
+  """
+  @spec copy_params(Workflow.t(), String.t() | nil) :: map()
+  def copy_params(%Workflow{} = workflow, name) do
+    %{
+      "name" => name || "#{workflow.name} (copy)",
+      "concurrency" => workflow.concurrency,
+      "enable_job_logs" => workflow.enable_job_logs,
+      "jobs" =>
+        Enum.map(workflow.jobs, fn job ->
+          %{
+            "id" => job.id,
+            "name" => job.name,
+            "adaptor" => job.adaptor,
+            "body" => job.body
+          }
+        end),
+      "triggers" =>
+        Enum.map(workflow.triggers, fn trigger ->
+          %{
+            "id" => trigger.id,
+            "type" => to_string(trigger.type),
+            "enabled" => false,
+            "cron_expression" => trigger.cron_expression
+          }
+        end),
+      "edges" =>
+        Enum.map(workflow.edges, fn edge ->
+          %{
+            "source_job_id" => edge.source_job_id,
+            "source_trigger_id" => edge.source_trigger_id,
+            "target_job_id" => edge.target_job_id,
+            "condition_type" => to_string(edge.condition_type),
+            "condition_expression" => edge.condition_expression,
+            "condition_label" => edge.condition_label,
+            "enabled" => edge.enabled
+          }
+        end)
+    }
+  end
 end
