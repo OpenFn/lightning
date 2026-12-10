@@ -53,6 +53,7 @@ defmodule Lightning.Policies.Credentials do
           | :delete_credential
           | :name_credential_owner
           | :list_credentials
+          | :write_oauth_client
           | :create_keychain_credential
           | :edit_keychain_credential
           | :delete_keychain_credential
@@ -63,7 +64,8 @@ defmodule Lightning.Policies.Credentials do
     :edit_credential,
     :delete_credential,
     :name_credential_owner,
-    :list_credentials
+    :list_credentials,
+    :write_oauth_client
   ]
 
   @keychain_actions [
@@ -185,6 +187,10 @@ defmodule Lightning.Policies.Credentials do
   defp owns?(:name_credential_owner, scope, nil), do: Scope.operator?(scope)
 
   defp owns?(:list_credentials, scope, nil), do: scope.can_own_credentials?
+
+  # An OAuth client belongs to the person who registered it, and
+  # `Lightning.OauthClients` writes only on behalf of a person.
+  defp owns?(:write_oauth_client, scope, nil), do: scope.can_own_credentials?
 
   defp owns?(_action, _scope, _subject), do: false
 

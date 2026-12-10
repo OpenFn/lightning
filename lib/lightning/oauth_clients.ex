@@ -114,6 +114,16 @@ defmodule Lightning.OauthClients do
   def get_client!(id), do: Repo.get!(OauthClient, id)
 
   @doc """
+  The OAuth client with this id and its project links, or nil.
+  """
+  @spec get_client(Ecto.UUID.t()) :: OauthClient.t() | nil
+  def get_client(id) do
+    OauthClient
+    |> Repo.get(id)
+    |> Repo.preload([:project_oauth_clients, :projects])
+  end
+
+  @doc """
   Creates a new OAuth client with the specified attributes.
 
   ## Parameters
@@ -141,7 +151,12 @@ defmodule Lightning.OauthClients do
   end
 
   defp do_create_client(attrs, opts) do
-    changeset = OauthClient.create_changeset(%OauthClient{}, attrs, opts)
+    changeset =
+      OauthClient.create_changeset(
+        %OauthClient{id: Keyword.get(opts, :id)},
+        attrs,
+        opts
+      )
 
     Multi.new()
     |> Multi.insert(:client, changeset)

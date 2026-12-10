@@ -187,6 +187,30 @@ defmodule LightningWeb.Router do
            API.CredentialEnvironmentController,
            :delete
 
+    get "/credential_schemas", API.CredentialSchemaController, :index
+    get "/credential_schemas/:name", API.CredentialSchemaController, :show
+
+    get "/oauth_clients", API.OauthClientController, :index
+
+    get "/projects/:project_id/oauth_clients",
+        API.OauthClientController,
+        :index
+
+    put "/oauth_clients/:id", API.OauthClientController, :update
+    delete "/oauth_clients/:id", API.OauthClientController, :delete
+
+    get "/projects/:project_id/keychain_credentials",
+        API.KeychainCredentialController,
+        :index
+
+    put "/projects/:project_id/keychain_credentials/:id",
+        API.KeychainCredentialController,
+        :update
+
+    delete "/projects/:project_id/keychain_credentials/:id",
+           API.KeychainCredentialController,
+           :delete
+
     put "/credentials/:id/transfer", API.CredentialTransferController, :update
 
     delete "/credentials/:id/transfer",

@@ -210,6 +210,10 @@ defmodule LightningWeb.API.SentinelSweepTest do
   defp refused_to_a_stranger?(%{verb: :put, path: "/api/credentials/:id"}),
     do: false
 
+  # Anyone who may own one may register an OAuth client under an id.
+  defp refused_to_a_stranger?(%{verb: :put, path: "/api/oauth_clients/:id"}),
+    do: false
+
   defp refused_to_a_stranger?(%{pipeline: pipeline}),
     do: Map.has_key?(@pipelines, pipeline)
 
@@ -298,6 +302,10 @@ defmodule LightningWeb.API.SentinelSweepTest do
   defp expected(%{verb: :post, path: "/api/provision"}, :array),
     do: {403, :forbidden, []}
 
+  # The sweep loads no adaptor catalogue, so a schema can't be looked up yet.
+  defp expected(%{verb: :get, path: "/api/credential_schemas/:name"}, :planted),
+    do: {503, :not_ready, []}
+
   # Only the service account may use the users routes, so a person is refused
   # before the action reads an id or a body.
   defp expected(%{path: path}, attempt)
@@ -356,11 +364,24 @@ defmodule LightningWeb.API.SentinelSweepTest do
     ] or String.contains?(path, ":project_id")
   end
 
+  # Routes on a credential that only its owner (or, for environments, the
+  # service account) may use. Nobody else learns whether an id exists, so a
+  # person hears 403 for any id there.
+  @owner_only_paths [
+    "/api/credentials/:id/scheduled_deletion",
+    "/api/credentials/:id/environments",
+    "/api/credentials/:id/environments/:name",
+    "/api/credentials/:id/transfer"
+  ]
+
   # Only the service account may read every credential, and nobody may delete
   # every one, so a person hears 403 for any id there. A `PUT` may create, so a
   # malformed id there stays 400.
   defp unseen_credential?(%{verb: verb, path: path}),
-    do: path == "/api/credentials/:id" and verb in [:get, :delete]
+    do:
+      (path == "/api/credentials/:id" and verb in [:get, :delete]) or
+        path in @owner_only_paths or
+        (path == "/api/oauth_clients/:id" and verb == :delete)
 
   # Provisioning takes the project to replace from an `id` in the query, which
   # the sweep plants, so its path has no real id to find either.

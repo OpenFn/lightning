@@ -14,6 +14,7 @@ defmodule Lightning.Credentials do
   alias Lightning.Accounts
   alias Lightning.Accounts.User
   alias Lightning.Accounts.UserNotifier
+  alias Lightning.Adaptors.PackageName
   alias Lightning.AuthProviders.OauthHTTPClient
   alias Lightning.Credentials
   alias Lightning.Credentials.Audit
@@ -760,6 +761,59 @@ defmodule Lightning.Credentials do
   end
 
   def check_catalogue(_schema_name), do: :ok
+
+  @doc """
+  The credential types a credential may take: every adaptor in the catalogue
+  that publishes a credential schema, and `raw`, sorted by name. Each has its
+  package name and a title, which is the adaptor's short name.
+
+  `{:error, :not_ready}` while the catalogue can't answer.
+  """
+  @spec list_credential_schemas() :: {:ok, [map()]} | {:error, :not_ready}
+  def list_credential_schemas do
+    case Lightning.Adaptors.packages() do
+      {:ok, packages} ->
+        adaptors =
+          for %{has_schema: true, name: name} <- packages,
+              do: %{
+                name: name,
+                title: PackageName.short_name(name)
+              }
+
+        {:ok,
+         Enum.sort_by([%{name: "raw", title: "Raw JSON"} | adaptors], & &1.name)}
+
+      {:error, _not_ready} ->
+        {:error, :not_ready}
+    end
+  end
+
+  @doc """
+  One credential type's JSON Schema, as the adaptor publishes it, by package
+  name or short name. `raw` takes any object, so it has none.
+  """
+  @spec get_credential_schema(String.t()) ::
+          {:ok, map()} | {:error, :not_found | :not_ready}
+  def get_credential_schema("raw"),
+    do: {:ok, %{name: "raw", title: "Raw JSON", schema: nil}}
+
+  def get_credential_schema(name) when is_binary(name) do
+    with {:ok, resolved} <- Lightning.Adaptors.resolve_name(name),
+         :ok <- if(resolved == "oauth", do: {:error, :not_found}, else: :ok),
+         {:ok, json} <- Lightning.Adaptors.schema(resolved),
+         {:ok, schema} <- Jason.decode(json) do
+      {:ok,
+       %{
+         name: resolved,
+         title: PackageName.short_name(resolved),
+         schema: schema
+       }}
+    else
+      {:error, :not_found} -> {:error, :not_found}
+      {:error, %Jason.DecodeError{}} -> {:error, :not_found}
+      {:error, _not_ready} -> {:error, :not_ready}
+    end
+  end
 
   @doc """
   Creates a credential schema from credential json schema.
