@@ -100,7 +100,11 @@ defmodule LightningWeb.API.RepoConnectionController do
           |> render_connection(repo_connection)
 
         error ->
-          refusal(error, under)
+          # Another request connected the project since the lookup. Rerun the
+          # request so it reconnects that connection.
+          if VersionControl.get_repo_connection_for_project(project.id),
+            do: update(conn, conn.params),
+            else: refusal(error, under)
       end
     end
   end
@@ -121,10 +125,16 @@ defmodule LightningWeb.API.RepoConnectionController do
 
       case VersionControl.reconfigure_github_connection(existing, params, user) do
         :ok ->
-          {:ok, repo_connection} =
-            VersionControl.fetch_repo_connection_for_project(existing.project_id)
+          # Another request may have disconnected the project meanwhile.
+          case VersionControl.fetch_repo_connection_for_project(
+                 existing.project_id
+               ) do
+            {:ok, %{id: id} = repo_connection} when id == existing.id ->
+              render_connection(conn, repo_connection)
 
-          render_connection(conn, repo_connection)
+            _gone ->
+              {:error, :concurrent_edit}
+          end
 
         error ->
           refusal(error, under)
@@ -142,13 +152,23 @@ defmodule LightningWeb.API.RepoConnectionController do
     with {:ok, project} <- project(conn, @write),
          {:ok, repo_connection} <-
            VersionControl.fetch_repo_connection_for_project(project.id),
-         {:ok, _deleted} <-
-           VersionControl.remove_github_connection(
-             repo_connection,
-             conn.assigns.current_resource,
-             delete_files: false
-           ) do
+         {:ok, _deleted} <- remove(conn, repo_connection) do
       send_resp(conn, :no_content, "")
+    end
+  end
+
+  defp remove(conn, repo_connection) do
+    case VersionControl.remove_github_connection(
+           repo_connection,
+           conn.assigns.current_resource,
+           delete_files: false
+         ) do
+      {:ok, deleted} ->
+        {:ok, deleted}
+
+      # Another request deleted it since the lookup.
+      {:error, :delete_repo_connection, _changeset, _changes} ->
+        {:error, :concurrent_edit}
     end
   end
 
@@ -265,6 +285,8 @@ defmodule LightningWeb.API.RepoConnectionController do
   end
 
   defp refusal({:error, %Message{}}, _under), do: {:error, :exceeds_limit}
+
+  defp refusal({:error, :concurrent_edit} = stale, _under), do: stale
 
   # The export pre-flight refuses a project whose names collide in the spec.
   defp refusal({:error, message}, _under) when is_binary(message),

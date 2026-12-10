@@ -435,7 +435,10 @@ defmodule Lightning.VersionControl do
   """
   def remove_github_connection(repo_connection, user, opts \\ []) do
     Multi.new()
-    |> Multi.delete(:delete_repo_connection, repo_connection)
+    |> Multi.delete(:delete_repo_connection, repo_connection,
+      stale_error_field: :id,
+      stale_error_message: "was deleted by another request"
+    )
     |> Multi.insert(
       :audit,
       Audit.repo_connection(repo_connection, :removed, user)
@@ -469,7 +472,8 @@ defmodule Lightning.VersionControl do
   """
   @spec sync_to_github(ProjectRepoConnection.t(), String.t()) ::
           {:ok, ProjectRepoConnection.t()}
-          | {:error, UsageLimiting.message() | map() | binary()}
+          | {:error,
+             UsageLimiting.message() | map() | binary() | :concurrent_edit}
   def sync_to_github(repo_connection, commit_message) do
     with :ok <- initiate_sync(repo_connection, commit_message) do
       record_sync_time(repo_connection, :last_synced_at)
@@ -481,18 +485,20 @@ defmodule Lightning.VersionControl do
   project.
   """
   @spec record_deploy(ProjectRepoConnection.t()) ::
-          {:ok, ProjectRepoConnection.t()} | {:error, term()}
+          {:ok, ProjectRepoConnection.t()} | {:error, :concurrent_edit}
   def record_deploy(repo_connection),
     do: record_sync_time(repo_connection, :last_deployed_at)
 
-  # Keyed on the id, so a connection removed meanwhile updates nothing.
+  # Keyed on the id, so a connection removed meanwhile updates nothing and
+  # answers `:concurrent_edit`.
   defp record_sync_time(%ProjectRepoConnection{id: id} = repo_connection, field) do
     now = DateTime.utc_now()
 
-    from(c in ProjectRepoConnection, where: c.id == ^id)
-    |> Repo.update_all(set: [{field, now}])
-
-    {:ok, Map.put(repo_connection, field, now)}
+    case from(c in ProjectRepoConnection, where: c.id == ^id)
+         |> Repo.update_all(set: [{field, now}]) do
+      {1, _} -> {:ok, Map.put(repo_connection, field, now)}
+      {0, _} -> {:error, :concurrent_edit}
+    end
   end
 
   @doc """
