@@ -153,6 +153,35 @@ defmodule LightningWeb.API.ProjectSettings.DeletingTest do
       assert Repo.get(Project, project.id)
     end
 
+    test "the service account is refused", %{conn: conn, sandbox: sandbox} do
+      {conn, _account} = with_service_account(conn, ["projects:write"])
+
+      conn
+      |> delete(~p"/api/projects/#{sandbox}")
+      |> assert_problem(403, :forbidden, [])
+
+      assert Repo.get(Project, sandbox.id)
+    end
+
+    test "a superuser who isn't a member is refused for the project, and hears 404 or 400 for an id that names none",
+         %{conn: conn, project: project} do
+      superuser = with_pat(conn, insert(:user, role: :superuser))
+
+      superuser
+      |> delete(~p"/api/projects/#{project}")
+      |> assert_problem(403, :forbidden, [])
+
+      superuser
+      |> delete("/api/projects/#{Ecto.UUID.generate()}")
+      |> assert_problem(404, :not_found, [])
+
+      superuser
+      |> delete("/api/projects/not-a-uuid")
+      |> assert_problem(400, :invalid_parameter, [
+        not_a_uuid_entry(%{"path" => "id"})
+      ])
+    end
+
     test "an editor of the sandbox is refused", %{conn: conn, sandbox: sandbox} do
       editor = insert(:user)
       insert(:project_user, project: sandbox, user: editor, role: :editor)

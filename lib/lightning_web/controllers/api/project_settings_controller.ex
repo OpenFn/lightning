@@ -142,6 +142,11 @@ defmodule LightningWeb.API.ProjectSettingsController do
       {:ok, %Project{parent_id: nil} = project} ->
         schedule_deletion(conn, project)
 
+      # Deleting a sandbox needs a person: `Sandboxes.delete_sandbox/2` takes
+      # no service account yet.
+      {:ok, _sandbox} when not is_struct(scope.actor, User) ->
+        {:error, :forbidden}
+
       {:ok, sandbox} ->
         delete_sandbox(conn, sandbox)
 
