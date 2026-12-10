@@ -93,13 +93,13 @@ defmodule LightningWeb.API.ProjectMembers.AddingTest do
              [
                %{
                  "pointer" => "#/role",
-                 "code" => "invalid",
+                 "code" => "not_allowed",
                  "detail" => "is invalid"
                },
                %{
                  "pointer" => "#/colour",
                  "code" => "unknown_key",
-                 "detail" => "is not a key this route accepts"
+                 "detail" => "is not accepted"
                }
              ]},
             {%{},

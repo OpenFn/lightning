@@ -11,7 +11,14 @@ defmodule LightningWeb.API.ProjectMembers.InvitingTest do
 
   setup %{conn: conn} do
     admin = insert(:user)
-    project = insert(:project, project_users: [%{user: admin, role: :admin}])
+
+    project =
+      insert(:project,
+        project_users: [
+          %{user: insert(:user), role: :owner},
+          %{user: admin, role: :admin}
+        ]
+      )
 
     {:ok,
      conn: put_req_header(conn, "accept", "application/json"),
@@ -110,7 +117,7 @@ defmodule LightningWeb.API.ProjectMembers.InvitingTest do
         %{
           "pointer" => "#/password",
           "code" => "unknown_key",
-          "detail" => "is not a key this route accepts"
+          "detail" => "is not accepted"
         }
       ])
 
