@@ -230,6 +230,10 @@ defmodule LightningWeb.Router do
         API.WorkflowPortabilityController,
         :export
 
+    post "/projects/:project_id/workflows/:id/github-syncs",
+         API.GithubSyncController,
+         :create
+
     post "/projects/:project_id/workflows/:id/copies",
          API.WorkflowPortabilityController,
          :copy

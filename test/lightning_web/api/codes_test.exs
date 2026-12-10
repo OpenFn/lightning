@@ -54,6 +54,7 @@ defmodule LightningWeb.API.CodesTest do
       scheduled_for_deletion:
         {409, "This is scheduled for deletion. Cancel the deletion first."},
       id_taken: {409, "The id is already in use."},
+      not_connected: {409, "This project is not connected to a GitHub repo."},
       no_changes: {409, "The sandbox has no changes to promote."},
       not_a_sandbox: {409, "Only a sandbox can be merged."},
       target_diverged:
@@ -79,6 +80,7 @@ defmodule LightningWeb.API.CodesTest do
       too_many_requests: {429, "Too many requests. Try again later."},
       internal: {500, "Something went wrong."},
       not_implemented: {501, "This is not available on this instance."},
+      github_refused: {502, "GitHub refused the sync, or could not be reached."},
       bad_gateway: {502, "The channel could not reach its destination."},
       service_unavailable: {503, "Try again shortly."},
       not_ready: {503, "This is not ready yet. Try again shortly."},
