@@ -43,7 +43,9 @@ defmodule LightningWeb.API.MembershipController do
   def delete(conn, _params) do
     actor = conn.assigns.current_resource
 
-    with {:ok, project_user} <-
+    # Decided before the lookup, since it needs no record.
+    with :ok <- person(actor),
+         {:ok, project_user} <-
            Target.in_project(
              conn.assigns.scope,
              Request.param(conn, "project_id"),
@@ -66,8 +68,8 @@ defmodule LightningWeb.API.MembershipController do
     end
   end
 
-  defp removable(%ProjectUser{}, actor) when not is_struct(actor, User),
-    do: {:error, :forbidden}
+  defp person(%User{}), do: :ok
+  defp person(_service_account), do: {:error, :forbidden}
 
   defp removable(%ProjectUser{role: :owner}, _actor), do: {:error, :forbidden}
 
