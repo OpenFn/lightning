@@ -81,6 +81,24 @@ defmodule LightningWeb.API.CollectionControllerTest do
       assert audit.actor_id == account.uuid
     end
 
+    test "takes a name another project's collection has", %{
+      conn: conn,
+      project: project
+    } do
+      insert(:collection, name: "patients")
+      id = Ecto.UUID.generate()
+
+      conn = put_collection(conn, project.id, id, %{"name" => "patients"})
+
+      assert json_response(conn, 201) == %{
+               "data" => %{
+                 "id" => id,
+                 "project_id" => project.id,
+                 "name" => "patients"
+               }
+             }
+    end
+
     test "re-sending what is stored answers 200 and records nothing", %{
       conn: conn,
       project: project
