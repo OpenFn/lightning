@@ -305,6 +305,11 @@ defmodule LightningWeb.API.SentinelSweepTest do
               attempt in [:planted, :array],
        do: @forbidden
 
+  # Publishing a template is for support users only, so a member is refused
+  # before the action reads the body.
+  defp expected(%{path: "/api/workflows/:workflow_id/template"}, :array),
+    do: @forbidden
+
   defp expected(%{pipeline: [:session_api], verb: verb, path: path}, _attempt),
     do: Map.fetch!(@session_api, {verb, path})
 
@@ -352,7 +357,11 @@ defmodule LightningWeb.API.SentinelSweepTest do
       "/api/workflows/:id",
       "/api/jobs/:id",
       "/api/runs/:id",
-      "/api/work_orders/:id"
+      "/api/work_orders/:id",
+      "/api/workflows/:workflow_id/snapshots",
+      "/api/workflows/:workflow_id/snapshots/:snapshot_id",
+      "/api/workflows/:workflow_id/versions",
+      "/api/workflows/:workflow_id/template"
     ] or String.contains?(path, ":project_id")
   end
 

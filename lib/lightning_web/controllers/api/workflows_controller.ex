@@ -83,12 +83,12 @@ defmodule LightningWeb.API.WorkflowsController do
   use LightningWeb, :controller
 
   alias Ecto.Changeset
+  alias Lightning.WebhookAuthMethods
   alias Lightning.Workflows
   alias Lightning.Workflows.GraphRules
   alias Lightning.Workflows.Presence
   alias Lightning.Workflows.Workflow
   alias Lightning.Workflows.WorkflowUsageLimiter
-  alias Lightning.WebhookAuthMethods
   alias Lightning.Workflows.YamlFormat
   alias Lightning.WorkflowTemplates
   alias LightningWeb.API.Errors
