@@ -183,6 +183,7 @@ with 403 `forbidden`.
 | `PUT`    | `/api/projects/:id`                                      | Creates or replaces a project                                 | `projects:write`                |
 | `DELETE` | `/api/projects/:id`                                      | Schedules a project or sandbox for deletion                   | `projects:write`                |
 | `DELETE` | `/api/projects/:id/scheduled_deletion`                   | Restores a sandbox scheduled for deletion                     | `projects:write`                |
+| `PUT`    | `/api/projects/:id/environment`                          | Chooses the environment a sandbox's runs use                  | `projects:write`                |
 | `GET`    | `/api/projects/:project_id/sandboxes`                    | Lists a project's sandboxes                                   | `projects:write`                |
 | `PUT`    | `/api/projects/:project_id/sandboxes/:id`                | Creates a sandbox                                             | `projects:write`                |
 | `POST`   | `/api/projects/:project_id/sandboxes/:id/merge_previews` | Previews a sandbox merge                                      | `projects:write`                |

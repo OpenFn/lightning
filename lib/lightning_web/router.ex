@@ -138,6 +138,7 @@ defmodule LightningWeb.Router do
     get "/projects/:id", API.ProjectController, :show
     put "/projects/:id", API.ProjectController, :update
     delete "/projects/:id", API.ProjectController, :delete
+    put "/projects/:id/environment", API.ProjectController, :choose_environment
 
     delete "/projects/:id/scheduled_deletion",
            API.ProjectController,

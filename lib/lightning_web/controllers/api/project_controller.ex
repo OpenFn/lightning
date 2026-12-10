@@ -77,6 +77,10 @@ defmodule LightningWeb.API.ProjectController do
        {:sandboxes, :cancel_scheduled_deletion}
        when action == :cancel_deletion
 
+  plug AuthorizeAction,
+       {:sandboxes, :choose_environment}
+       when action == :choose_environment
+
   @accepted [:name, :description, :color, :members]
   @member_types %{email: :string, role: ProjectUser.RolesEnum}
 
@@ -334,6 +338,49 @@ defmodule LightningWeb.API.ProjectController do
       render_project(conn, sandbox)
     end
   end
+
+  @doc """
+  Chooses the environment a sandbox's runs use: the credential environment
+  its jobs resolve their secrets in. Body: `{"env": "staging"}`, a short slug.
+  Editors and above on the sandbox may choose. A top-level project always runs
+  in `main`, so the policy refuses it (403). Answers 200 with the sandbox.
+  """
+  @spec choose_environment(Plug.Conn.t(), map()) ::
+          Plug.Conn.t() | {:error, term()}
+  def choose_environment(conn, _params) do
+    scope = conn.assigns.scope
+
+    with {:ok, sandbox} <-
+           Target.project(
+             scope,
+             Request.param(conn, "id"),
+             {:sandboxes, :choose_environment}
+           ),
+         {:ok, entries} <- Request.check(conn, nil, [:env]),
+         changeset =
+           {%{}, %{env: :string}}
+           |> cast(conn.body_params, [:env])
+           |> validate_required([:env]),
+         changeset =
+           Project.changeset(sandbox, changeset.changes)
+           |> merge_errors(changeset),
+         :ok <- Errors.refuse(entries ++ Errors.from_changeset(changeset)),
+         {:ok, sandbox} <-
+           Projects.update_project(
+             sandbox,
+             %{env: get_change(changeset, :env)},
+             scope.actor
+           ) do
+      render_project(conn, sandbox)
+    end
+  end
+
+  defp merge_errors(changeset, request),
+    do: %{
+      changeset
+      | errors: request.errors ++ changeset.errors,
+        valid?: changeset.valid? and request.valid?
+    }
 
   defp scheduled(%Project{scheduled_deletion: nil}), do: {:error, :not_found}
   defp scheduled(%Project{}), do: :ok

@@ -38,6 +38,7 @@ defmodule Lightning.Policies.Sandboxes do
           | :provision_sandbox
           | :merge_sandbox
           | :cancel_scheduled_deletion
+          | :choose_environment
 
   # The only two actions whose subject is not the sandbox being acted on:
   # provisioning names the parent to build under, merging names the project to
@@ -184,6 +185,17 @@ defmodule Lightning.Policies.Sandboxes do
       (Scope.holds_role?(scope, [:owner, :admin]) or
          has_root_project_permission?(sandbox, user))
   end
+
+  # Which environment a sandbox's runs use is an editor's choice, as running
+  # them is. Only a sandbox has one to choose: a root project runs in `main`.
+  defp user_rule(
+         :choose_environment,
+         %Scope{actor: %User{}} = scope,
+         %Project{} = sandbox
+       ),
+       do:
+         not is_nil(sandbox.parent_id) and
+           Scope.holds_role?(scope, [:owner, :admin, :editor])
 
   defp user_rule(action, %Scope{actor: %User{} = user}, %Project{} = subject),
     do: authorize(action, user, subject)
