@@ -15,6 +15,8 @@ defmodule LightningWeb.API.OauthClientController do
   """
   use LightningWeb, :controller
 
+  import LightningWeb.API.Helpers, only: [pagination_links: 3]
+
   alias Lightning.Accounts.User
   alias Lightning.OauthClients
   alias Lightning.Policies.ProjectUsers
@@ -25,8 +27,6 @@ defmodule LightningWeb.API.OauthClientController do
   alias LightningWeb.API.Request
   alias LightningWeb.API.Target
   alias LightningWeb.Plugs.AuthorizeAction
-
-  import LightningWeb.API.Helpers, only: [pagination_links: 3]
 
   action_fallback FallbackController
 
@@ -204,11 +204,7 @@ defmodule LightningWeb.API.OauthClientController do
   # holds so they are kept, and those left out marked for deletion. Only new
   # links need the caller to be an editor or above in the project.
   defp links(%{"project_ids" => ids}, target, scope) when is_list(ids) do
-    held =
-      case target do
-        :new -> %{}
-        client -> Map.new(client.project_oauth_clients, &{&1.project_id, &1.id})
-      end
+    held = held_links(target)
 
     shaped =
       ids
@@ -219,46 +215,10 @@ defmodule LightningWeb.API.OauthClientController do
 
     new_ids = for {_i, {:ok, id}} <- shaped, not Map.has_key?(held, id), do: id
     scopes = Scope.fetch_all(scope, new_ids)
-
-    entries =
-      Enum.flat_map(shaped, fn
-        {index, {:ok, id}} ->
-          cond do
-            Map.has_key?(held, id) ->
-              []
-
-            is_nil(scopes[id]) ->
-              [link_entry(index, Errors.not_visible())]
-
-            true ->
-              link_refusal(index, scopes[id])
-          end
-
-        {index, {:error, _invalid}} ->
-          [link_entry(index, Errors.not_visible())]
-      end)
-
+    entries = Enum.flat_map(shaped, &shaped_entries(&1, held, scopes))
     kept = Enum.uniq(for {_i, {:ok, id}} <- shaped, do: id)
 
-    links =
-      Enum.map(kept, fn project_id ->
-        case held do
-          %{^project_id => link_id} ->
-            %{"id" => link_id, "project_id" => project_id}
-
-          _ ->
-            %{"project_id" => project_id}
-        end
-      end) ++
-        for {project_id, link_id} <- held,
-            project_id not in kept,
-            do: %{
-              "id" => link_id,
-              "project_id" => project_id,
-              "delete" => "true"
-            }
-
-    {entries, links}
+    {entries, kept_links(kept, held) ++ dropped_links(kept, held)}
   end
 
   defp links(%{"project_ids" => _not_a_list}, _target, _scope),
@@ -288,6 +248,40 @@ defmodule LightningWeb.API.OauthClientController do
           )
         ]
     end
+  end
+
+  defp held_links(:new), do: %{}
+
+  defp held_links(client),
+    do: Map.new(client.project_oauth_clients, &{&1.project_id, &1.id})
+
+  defp shaped_entries({index, {:error, _invalid}}, _held, _scopes),
+    do: [link_entry(index, Errors.not_visible())]
+
+  defp shaped_entries({index, {:ok, id}}, held, scopes) do
+    cond do
+      Map.has_key?(held, id) -> []
+      is_nil(scopes[id]) -> [link_entry(index, Errors.not_visible())]
+      true -> link_refusal(index, scopes[id])
+    end
+  end
+
+  defp kept_links(kept, held) do
+    Enum.map(kept, fn project_id ->
+      case held do
+        %{^project_id => link_id} ->
+          %{"id" => link_id, "project_id" => project_id}
+
+        _ ->
+          %{"project_id" => project_id}
+      end
+    end)
+  end
+
+  defp dropped_links(kept, held) do
+    for {project_id, link_id} <- held,
+        project_id not in kept,
+        do: %{"id" => link_id, "project_id" => project_id, "delete" => "true"}
   end
 
   defp link_entry(index, error), do: Errors.entry([:project_ids, index], error)

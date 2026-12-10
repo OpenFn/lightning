@@ -14,6 +14,7 @@ defmodule Lightning.Credentials do
   alias Lightning.Accounts
   alias Lightning.Accounts.User
   alias Lightning.Accounts.UserNotifier
+  alias Lightning.Adaptors.PackageName
   alias Lightning.AuthProviders.OauthHTTPClient
   alias Lightning.Credentials
   alias Lightning.Credentials.Audit
@@ -334,6 +335,12 @@ defmodule Lightning.Credentials do
     end
   end
 
+  defp link_attrs(%{project_id: project_id} = link, project_id),
+    do: %{"id" => link.id, "project_id" => project_id, "delete" => "true"}
+
+  defp link_attrs(link, _unlinked_project_id),
+    do: %{"id" => link.id, "project_id" => link.project_id}
+
   @doc """
   The names of a credential's environments, with when each was set, ordered
   by name. The encrypted bodies are not loaded.
@@ -421,14 +428,7 @@ defmodule Lightning.Credentials do
 
     if Enum.any?(credential.project_credentials, &(&1.project_id == project_id)) do
       links =
-        Enum.map(credential.project_credentials, fn link ->
-          %{"id" => link.id, "project_id" => link.project_id}
-          |> then(fn attrs ->
-            if link.project_id == project_id,
-              do: Map.put(attrs, "delete", "true"),
-              else: attrs
-          end)
-        end)
+        Enum.map(credential.project_credentials, &link_attrs(&1, project_id))
 
       do_update_credential(credential, %{"project_credentials" => links}, actor)
     else
@@ -873,7 +873,7 @@ defmodule Lightning.Credentials do
             name not in @oauth_adaptors,
             do: %{
               name: name,
-              title: Lightning.Adaptors.PackageName.short_name(name)
+              title: PackageName.short_name(name)
             }
 
       {:ok,
@@ -905,7 +905,7 @@ defmodule Lightning.Credentials do
       {:ok,
        %{
          name: resolved,
-         title: Lightning.Adaptors.PackageName.short_name(resolved),
+         title: PackageName.short_name(resolved),
          schema: schema
        }}
     else

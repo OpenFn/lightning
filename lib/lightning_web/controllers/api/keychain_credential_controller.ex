@@ -15,6 +15,8 @@ defmodule LightningWeb.API.KeychainCredentialController do
   """
   use LightningWeb, :controller
 
+  import LightningWeb.API.Helpers, only: [pagination_links: 3]
+
   alias Lightning.Credentials
   alias LightningWeb.API.Errors
   alias LightningWeb.API.FallbackController
@@ -22,8 +24,6 @@ defmodule LightningWeb.API.KeychainCredentialController do
   alias LightningWeb.API.Request
   alias LightningWeb.API.Target
   alias LightningWeb.Plugs.AuthorizeAction
-
-  import LightningWeb.API.Helpers, only: [pagination_links: 3]
 
   action_fallback FallbackController
 
