@@ -248,6 +248,46 @@ defmodule Lightning.Collections do
     end
   end
 
+  @doc """
+  Deletes `collection` and every item in it, recording `actor` as having
+  deleted it.
+
+  Returns `{:error, :concurrent_edit}` when another request deleted the
+  collection while this one ran.
+  """
+  @spec delete_collection(Collection.t(), Lightning.Actor.t()) ::
+          {:ok, Collection.t()} | {:error, :concurrent_edit}
+  def delete_collection(%Collection{} = collection, actor) do
+    Multi.new()
+    |> Multi.run(:limiter, fn _repo, _changes ->
+      :ok =
+        CollectionHook.handle_delete(
+          collection.project_id,
+          collection.byte_size_sum
+        )
+
+      {:ok, nil}
+    end)
+    |> Multi.delete(:delete, collection, stale_error_field: :id)
+    |> Multi.insert(:audit, fn _changes ->
+      Audit.event("deleted", collection.id, actor, %{
+        before: %{name: collection.name, project_id: collection.project_id},
+        after: nil
+      })
+    end)
+    |> Repo.transaction()
+    |> case do
+      {:ok, %{delete: collection}} ->
+        {:ok, collection}
+
+      {:error, :delete, %Changeset{errors: [id: {_, stale: true}]}, _} ->
+        {:error, :concurrent_edit}
+
+      {:error, :audit, changeset, _changes} ->
+        raise Ecto.InvalidChangesetError, action: :insert, changeset: changeset
+    end
+  end
+
   @spec delete_collection(Ecto.UUID.t()) ::
           {:ok, Collection.t()}
           | {:error, Ecto.Changeset.t()}

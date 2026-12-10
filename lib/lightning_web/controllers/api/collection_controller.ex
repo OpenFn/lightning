@@ -5,8 +5,10 @@ defmodule LightningWeb.API.CollectionController do
 
       GET /api/projects/:project_id/collections/:id
       PUT /api/projects/:project_id/collections/:id  {"name": "patients"}
+      DELETE /api/projects/:project_id/collections/:id
 
-  Both answer `{"data": {"id", "project_id", "name"}}`.
+  `GET` and `PUT` answer `{"data": {"id", "project_id", "name"}}`. `DELETE`
+  answers 204 with no body.
   """
   use LightningWeb, :controller
 
@@ -25,8 +27,13 @@ defmodule LightningWeb.API.CollectionController do
        {:collections, :manage_collection}
        when action in [:show, :update]
 
+  plug AuthorizeAction,
+       {:collections, :delete_collection}
+       when action in [:delete]
+
   @accepted [:id, :name]
   @manage_collection {:collections, :manage_collection}
+  @delete_collection {:collections, :delete_collection}
 
   @spec show(Plug.Conn.t(), map()) :: Plug.Conn.t() | {:error, term()}
   def show(conn, _params) do
@@ -71,6 +78,29 @@ defmodule LightningWeb.API.CollectionController do
         :new -> create(conn, project, id, attrs, entries)
         collection -> rename(conn, collection, attrs, entries)
       end
+    end
+  end
+
+  @doc """
+  Deletes the path's collection in the path's project, with every item in it,
+  recording the caller. A collection in another project counts as missing.
+  """
+  @spec delete(Plug.Conn.t(), map()) :: Plug.Conn.t() | {:error, term()}
+  def delete(conn, _params) do
+    with {:ok, collection} <-
+           Target.in_project(
+             conn.assigns.scope,
+             Request.param(conn, "project_id"),
+             @delete_collection,
+             Request.param(conn, "id"),
+             &Collections.get_collection_for_project/2
+           ),
+         {:ok, _deleted} <-
+           Collections.delete_collection(
+             collection,
+             conn.assigns.current_resource
+           ) do
+      send_resp(conn, :no_content, "")
     end
   end
 

@@ -130,7 +130,7 @@ defmodule LightningWeb.API.RouteGrantsTest do
       refute Lightning.Repo.get(Lightning.Projects.Project, missing)
     end
 
-    test "collections:write is needed to read or write a collection through the API",
+    test "collections:write is needed to read, write or delete a collection through the API",
          %{project: project} = ctx do
       collection = insert(:collection, project: project)
       missing = Ecto.UUID.generate()
@@ -150,6 +150,14 @@ defmodule LightningWeb.API.RouteGrantsTest do
               caller,
               ~p"/api/projects/#{project.id}/collections/#{missing}",
               ~s({"name": "patients"})
+            ),
+            delete(
+              caller,
+              ~p"/api/projects/#{project.id}/collections/#{collection.id}"
+            ),
+            delete(
+              caller,
+              ~p"/api/projects/#{project.id}/collections/#{missing}"
             )
           ],
           "collections:write"
@@ -157,6 +165,7 @@ defmodule LightningWeb.API.RouteGrantsTest do
       end
 
       refute Lightning.Repo.get(Lightning.Collections.Collection, missing)
+      assert Lightning.Repo.reload(collection)
     end
 
     test "credentials:write is needed to list, read, create, replace or delete a credential",
