@@ -11,7 +11,37 @@ defmodule Lightning.Auditing do
   alias Lightning.VersionControl.ProjectRepoConnection
   alias Lightning.Workflows.Trigger
 
-  def list_all(params \\ %{}) do
+  @filter_types %{
+    item_type: :string,
+    item_id: Ecto.UUID,
+    actor_id: Ecto.UUID,
+    event: :string,
+    inserted_after: :utc_datetime,
+    inserted_before: :utc_datetime
+  }
+
+  @doc """
+  A page of audit events, newest first, filtered by any of `item_type`,
+  `item_id`, `actor_id`, `event`, `inserted_after` and `inserted_before`
+  (inclusive and exclusive bounds). A filter that can't be read is an
+  `{:error, changeset}` with an error at its key; the applied filters come back
+  beside the page.
+  """
+  @spec paginate_events(map()) ::
+          {:ok, {Scrivener.Page.t(), map()}} | {:error, Ecto.Changeset.t()}
+  def paginate_events(params) do
+    with {:ok, filters} <-
+           {%{}, @filter_types}
+           |> Ecto.Changeset.cast(params, Map.keys(@filter_types),
+             empty_values: []
+           )
+           |> Ecto.Changeset.apply_action(:validate) do
+      page = list_all(Map.take(params, ["page", "page_size"]), filters)
+      {:ok, {page, filters}}
+    end
+  end
+
+  def list_all(params \\ %{}, filters \\ %{}) do
     from(a in Audit,
       left_join: p in ProjectRepoConnection,
       on: p.id == a.actor_id and a.actor_type == :project_repo_connection,
@@ -20,11 +50,20 @@ defmodule Lightning.Auditing do
       left_join: u in User,
       on: u.id == a.actor_id and a.actor_type == :user,
       select: %{audit: a, user: u, trigger: t, project_repo_connection: p},
-      order_by: [desc: a.inserted_at]
+      order_by: [desc: a.inserted_at, desc: a.id]
     )
+    |> filter_events(filters)
     |> Repo.paginate(params)
     |> then(fn %{entries: entries} = result ->
       Map.put(result, :entries, Enum.map(entries, &assign_actor_display/1))
+    end)
+  end
+
+  defp filter_events(query, filters) do
+    Enum.reduce(filters, query, fn
+      {:inserted_after, at}, query -> where(query, [a], a.inserted_at >= ^at)
+      {:inserted_before, at}, query -> where(query, [a], a.inserted_at < ^at)
+      {field, value}, query -> where(query, [a], field(a, ^field) == ^value)
     end)
   end
 

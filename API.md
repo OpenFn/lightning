@@ -197,6 +197,7 @@ with 403 `forbidden`.
 | `PUT`    | `/api/projects/:project_id/collections/:id` | Creates or replaces a collection                              | `collections:write`             |
 | `DELETE` | `/api/projects/:project_id/collections/:id` | Deletes a collection and its items                            | `collections:write`             |
 | `GET`    | `/api/collections`                          | Lists every collection on the instance                        | `collections:write`             |
+| `GET`    | `/api/audit_events`                         | Lists the instance's audit trail                              | `audit:read`                    |
 
 ### Credentials
 

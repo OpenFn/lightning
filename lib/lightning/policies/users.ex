@@ -18,6 +18,7 @@ defmodule Lightning.Policies.Users do
           | :read_users
           | :write_users
           | :read_own_account
+          | :read_audit_events
 
   @spec authorize(actions(), User.t() | Scope.t(), any()) ::
           boolean() | {:error, Decision.insufficient_scope()}
@@ -29,6 +30,10 @@ defmodule Lightning.Policies.Users do
       when action in [:read_users, :write_users],
       do:
         Decision.instance(scope, nil, grant(action), Scope.instance_wide?(scope))
+
+  # The instance's audit trail is for its administrators.
+  def authorize(:read_audit_events, %Scope{} = scope, _subject),
+    do: Decision.instance(scope, nil, "audit:read", Scope.instance_wide?(scope))
 
   # Only a person has an account of their own, so anyone else is refused
   # whatever its token carries. No grant is named: a person holds every grant,

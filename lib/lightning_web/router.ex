@@ -183,6 +183,8 @@ defmodule LightningWeb.Router do
 
     get "/collections", API.CollectionController, :index
 
+    get "/audit_events", API.AuditEventController, :index
+
     resources "/workflows", API.WorkflowsController, only: [:index, :show]
     resources "/jobs", API.JobController, only: [:index, :show]
     resources "/work_orders", API.WorkOrdersController, only: [:index, :show]
