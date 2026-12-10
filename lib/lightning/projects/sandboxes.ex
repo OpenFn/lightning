@@ -271,6 +271,74 @@ defmodule Lightning.Projects.Sandboxes do
   end
 
   @doc """
+  Merges a sandbox into a project in its workspace the whole way the API does
+  it: a GitHub-connected target is synced to its repo before and after, every
+  workflow open in the target's editor is reset to the merged version, and the
+  sandbox is then scheduled for deletion.
+
+  Refuses with `{:error, :target_diverged, names}` when the target changed
+  since the sandbox was made, naming the workflows that did, unless
+  `opts.allow_diverged` is `true`. Other options are `merge/4`'s.
+
+  Returns `{:ok, updated_target, scheduled_sandbox}` or `merge/4`'s error.
+  """
+  @spec merge_and_retire(Project.t(), Project.t(), User.t(), map()) ::
+          {:ok, Project.t(), Project.t()}
+          | {:error, :target_diverged, [String.t()]}
+          | {:error, merge_error()}
+  def merge_and_retire(
+        %Project{} = source,
+        %Project{} = target,
+        %User{} = actor,
+        opts \\ %{}
+      ) do
+    diverged =
+      if Map.get(opts, :allow_diverged, false),
+        do: [],
+        else: MergeProjects.diverged_workflows(source, target)
+
+    if diverged == [] do
+      sync_to_github(target, "pre-merge commit")
+
+      opts =
+        opts
+        |> Map.drop([:allow_diverged])
+        |> Map.put(:reconcile_collaboration, true)
+
+      with {:ok, updated_target} <- merge(source, target, actor, opts) do
+        sync_to_github(target, "Merged sandbox #{source.name}")
+        Lightning.Projects.SandboxPromExPlugin.fire_sandbox_merged_event()
+
+        {:ok, scheduled} = do_schedule_sandbox_deletion(source)
+        {:ok, updated_target, scheduled}
+      end
+    else
+      {:error, :target_diverged, diverged}
+    end
+  end
+
+  defp sync_to_github(project, message) do
+    case Lightning.VersionControl.get_repo_connection_for_project(project.id) do
+      nil ->
+        :ok
+
+      repo_connection ->
+        Lightning.VersionControl.initiate_sync(repo_connection, message)
+    end
+  end
+
+  @doc """
+  The projects a sandbox may merge into: those in its workspace, other than
+  itself and its own sandboxes, that aren't scheduled for deletion.
+  """
+  @spec mergeable_target?(Project.t(), Project.t()) :: boolean()
+  def mergeable_target?(%Project{} = source, %Project{} = target) do
+    is_nil(target.scheduled_deletion) and target.id != source.id and
+      Lightning.Projects.root_id(target) == Lightning.Projects.root_id(source) and
+      target.id not in Lightning.Projects.descendant_ids([source.id])
+  end
+
+  @doc """
   Merges a sandbox into its target project, in one transaction.
 
   Imports the sandbox's workflows into the target through the provisioner and
@@ -288,6 +356,8 @@ defmodule Lightning.Projects.Sandboxes do
     actor cannot create one in the target.
   * `:skip_collections` - names to leave out. A merge never deletes collections.
   * `:record_release`
+  * `:reconcile_collaboration` - reset every workflow open in the editor to
+    the merged version, dropping unsaved changes. Defaults to `false`.
 
   Returns `{:ok, updated_target}` or `{:error, merge_error}`, typed so callers
   can render copy without reading changesets.
@@ -336,7 +406,11 @@ defmodule Lightning.Projects.Sandboxes do
                target,
                actor,
                merge_doc,
-               [allow_stale: true, reconcile_collaboration: false] ++
+               [
+                 allow_stale: true,
+                 reconcile_collaboration:
+                   Map.get(opts, :reconcile_collaboration, false)
+               ] ++
                  release_import_opts(source, opts, selected_target_ids)
              ),
            :ok <- reject_out_of_project_credentials(target),

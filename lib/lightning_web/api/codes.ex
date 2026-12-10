@@ -34,6 +34,10 @@ defmodule LightningWeb.API.Codes do
        "Another request changed or deleted this record. Fetch it again and retry."},
     in_use: {409, "This has been used by runs and cannot be deleted."},
     protected_member: {409, "This member cannot be removed."},
+    not_a_sandbox: {409, "Only a sandbox can do this."},
+    target_diverged:
+      {409,
+       "The target changed since the sandbox was made. Send meta.allow_diverged to merge anyway."},
     ambiguous_name:
       {409, "More than one collection has this name. Add project_id."},
     export_conflict:
