@@ -39,8 +39,17 @@ defmodule LightningWeb.API.V3.ProjectJSON do
     }
   end
 
-  def render("show.json", %{conn: conn, project: project} = assigns),
-    do: ProjectJSON.show(assigns, &project_url/2, project_url(conn, project))
+  def render("show.json", %{conn: conn, project: project} = assigns) do
+    document =
+      ProjectJSON.show(assigns, &project_url/2, project_url(conn, project))
+
+    # v3 adds when the project is to be purged, `null` unless scheduled.
+    put_in(
+      document,
+      [:data, :attributes, :scheduled_deletion],
+      project.scheduled_deletion
+    )
+  end
 
   defp project_url(conn, project), do: url(conn, ~p"/api/v3/projects/#{project}")
 

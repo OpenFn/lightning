@@ -7,6 +7,12 @@ defmodule LightningWeb.API.CollectionController do
       PUT /api/projects/:project_id/collections/:id  {"name": "patients"}
 
   Both answer `{"data": {"id", "project_id", "name"}}`.
+
+  On `/api/v3` the same routes take and answer a resource document of type
+  `collections`: `PUT` takes `{"data": {"type": "collections", "attributes":
+  {"name": ...}}}` and answers `{"data": {"type", "id", "attributes": {"name"},
+  "relationships": {"project"}}}`. Renaming a collection is a `PUT` on its id
+  with the new name; its items stay.
   """
   use LightningWeb, :controller
 
@@ -21,11 +27,15 @@ defmodule LightningWeb.API.CollectionController do
 
   action_fallback FallbackController
 
+  # First, so every answer from this controller, refusals too, has the
+  # version's view.
+  plug LightningWeb.API.Version, v3: LightningWeb.API.V3.CollectionJSON
+
   plug AuthorizeAction,
        {:collections, :manage_collection}
        when action in [:show, :update]
 
-  @accepted [:id, :name]
+  @accepted [:name]
   @manage_collection {:collections, :manage_collection}
 
   @spec show(Plug.Conn.t(), map()) :: Plug.Conn.t() | {:error, term()}
@@ -54,8 +64,6 @@ defmodule LightningWeb.API.CollectionController do
   """
   @spec update(Plug.Conn.t(), map()) :: Plug.Conn.t() | {:error, term()}
   def update(conn, _params) do
-    body = conn.body_params
-
     with {:ok, project} <-
            Target.project(
              conn.assigns.scope,
@@ -64,12 +72,14 @@ defmodule LightningWeb.API.CollectionController do
            ),
          {:ok, id} <- Request.id(Request.param(conn, "id")),
          {:ok, target} <- update_target(id, project),
-         {:ok, entries} <- Request.check(conn, id, @accepted) do
-      attrs = %{"name" => body["name"]}
+         {:ok, body} <-
+           Request.document(conn, "collections", id: id, attributes: @accepted) do
+      %{entries: entries, attributes_under: under} = body
+      attrs = %{"name" => body.attributes["name"]}
 
       case target do
-        :new -> create(conn, project, id, attrs, entries)
-        collection -> rename(conn, collection, attrs, entries)
+        :new -> create(conn, project, id, attrs, entries, under)
+        collection -> rename(conn, collection, attrs, entries, under)
       end
     end
   end
@@ -82,12 +92,15 @@ defmodule LightningWeb.API.CollectionController do
     end
   end
 
-  defp create(conn, project, id, attrs, entries) do
+  defp create(conn, project, id, attrs, entries, under) do
     attrs = Map.put(attrs, "project_id", project.id)
 
     changeset = Collection.changeset(%Collection{id: id}, attrs)
 
-    with :ok <- Errors.refuse(entries ++ Errors.from_changeset(changeset)) do
+    with :ok <-
+           Errors.refuse(
+             entries ++ Errors.from_changeset(changeset, %{}, under: under)
+           ) do
       case Collections.create_collection(
              attrs,
              conn.assigns.current_resource,
@@ -101,7 +114,7 @@ defmodule LightningWeb.API.CollectionController do
         {:error, %Ecto.Changeset{} = changeset} ->
           if Request.id_taken?(changeset),
             do: update(conn, conn.params),
-            else: {:error, changeset}
+            else: {:error, Errors.problem(changeset, %{}, under: under)}
 
         error ->
           error
@@ -109,10 +122,13 @@ defmodule LightningWeb.API.CollectionController do
     end
   end
 
-  defp rename(conn, collection, attrs, entries) do
+  defp rename(conn, collection, attrs, entries, under) do
     changeset = Collection.rename_changeset(collection, attrs)
 
-    with :ok <- Errors.refuse(entries ++ Errors.from_changeset(changeset)),
+    with :ok <-
+           Errors.refuse(
+             entries ++ Errors.from_changeset(changeset, %{}, under: under)
+           ),
          {:ok, collection} <-
            Collections.update_collection(
              collection,
@@ -120,10 +136,15 @@ defmodule LightningWeb.API.CollectionController do
              conn.assigns.current_resource
            ) do
       render_collection(conn, collection)
+    else
+      {:error, %Ecto.Changeset{} = changeset} ->
+        {:error, Errors.problem(changeset, %{}, under: under)}
+
+      error ->
+        error
     end
   end
 
-  defp render_collection(conn, collection) do
-    json(conn, %{data: Map.take(collection, [:id, :project_id, :name])})
-  end
+  defp render_collection(conn, collection),
+    do: render(conn, "show.json", collection: collection, conn: conn)
 end

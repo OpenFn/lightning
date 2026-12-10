@@ -913,6 +913,44 @@ defmodule Lightning.Projects do
   end
 
   @doc """
+  Removes a collaborator from a project, unlinking from the project the
+  credentials they own, as `delete_project_user!/2` does, but answering the
+  memberships that may not be removed instead of raising.
+
+  Refused with `{:error, :protected_member}`: the owner; the actor's own
+  membership; and, in a sandbox, an admin or owner of its parent project.
+  """
+  @spec remove_project_user(ProjectUser.t(), User.t()) ::
+          {:ok, ProjectUser.t()} | {:error, :protected_member}
+  def remove_project_user(%ProjectUser{} = project_user, %User{} = actor) do
+    project_user = Repo.preload(project_user, [:user, :project])
+
+    protected? =
+      project_user.role == :owner or project_user.user_id == actor.id or
+        (Project.sandbox?(project_user.project) and
+           Lightning.Projects.Sandboxes.parent_admin?(
+             project_user.project,
+             project_user.user
+           ))
+
+    if protected?,
+      do: {:error, :protected_member},
+      else: {:ok, delete_project_user!(project_user, actor)}
+  end
+
+  @doc """
+  The membership `id` in the project `project_id`, for the API's lookup.
+  """
+  @spec fetch_project_user(Ecto.UUID.t(), Ecto.UUID.t()) ::
+          {:ok, ProjectUser.t()} | {:error, :not_found}
+  def fetch_project_user(project_id, id) do
+    case Repo.get_by(ProjectUser, id: id, project_id: project_id) do
+      nil -> {:error, :not_found}
+      project_user -> {:ok, project_user}
+    end
+  end
+
+  @doc """
   Removes a collaborator from a project, revoking their project credentials,
   auditing the removal against `actor` and broadcasting the change.
 

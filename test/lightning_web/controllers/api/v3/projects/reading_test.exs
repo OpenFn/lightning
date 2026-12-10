@@ -233,6 +233,7 @@ defmodule LightningWeb.API.V3.Projects.ReadingTest do
                    "env" => "main",
                    "requires_mfa" => false,
                    "retention_policy" => "retain_all",
+                   "scheduled_deletion" => nil,
                    "inserted_at" => DateTime.to_iso8601(project.inserted_at),
                    "updated_at" => DateTime.to_iso8601(project.updated_at),
                    "members" => [%{"email" => user.email, "role" => "admin"}]
