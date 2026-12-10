@@ -959,6 +959,73 @@ defmodule Lightning.Projects do
   end
 
   @doc """
+  Copies `project` into a new main project that `user` owns, called `name`,
+  or "<name>-copy" when `name` is nil.
+
+  The copy gets the project's description, a copy of each of its workflows
+  (with jobs, triggers and edges; triggers disabled, so it doesn't run beside
+  the original), and an empty collection for each of its collections. It
+  takes no other collaborators, no credentials, no history and no sandboxes.
+
+  All of it is written in one transaction. A refused name answers the project
+  changeset; a workflow that can't be copied rolls everything back.
+  """
+  @spec copy_project(Project.t(), User.t(), String.t() | nil) ::
+          {:ok, Project.t()} | {:error, Ecto.Changeset.t() | term()}
+  def copy_project(%Project{} = project, %User{} = user, name) do
+    attrs = %{
+      "name" => name || "#{project.name}-copy",
+      "description" => project.description
+    }
+
+    Repo.transact(fn ->
+      with {:ok, copy} <- create_own_project(user, attrs),
+           :ok <- copy_workflows(project, copy, user),
+           :ok <- copy_collections(project, copy, user) do
+        {:ok, copy}
+      end
+    end)
+  end
+
+  defp copy_workflows(project, copy, user) do
+    project.id
+    |> Lightning.Workflows.list_project_workflows(
+      include: [:jobs, :triggers, :edges]
+    )
+    |> Enum.reject(& &1.deleted_at)
+    |> Enum.reduce_while(:ok, fn workflow, :ok ->
+      params =
+        workflow
+        |> Lightning.Workflows.copy_params(workflow.name)
+        |> Lightning.Workflows.with_new_ids()
+        |> Map.put("project_id", copy.id)
+
+      %Workflow{}
+      |> Workflow.changeset(params)
+      |> Lightning.Workflows.save_workflow(user)
+      |> case do
+        {:ok, _workflow} -> {:cont, :ok}
+        {:error, reason} -> {:halt, {:error, reason}}
+      end
+    end)
+  end
+
+  defp copy_collections(project, copy, user) do
+    project
+    |> Lightning.Collections.list_project_collections()
+    |> Enum.reduce_while(:ok, fn collection, :ok ->
+      case Lightning.Collections.create_collection(
+             %{"name" => collection.name, "project_id" => copy.id},
+             user
+           ) do
+        {:ok, _collection} -> {:cont, :ok}
+        {:error, reason} -> {:halt, {:error, reason}}
+        {:error, reason, _message} -> {:halt, {:error, reason}}
+      end
+    end)
+  end
+
+  @doc """
   Removes a collaborator from their project, unlinking the credentials they
   own from it, and answers instead of raising when the removal isn't allowed.
 

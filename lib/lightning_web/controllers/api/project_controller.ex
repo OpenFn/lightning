@@ -77,6 +77,10 @@ defmodule LightningWeb.API.ProjectController do
        {:project_users, :edit_project}
        when action == :merge
 
+  plug AuthorizeAction,
+       {:project_users, :copy_project}
+       when action == :copy
+
   @accepted [:name, :description, :members]
   @member_types %{email: :string, role: ProjectUser.RolesEnum}
 
@@ -289,6 +293,57 @@ defmodule LightningWeb.API.ProjectController do
              do: send_resp(conn, :accepted, "")
       end
     end
+  end
+
+  @doc """
+  Copies a project the caller owns into a new main project they own. Only
+  `/api/v3` routes to it. The service account is refused.
+
+  The body is optional: `{"data": {"type": "projects", "attributes":
+  {"name": "..."}}}`; without a name the copy is called "<name>-copy".
+  `Lightning.Projects.copy_project/3` holds what the copy takes. Answers 201
+  with the copy and its URL in `location`.
+  """
+  @spec copy(Plug.Conn.t(), map()) :: Plug.Conn.t() | {:error, term()}
+  def copy(conn, _params) do
+    # The copy is owned by a person, so the service account is refused before
+    # any lookup.
+    with {:ok, user} <- person(conn.assigns.current_resource),
+         {:ok, project} <-
+           Target.project(
+             conn.assigns.scope,
+             Request.param(conn, "id"),
+             {:project_users, :copy_project}
+           ),
+         {:ok, body} <- copy_body(conn) do
+      case Projects.copy_project(
+             project,
+             user,
+             body.attributes["name"]
+           ) do
+        {:ok, copy} ->
+          conn
+          |> put_status(:created)
+          |> put_resp_header("location", ~p"/api/v3/projects/#{copy}")
+          |> render_project(copy)
+
+        {:error, %Ecto.Changeset{} = changeset} ->
+          {:error, problem(changeset, body.attributes_under)}
+
+        error ->
+          error
+      end
+    end
+  end
+
+  # The body is optional, so an empty one takes the default name.
+  defp copy_body(%{body_params: body}) when body == %{},
+    do: {:ok, %{attributes: %{}, attributes_under: [:data, :attributes]}}
+
+  defp copy_body(conn) do
+    with {:ok, body} <- Request.document(conn, "projects", attributes: [:name]),
+         :ok <- Errors.refuse(body.entries),
+         do: {:ok, body}
   end
 
   @merge_types %{

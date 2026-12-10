@@ -347,6 +347,7 @@ defmodule LightningWeb.API.SentinelSweepTest do
         "/api/projects/:id",
         "/api/v3/projects/:id",
         "/api/v3/projects/:id/merge",
+        "/api/v3/projects/:id/copy",
         "/api/provision"
       ]
 
@@ -355,6 +356,7 @@ defmodule LightningWeb.API.SentinelSweepTest do
       "/api/projects/:id",
       "/api/v3/projects/:id",
       "/api/v3/projects/:id/merge",
+      "/api/v3/projects/:id/copy",
       "/api/provision/:id",
       "/api/workflows/:id",
       "/api/jobs/:id",

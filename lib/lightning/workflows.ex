@@ -1648,4 +1648,37 @@ defmodule Lightning.Workflows do
         end)
     }
   end
+
+  @doc """
+  Gives each job and trigger in `copy_params/2`'s answer a new UUID, and
+  points the edges at them, so the parameters create new records.
+  """
+  @spec with_new_ids(map()) :: map()
+  def with_new_ids(params) do
+    ids =
+      Map.new(params["jobs"] ++ params["triggers"], fn %{"id" => id} ->
+        {id, Ecto.UUID.generate()}
+      end)
+
+    renew = fn items ->
+      Enum.map(items, &Map.update!(&1, "id", fn id -> ids[id] end))
+    end
+
+    params
+    |> Map.update!("jobs", renew)
+    |> Map.update!("triggers", renew)
+    |> Map.update!("edges", fn edges ->
+      Enum.map(edges, fn edge ->
+        Map.new(edge, fn
+          {key, value}
+          when key in ["source_job_id", "source_trigger_id", "target_job_id"] and
+                 is_binary(value) ->
+            {key, Map.fetch!(ids, value)}
+
+          pair ->
+            pair
+        end)
+      end)
+    end)
+  end
 end
