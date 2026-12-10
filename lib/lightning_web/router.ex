@@ -155,6 +155,18 @@ defmodule LightningWeb.Router do
          API.SandboxController,
          :merge
 
+    get "/projects/:project_id/promotion_requests/:id",
+        API.PromotionRequestController,
+        :show
+
+    put "/projects/:project_id/promotion_requests/:id",
+        API.PromotionRequestController,
+        :update
+
+    post "/projects/:project_id/promotion_requests/:id/merges",
+         API.PromotionRequestController,
+         :merge
+
     get "/provision/yaml", API.ProvisioningController, :show_yaml
     resources "/provision", API.ProvisioningController, only: [:create, :show]
 

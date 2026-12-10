@@ -176,27 +176,30 @@ with 403 `forbidden`.
 
 ### Projects
 
-| Method   | Path                                                     | What it does                                                  | Token grant                     |
-| -------- | -------------------------------------------------------- | ------------------------------------------------------------- | ------------------------------- |
-| `GET`    | `/api/projects`                                          | Lists projects                                                | `projects:write`                |
-| `GET`    | `/api/projects/:id`                                      | Reads a project                                               | `projects:write`                |
-| `PUT`    | `/api/projects/:id`                                      | Creates or replaces a project                                 | `projects:write`                |
-| `DELETE` | `/api/projects/:id`                                      | Schedules a project or sandbox for deletion                   | `projects:write`                |
-| `DELETE` | `/api/projects/:id/scheduled_deletion`                   | Restores a sandbox scheduled for deletion                     | `projects:write`                |
-| `PUT`    | `/api/projects/:id/environment`                          | Chooses the environment a sandbox's runs use                  | `projects:write`                |
-| `GET`    | `/api/projects/:project_id/sandboxes`                    | Lists a project's sandboxes                                   | `projects:write`                |
-| `PUT`    | `/api/projects/:project_id/sandboxes/:id`                | Creates a sandbox                                             | `projects:write`                |
-| `POST`   | `/api/projects/:project_id/sandboxes/:id/merge_previews` | Previews a sandbox merge                                      | `projects:write`                |
-| `POST`   | `/api/projects/:project_id/sandboxes/:id/merges`         | Merges a sandbox                                              | `projects:write`                |
-| `GET`    | `/api/v3/projects`                                       | Lists projects                                                | `projects:write`                |
-| `POST`   | `/api/v3/projects`                                       | Creates a project the caller owns                             | Not open to the service account |
-| `GET`    | `/api/v3/projects/:id`                                   | Reads a project                                               | `projects:write`                |
-| `PUT`    | `/api/v3/projects/:id`                                   | Creates or replaces a project                                 | `projects:write`                |
-| `GET`    | `/api/provision/:id`                                     | Reads a project as a [provisioning](PROVISIONING.md) document | `projects:write`                |
-| `GET`    | `/api/provision/yaml`                                    | Reads a project, named by `id`, as YAML                       | `projects:write`                |
-| `POST`   | `/api/provision`                                         | Applies a [provisioning](PROVISIONING.md) document            | Not open to the service account |
-| `GET`    | `/api/projects/:project_id/collections/:id`              | Reads a collection                                            | `collections:write`             |
-| `PUT`    | `/api/projects/:project_id/collections/:id`              | Creates or replaces a collection                              | `collections:write`             |
+| Method   | Path                                                      | What it does                                                  | Token grant                     |
+| -------- | --------------------------------------------------------- | ------------------------------------------------------------- | ------------------------------- |
+| `GET`    | `/api/projects`                                           | Lists projects                                                | `projects:write`                |
+| `GET`    | `/api/projects/:id`                                       | Reads a project                                               | `projects:write`                |
+| `PUT`    | `/api/projects/:id`                                       | Creates or replaces a project                                 | `projects:write`                |
+| `DELETE` | `/api/projects/:id`                                       | Schedules a project or sandbox for deletion                   | `projects:write`                |
+| `DELETE` | `/api/projects/:id/scheduled_deletion`                    | Restores a sandbox scheduled for deletion                     | `projects:write`                |
+| `PUT`    | `/api/projects/:id/environment`                           | Chooses the environment a sandbox's runs use                  | `projects:write`                |
+| `GET`    | `/api/projects/:project_id/sandboxes`                     | Lists a project's sandboxes                                   | `projects:write`                |
+| `PUT`    | `/api/projects/:project_id/sandboxes/:id`                 | Creates a sandbox                                             | `projects:write`                |
+| `POST`   | `/api/projects/:project_id/sandboxes/:id/merge_previews`  | Previews a sandbox merge                                      | `projects:write`                |
+| `POST`   | `/api/projects/:project_id/sandboxes/:id/merges`          | Merges a sandbox                                              | `projects:write`                |
+| `GET`    | `/api/projects/:project_id/promotion_requests/:id`        | Reads a sandbox's promotion request                           | `projects:write`                |
+| `PUT`    | `/api/projects/:project_id/promotion_requests/:id`        | Creates a promotion request from a sandbox                    | `projects:write`                |
+| `POST`   | `/api/projects/:project_id/promotion_requests/:id/merges` | Merges a promotion request into the sandbox's parent          | `projects:write`                |
+| `GET`    | `/api/v3/projects`                                        | Lists projects                                                | `projects:write`                |
+| `POST`   | `/api/v3/projects`                                        | Creates a project the caller owns                             | Not open to the service account |
+| `GET`    | `/api/v3/projects/:id`                                    | Reads a project                                               | `projects:write`                |
+| `PUT`    | `/api/v3/projects/:id`                                    | Creates or replaces a project                                 | `projects:write`                |
+| `GET`    | `/api/provision/:id`                                      | Reads a project as a [provisioning](PROVISIONING.md) document | `projects:write`                |
+| `GET`    | `/api/provision/yaml`                                     | Reads a project, named by `id`, as YAML                       | `projects:write`                |
+| `POST`   | `/api/provision`                                          | Applies a [provisioning](PROVISIONING.md) document            | Not open to the service account |
+| `GET`    | `/api/projects/:project_id/collections/:id`               | Reads a collection                                            | `collections:write`             |
+| `PUT`    | `/api/projects/:project_id/collections/:id`               | Creates or replaces a collection                              | `collections:write`             |
 
 ### Credentials
 

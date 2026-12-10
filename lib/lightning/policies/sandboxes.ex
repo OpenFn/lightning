@@ -39,6 +39,7 @@ defmodule Lightning.Policies.Sandboxes do
           | :merge_sandbox
           | :cancel_scheduled_deletion
           | :choose_environment
+          | :create_promotion_request
 
   # The only two actions whose subject is not the sandbox being acted on:
   # provisioning names the parent to build under, merging names the project to
@@ -186,8 +187,17 @@ defmodule Lightning.Policies.Sandboxes do
          has_root_project_permission?(sandbox, user))
   end
 
-  # Which environment a sandbox's runs use is an editor's choice, as running
-  # them is. Only a sandbox has one to choose: a root project runs in `main`.
+  # Which environment a sandbox's runs use is an editor's choice, as editing
+  # its workflows is. Only a sandbox has one to choose: a root runs in `main`.
+  # Asking to promote is decided on role alone; the route refuses a project
+  # with no parent once the request's ids are checked.
+  defp user_rule(
+         :create_promotion_request,
+         %Scope{actor: %User{}} = scope,
+         %Project{}
+       ),
+       do: Scope.holds_role?(scope, [:owner, :admin, :editor])
+
   defp user_rule(
          :choose_environment,
          %Scope{actor: %User{}} = scope,
