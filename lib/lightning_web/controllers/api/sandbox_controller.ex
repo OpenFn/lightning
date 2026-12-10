@@ -172,8 +172,7 @@ defmodule LightningWeb.API.SandboxController do
 
   @doc "Changes a sandbox's name and colour."
   def update(conn, _params) do
-    with {:ok, parent} <- parent(conn, {:project_users, :access_project}),
-         {:ok, sandbox} <- sandbox(conn, parent, {:sandboxes, :update_sandbox}),
+    with {:ok, sandbox} <- sandbox(conn, {:sandboxes, :update_sandbox}),
          {:ok, body} <-
            Request.document(conn, "projects",
              id: sandbox.id,
@@ -308,34 +307,37 @@ defmodule LightningWeb.API.SandboxController do
       )
 
   # The sandbox under the path's project, once the caller may apply
-  # `permission` to it. Anyone permitted on the parent may learn which of its
-  # sandboxes exist, so a missing one is 404 to them.
-  defp sandbox(conn, %Project{id: parent_id}, {policy, action}) do
-    with {:ok, id} <- Request.id(Request.param(conn, "id")) do
-      case Projects.get_project(id) do
-        %Project{parent_id: ^parent_id} = sandbox ->
-          with {:ok, scope} <- Scope.fetch(conn.assigns.scope, sandbox),
-               :ok <- Permissions.permit(policy, action, scope, sandbox),
-               do: {:ok, sandbox}
+  # `permission` to the sandbox itself: its own admins need no role on the
+  # parent. When the path names no such sandbox, only a caller who may open
+  # the parent learns that (404, or 400 for a malformed id); anyone else hears
+  # 403 as for one they may not touch.
+  defp sandbox(conn, permission) do
+    {_location, parent_id} = Request.param(conn, "project_id")
+    id_param = Request.param(conn, "id")
 
-        _missing ->
-          {:error, :not_found}
-      end
+    with {:ok, id} <- Ecto.UUID.cast(elem(id_param, 1)),
+         {:ok, parent_id} <- Ecto.UUID.cast(parent_id),
+         %Project{parent_id: ^parent_id} <- Projects.get_project(id) do
+      Target.project(conn.assigns.scope, id_param, permission)
+    else
+      _missing ->
+        with {:ok, _parent} <- parent(conn, {:project_users, :access_project}),
+             {:ok, _id} <- Request.id(id_param),
+             do: {:error, :not_found}
     end
   end
 
   # Reads a merge's path and body: the sandbox, which the caller must be able
   # to retire, and the target, on which they must be an editor or above.
   defp merge_request(conn) do
-    with {:ok, parent} <- parent(conn, {:project_users, :access_project}),
-         {:ok, sandbox} <- sandbox(conn, parent, {:sandboxes, :delete_sandbox}),
+    with {:ok, sandbox} <- sandbox(conn, {:sandboxes, :delete_sandbox}),
          :ok <- Request.check_object(conn.body_params),
          changeset =
            {%{}, @merge_types}
            |> cast(conn.body_params, Map.keys(@merge_types)),
          unknown = unknown_keys(conn.body_params),
          :ok <- Errors.refuse(unknown ++ Errors.from_changeset(changeset)),
-         {:ok, target} <- merge_target(conn, sandbox, parent, changeset) do
+         {:ok, target} <- merge_target(conn, sandbox, changeset) do
       {:ok, sandbox, target, merge_opts(changeset, sandbox, target)}
     end
   end
@@ -353,8 +355,8 @@ defmodule LightningWeb.API.SandboxController do
 
   # A target the caller can't use is a problem with the body, so 422 with an
   # entry at `#/target_project_id`, never 403 or 404.
-  defp merge_target(conn, sandbox, parent, changeset) do
-    target_id = get_field(changeset, :target_project_id) || parent.id
+  defp merge_target(conn, sandbox, changeset) do
+    target_id = get_field(changeset, :target_project_id) || sandbox.parent_id
     refuse = &Errors.refuse([Errors.entry([:target_project_id], &1)])
 
     with %Project{} = target <- Projects.get_project(target_id),
