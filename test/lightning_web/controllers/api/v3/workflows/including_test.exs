@@ -381,12 +381,12 @@ defmodule LightningWeb.API.V3.Workflows.IncludingTest do
       refute conn.resp_body =~ "credential_bodies"
     end
 
-    test "refuses a list with any value it doesn't offer, stats and last_run included",
+    test "refuses a list with any value it doesn't offer, last_run included",
          context do
       allowed =
-        "use triggers or jobs or edges or jobs.project_credential or jobs.keychain_credential"
+        "use triggers or jobs or edges or jobs.project_credential or jobs.keychain_credential or stats"
 
-      for value <- ["triggers,secrets", "stats", "last_run", "jobs.workflow"] do
+      for value <- ["triggers,secrets", "last_run", "jobs.workflow"] do
         unknown = value |> String.split(",") |> List.last()
 
         context.conn

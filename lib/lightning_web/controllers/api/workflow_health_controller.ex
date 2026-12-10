@@ -13,6 +13,10 @@ defmodule LightningWeb.API.WorkflowHealthController do
   """
   use LightningWeb, :controller
 
+  # First, so a v3 refusal has v3's view too. The bodies are the same for both
+  # versions; see `LightningWeb.API.V3.WorkflowHealthJSON`.
+  plug LightningWeb.API.Version, v3: LightningWeb.API.V3.WorkflowHealthJSON
+
   alias Ecto.Changeset
   alias Lightning.Workflows
   alias LightningWeb.API.Errors
