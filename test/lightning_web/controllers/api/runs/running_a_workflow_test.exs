@@ -302,6 +302,53 @@ defmodule LightningWeb.API.Runs.RunningAWorkflowTest do
       assert Repo.aggregate(WorkOrder, :count) == 0
     end
 
+    test "an editor short of the project's MFA gets 403, and starts nothing",
+         %{conn: conn} do
+      guarded =
+        insert(:project,
+          requires_mfa: true,
+          project_users: [%{user: insert(:user), role: :editor}]
+        )
+
+      [%{user: short_of_mfa}] =
+        Repo.preload(guarded, project_users: :user).project_users
+
+      guarded_workflow =
+        insert(:simple_workflow, project: guarded) |> with_snapshot()
+
+      [guarded_job] = guarded_workflow.jobs
+
+      assign_bearer(conn, short_of_mfa)
+      |> post(run_path(guarded, guarded_workflow), %{job_id: guarded_job.id})
+      |> assert_problem(403, :forbidden, [])
+
+      assert Repo.aggregate(WorkOrder, :count) == 0
+    end
+
+    test "a project scheduled for deletion is 409", %{
+      conn: conn,
+      project: project,
+      workflow: workflow,
+      first: first
+    } do
+      project
+      |> Ecto.Changeset.change(scheduled_deletion: DateTime.utc_now(:second))
+      |> Repo.update!()
+
+      conn
+      |> post(run_path(project, workflow), %{job_id: first.id})
+      |> assert_problem(409, :scheduled_for_deletion, [])
+    end
+
+    test "a service account token without projects:write is refused for its scope",
+         %{conn: conn, project: project, workflow: workflow, first: first} do
+      {service_account, _} = with_service_account(conn, ["users:read"])
+
+      service_account
+      |> post(run_path(project, workflow), %{job_id: first.id})
+      |> assert_refused_for_scope("projects:write")
+    end
+
     test "an editor hears 404 for an unknown workflow and 400 for a malformed id",
          %{conn: conn, project: project} do
       conn
