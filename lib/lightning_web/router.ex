@@ -159,6 +159,40 @@ defmodule LightningWeb.Router do
     get "/credentials/:id", API.CredentialController, :show
     put "/credentials/:id", API.CredentialController, :update
 
+    put "/credentials/:id/scheduled_deletion",
+        API.CredentialDeletionController,
+        :create
+
+    delete "/credentials/:id/scheduled_deletion",
+           API.CredentialDeletionController,
+           :delete
+
+    put "/projects/:project_id/credentials/:id",
+        API.ProjectCredentialController,
+        :update
+
+    delete "/projects/:project_id/credentials/:id",
+           API.ProjectCredentialController,
+           :delete
+
+    get "/credentials/:id/environments",
+        API.CredentialEnvironmentController,
+        :index
+
+    put "/credentials/:id/environments/:name",
+        API.CredentialEnvironmentController,
+        :update
+
+    delete "/credentials/:id/environments/:name",
+           API.CredentialEnvironmentController,
+           :delete
+
+    put "/credentials/:id/transfer", API.CredentialTransferController, :update
+
+    delete "/credentials/:id/transfer",
+           API.CredentialTransferController,
+           :delete
+
     get "/projects/:project_id/collections/:id", API.CollectionController, :show
 
     put "/projects/:project_id/collections/:id",

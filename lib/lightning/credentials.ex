@@ -221,6 +221,24 @@ defmodule Lightning.Credentials do
   end
 
   @doc """
+  The names and timestamps of a credential's environments, by name, without
+  loading their encrypted bodies.
+  """
+  @spec list_credential_environments(Credential.t()) :: [map()]
+  def list_credential_environments(%Credential{id: id}) do
+    from(cb in CredentialBody,
+      where: cb.credential_id == ^id,
+      order_by: cb.name,
+      select: %{
+        name: cb.name,
+        inserted_at: cb.inserted_at,
+        updated_at: cb.updated_at
+      }
+    )
+    |> Repo.all()
+  end
+
+  @doc """
   Creates a new credential with its credential bodies.
 
   ## Parameters
