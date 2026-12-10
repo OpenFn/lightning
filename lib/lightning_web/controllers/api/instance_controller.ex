@@ -14,7 +14,8 @@ defmodule LightningWeb.API.InstanceController do
   plug LightningWeb.API.Version, v3: LightningWeb.API.V3.InstanceJSON
 
   def show(conn, _params) do
-    github? = Lightning.VersionControl.github_enabled?()
+    # `github_enabled?/0` answers the last setting it checked, not a boolean.
+    github? = Lightning.VersionControl.github_enabled?() not in [nil, false]
 
     render(conn, "show.json",
       instance: %{
