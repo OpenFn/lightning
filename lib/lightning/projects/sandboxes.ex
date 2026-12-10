@@ -271,6 +271,69 @@ defmodule Lightning.Projects.Sandboxes do
   end
 
   @doc """
+  What promoting `sandbox` would change in its parent, by workflow name:
+  workflows only the sandbox has (`added`), workflows both have that differ
+  (`changed`), and the parent's workflows the sandbox no longer has
+  (`removed`).
+
+  A workflow added to the parent after the sandbox was made also shows as
+  `removed`, since the sandbox never had it.
+  """
+  @spec promotion_changes(Project.t()) :: %{
+          added: [map()],
+          changed: [map()],
+          removed: [map()]
+        }
+  def promotion_changes(%Project{parent_id: parent_id} = sandbox)
+      when is_binary(parent_id) do
+    parent = Lightning.Projects.get_project!(parent_id)
+    ours = live_workflows(sandbox)
+    theirs = live_workflows(parent)
+    their_names = MapSet.new(theirs, & &1.name)
+    our_names = MapSet.new(ours, & &1.name)
+    changed = MapSet.new(MergeProjects.diverged_workflows(parent, sandbox))
+
+    %{
+      added: for(w <- ours, w.name not in their_names, do: summary(w)),
+      changed:
+        for(
+          w <- ours,
+          w.name in their_names and w.name in changed,
+          do: summary(w)
+        ),
+      removed: for(w <- theirs, w.name not in our_names, do: summary(w))
+    }
+  end
+
+  defp live_workflows(project) do
+    project.id
+    |> Lightning.Workflows.list_project_workflows()
+    |> Enum.reject(& &1.deleted_at)
+  end
+
+  defp summary(workflow), do: %{id: workflow.id, name: workflow.name}
+
+  @doc """
+  Promotes `sandbox` into its parent: every workflow the sandbox has is merged
+  in as a new version, recorded as a promotion release, and the parent's
+  workflows the sandbox no longer has are deleted. Callers authorise it
+  first. The sandbox is kept, so it can be promoted again.
+  """
+  @spec promote(Project.t(), User.t()) ::
+          {:ok, Project.t()} | {:error, merge_error()}
+  def promote(%Project{parent_id: parent_id} = sandbox, %User{} = actor)
+      when is_binary(parent_id) do
+    parent = Lightning.Projects.get_project!(parent_id)
+    %{removed: removed} = promotion_changes(sandbox)
+
+    merge(sandbox, parent, actor, %{
+      selected_workflow_ids: Enum.map(live_workflows(sandbox), & &1.id),
+      deleted_target_workflow_ids: Enum.map(removed, & &1.id),
+      record_release: :promote
+    })
+  end
+
+  @doc """
   Merges `sandbox` into `target` as the merge screen does, for callers that
   have already authorised it: a GitHub-connected target is synced to its repo
   before and after, the merge itself is `merge/4`, and the sandbox is then

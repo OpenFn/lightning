@@ -39,6 +39,27 @@ defmodule LightningWeb.API.V3.ProjectJSON do
     }
   end
 
+  def render("promotion.json", %{sandbox: sandbox, changes: changes}) do
+    workflows = fn list ->
+      Enum.map(list, &%{type: "workflows", id: &1.id, name: &1.name})
+    end
+
+    %{
+      data: %{
+        type: "promotions",
+        attributes: %{
+          added: workflows.(changes.added),
+          changed: workflows.(changes.changed),
+          removed: workflows.(changes.removed)
+        },
+        relationships: %{
+          source: %{data: %{type: "projects", id: sandbox.id}},
+          target: %{data: %{type: "projects", id: sandbox.parent_id}}
+        }
+      }
+    }
+  end
+
   def render("show.json", %{conn: conn, project: project} = assigns),
     do: ProjectJSON.show(assigns, &project_url/2, project_url(conn, project))
 

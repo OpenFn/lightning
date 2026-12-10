@@ -81,6 +81,10 @@ defmodule LightningWeb.API.ProjectController do
        {:project_users, :copy_project}
        when action == :copy
 
+  plug AuthorizeAction,
+       {:project_users, :create_workflow}
+       when action in [:show_promotion, :promote]
+
   @accepted [:name, :description, :members]
   @member_types %{email: :string, role: ProjectUser.RolesEnum}
 
@@ -345,6 +349,61 @@ defmodule LightningWeb.API.ProjectController do
          :ok <- Errors.refuse(body.entries),
          do: {:ok, body}
   end
+
+  @doc """
+  Lists what promoting the path's sandbox would change in its parent: the
+  workflows it adds, changes and removes, by id and name. Only `/api/v3`
+  routes to it. Needs the editor role on the sandbox and on its parent. A
+  main project has no promotion, so it answers 404.
+
+      GET /api/v3/projects/:id/promotion
+  """
+  @spec show_promotion(Plug.Conn.t(), map()) :: Plug.Conn.t() | {:error, term()}
+  def show_promotion(conn, _params) do
+    with {:ok, sandbox} <- promotion_sandbox(conn) do
+      render(conn, "promotion.json",
+        sandbox: sandbox,
+        changes: Projects.Sandboxes.promotion_changes(sandbox)
+      )
+    end
+  end
+
+  @doc """
+  Promotes the path's sandbox: merges every workflow it has into its parent as
+  a new version, and deletes the parent's workflows it removed. Only `/api/v3`
+  routes to it. Needs the editor role on the sandbox and on its parent; the
+  service account is refused. Takes no body. Answers 201 with the changes it
+  made, in the shape `GET .../promotion` lists them. The sandbox is kept.
+
+      POST /api/v3/projects/:id/promotion
+  """
+  @spec promote(Plug.Conn.t(), map()) :: Plug.Conn.t() | {:error, term()}
+  def promote(conn, _params) do
+    with {:ok, user} <- person(conn.assigns.current_resource),
+         {:ok, sandbox} <- promotion_sandbox(conn),
+         changes = Projects.Sandboxes.promotion_changes(sandbox),
+         {:ok, _parent} <-
+           sandbox |> Projects.Sandboxes.promote(user) |> merge_result() do
+      conn
+      |> put_status(:created)
+      |> render("promotion.json", sandbox: sandbox, changes: changes)
+    end
+  end
+
+  defp promotion_sandbox(conn) do
+    scope = conn.assigns.scope
+    permission = {:project_users, :create_workflow}
+
+    with {:ok, sandbox} <-
+           Target.project(scope, Request.param(conn, "id"), permission),
+         :ok <- sandbox_only(sandbox),
+         {:ok, _parent} <-
+           Target.project(scope, {[:parent_id], sandbox.parent_id}, permission),
+         do: {:ok, sandbox}
+  end
+
+  defp sandbox_only(%Project{parent_id: nil}), do: {:error, :not_found}
+  defp sandbox_only(%Project{}), do: :ok
 
   @merge_types %{
     target_id: :binary_id,
