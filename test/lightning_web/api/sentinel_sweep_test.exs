@@ -108,11 +108,36 @@ defmodule LightningWeb.API.SentinelSweepTest do
   # itself. The sweep's requests don't come from Lightning's pages, so a
   # session cookie counts for nothing: signing in is refused, so another site
   # can't sign a browser in, and the rest answer as for no session at all.
+  #
+  # The instance, password resets and resending a confirmation by email take
+  # no token, so they answer whatever the request carries: a body the route
+  # doesn't take is 422, and an array 400. Which entries a 422 holds is the
+  # route's own test; here `:any` only holds it to quoting nothing.
   @session_api %{
     {:post, "/api/session"} => @forbidden,
     {:get, "/api/session"} => @session,
-    {:delete, "/api/session"} => {204, nil, []}
+    {:delete, "/api/session"} => {204, nil, []},
+    {:get, "/api/instance"} => {200, nil, []},
+    {:post, "/api/password_resets"} => %{
+      none: {422, :invalid, :any},
+      garbage: {422, :invalid, :any},
+      planted: {422, :invalid, :any},
+      array: @malformed
+    },
+    {:put, "/api/password_resets/:token"} => @not_found,
+    {:post, "/api/confirmations"} => %{
+      none: {422, :invalid, :any},
+      garbage: {422, :invalid, :any},
+      planted: {422, :invalid, :any},
+      array: @malformed
+    },
+    {:put, "/api/confirmations/:token"} => @session
   }
+
+  # Only `POST /api/users` goes through it. It also takes a visitor, but only
+  # from Lightning's own pages, which the sweep's requests aren't, so it
+  # answers as the token routes do.
+  @visitor_pipeline [:person_service_account_or_visitor_api]
 
   setup do
     user = insert(:user)
@@ -305,8 +330,15 @@ defmodule LightningWeb.API.SentinelSweepTest do
               attempt in [:planted, :array],
        do: @forbidden
 
-  defp expected(%{pipeline: [:session_api], verb: verb, path: path}, _attempt),
-    do: Map.fetch!(@session_api, {verb, path})
+  defp expected(%{pipeline: [:session_api], verb: verb, path: path}, attempt) do
+    case Map.fetch!(@session_api, {verb, path}) do
+      %{} = by_attempt -> Map.fetch!(by_attempt, attempt)
+      answer -> answer
+    end
+  end
+
+  defp expected(%{pipeline: @visitor_pipeline} = route, attempt),
+    do: expected(%{route | pipeline: [:person_or_service_account_api]}, attempt)
 
   defp expected(%{pipeline: pipeline} = route, attempt) do
     row =
@@ -380,11 +412,15 @@ defmodule LightningWeb.API.SentinelSweepTest do
       if code == :invalid_parameter, do: planted_ids(route, attempt), else: []
 
     with_route(route, attempt, fn ->
-      if code,
-        do: assert_problem(conn, status, code, entries),
-        else: assert(conn.status == status)
+      cond do
+        challenges == :any -> assert_problem(conn, status, code)
+        code -> assert_problem(conn, status, code, entries)
+        true -> assert(conn.status == status)
+      end
 
-      assert get_resp_header(conn, "www-authenticate") == challenges
+      if challenges != :any,
+        do: assert(get_resp_header(conn, "www-authenticate") == challenges)
+
       refute_sentinel(conn)
     end)
   end

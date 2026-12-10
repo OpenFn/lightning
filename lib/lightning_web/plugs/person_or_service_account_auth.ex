@@ -19,6 +19,11 @@ defmodule LightningWeb.Plugs.PersonOrServiceAccountAuth do
 
   It only authenticates. The policies decide what the caller may do, including
   whether its token holds the grant an action needs.
+
+  With `visitors: true` a request that carries no `Authorization` header and no
+  usable session isn't refused here: it goes on with `:current_resource` set
+  to `nil`, for the action to decide what a visitor may do. Only
+  `POST /api/users` takes visitors, for first setup and sign-up.
   """
   import Plug.Conn, only: [assign: 3, get_req_header: 2]
 
@@ -28,16 +33,16 @@ defmodule LightningWeb.Plugs.PersonOrServiceAccountAuth do
   alias LightningWeb.SessionToken
   alias LightningWeb.UserAuth
 
-  def init(opts), do: opts
+  def init(opts), do: Keyword.get(opts, :visitors, false)
 
-  def call(conn, _opts) do
+  def call(conn, visitors?) do
     with {:ok, token} <- Auth.bearer_token(conn),
          true <- AccessToken.access_token?(token) do
       authenticate_service_account(conn, token)
     else
       {:error, :missing} ->
         if get_req_header(conn, "authorization") == [],
-          do: authenticate_session(conn),
+          do: authenticate_session(conn, visitors?),
           else: authenticate_person(conn)
 
       _person ->
@@ -59,7 +64,7 @@ defmodule LightningWeb.Plugs.PersonOrServiceAccountAuth do
     |> UserAuth.require_authenticated_api_resource([])
   end
 
-  defp authenticate_session(conn) do
+  defp authenticate_session(conn, visitors?) do
     case SessionToken.read(conn) do
       {%{state: :signed_in, user: user}, conn} ->
         case SessionToken.check_csrf(conn) do
@@ -68,7 +73,9 @@ defmodule LightningWeb.Plugs.PersonOrServiceAccountAuth do
         end
 
       {_no_session, conn} ->
-        Auth.refuse(conn, :bearer)
+        if visitors?,
+          do: assign(conn, :current_resource, nil),
+          else: Auth.refuse(conn, :bearer)
     end
   end
 end

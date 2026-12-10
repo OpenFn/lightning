@@ -1353,6 +1353,16 @@ defmodule Lightning.Accounts do
   end
 
   @doc """
+  Whether the instance still needs its first superuser and allows first setup
+  to make one. First setup is off when a service account is configured.
+  """
+  @spec needs_setup?() :: boolean()
+  def needs_setup? do
+    Lightning.Config.check_flag?(:allow_first_setup) == true and
+      not has_one_superuser?()
+  end
+
+  @doc """
   Used to determine if there is at least one Superuser in the system.
   This triggers the setup page on fresh installs.
   """

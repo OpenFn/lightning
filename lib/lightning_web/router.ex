@@ -54,6 +54,14 @@ defmodule LightningWeb.Router do
     plug LightningWeb.Plugs.PersonOrServiceAccountAuth
   end
 
+  # `POST /api/users` takes the same callers, and also a visitor from
+  # Lightning's own pages, for first setup and sign-up.
+  pipeline :person_service_account_or_visitor_api do
+    plug :accepts, ["json"]
+    plug :refuse_unparsed
+    plug LightningWeb.Plugs.PersonOrServiceAccountAuth, visitors: true
+  end
+
   # Lightning's own app signing in and out, and what it reads before anyone
   # has. The actions read the session cookie themselves, through
   # `LightningWeb.SessionToken`.
@@ -130,9 +138,15 @@ defmodule LightningWeb.Router do
 
   ## A service account's access token or a person's bearer token
   scope "/api", LightningWeb, as: :api do
+    pipe_through [:person_service_account_or_visitor_api]
+
+    post "/users", API.UserController, :create
+  end
+
+  scope "/api", LightningWeb, as: :api do
     pipe_through [:person_or_service_account_api]
 
-    resources "/users", API.UserController, only: [:index, :show, :create]
+    resources "/users", API.UserController, only: [:index, :show]
     patch "/users/:id", API.UserController, :update
 
     get "/projects/:id", API.ProjectController, :show
@@ -185,6 +199,14 @@ defmodule LightningWeb.Router do
     resources "/session", API.SessionController,
       singleton: true,
       only: [:create, :show, :delete]
+
+    get "/instance", API.InstanceController, :show
+
+    post "/password_resets", API.PasswordResetController, :create
+    put "/password_resets/:token", API.PasswordResetController, :update
+
+    post "/confirmations", API.ConfirmationController, :create
+    put "/confirmations/:token", API.ConfirmationController, :update
   end
 
   ## Cookie-authenticated JSON, for the app's own React components

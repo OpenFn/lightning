@@ -159,20 +159,25 @@ with 403 `forbidden`.
 
 ### Accounts
 
-| Method   | Path                     | What it does                                                   | Token grant                     |
-| -------- | ------------------------ | -------------------------------------------------------------- | ------------------------------- |
-| `POST`   | `/api/oauth/token`       | Exchanges a service account's assertion for a token            | None                            |
-| `POST`   | `/api/session`           | Signs in, or finishes signing in with an MFA code              | None                            |
-| `GET`    | `/api/session`           | Reads the session and its CSRF token                           | Session only                    |
-| `DELETE` | `/api/session`           | Signs out                                                      | Session only                    |
-| `GET`    | `/api/v3/me`             | Reads the signed-in person's account                           | Not open to the service account |
-| `GET`    | `/api/v3/me/memberships` | Lists the signed-in person's project memberships and abilities | Not open to the service account |
-| `GET`    | `/api/v3/me/tokens`      | Lists the signed-in person's personal access tokens, masked    | Not open to the service account |
-| `GET`    | `/api/users`             | Lists users, or finds one by `email`                           | `users:read`                    |
-| `GET`    | `/api/users/:id`         | Reads a user                                                   | `users:read`                    |
-| `POST`   | `/api/users`             | Creates a user                                                 | `users:write`                   |
-| `PATCH`  | `/api/users/:id`         | Changes a user                                                 | `users:write`                   |
-| `POST`   | `/api/users/register`    | Signs up, where the instance offers it                         | None                            |
+| Method   | Path                          | What it does                                                                      | Token grant                     |
+| -------- | ----------------------------- | --------------------------------------------------------------------------------- | ------------------------------- |
+| `POST`   | `/api/oauth/token`            | Exchanges a service account's assertion for a token                               | None                            |
+| `POST`   | `/api/session`                | Signs in, or finishes signing in with an MFA code                                 | None                            |
+| `GET`    | `/api/session`                | Reads the session and its CSRF token                                              | Session only                    |
+| `DELETE` | `/api/session`                | Signs out                                                                         | Session only                    |
+| `GET`    | `/api/instance`               | Reads what the app needs before anyone signs in                                   | None                            |
+| `POST`   | `/api/password_resets`        | Emails a password reset link                                                      | None                            |
+| `PUT`    | `/api/password_resets/:token` | Sets a new password from a reset link                                             | None                            |
+| `POST`   | `/api/confirmations`          | Sends the account confirmation email again, by email or to the session's person   | None                            |
+| `PUT`    | `/api/confirmations/:token`   | Confirms an account, a new email or a credential transfer                         | Session only                    |
+| `GET`    | `/api/v3/me`                  | Reads the signed-in person's account                                              | Not open to the service account |
+| `GET`    | `/api/v3/me/memberships`      | Lists the signed-in person's project memberships and abilities                    | Not open to the service account |
+| `GET`    | `/api/v3/me/tokens`           | Lists the signed-in person's personal access tokens, masked                       | Not open to the service account |
+| `GET`    | `/api/users`                  | Lists users, or finds one by `email`                                              | `users:read`                    |
+| `GET`    | `/api/users/:id`              | Reads a user                                                                      | `users:read`                    |
+| `POST`   | `/api/users`                  | Creates a user; with no token, from Lightning's own pages, first setup or sign-up | `users:write`                   |
+| `PATCH`  | `/api/users/:id`              | Changes a user                                                                    | `users:write`                   |
+| `POST`   | `/api/users/register`         | Signs up, where the instance offers it                                            | None                            |
 
 ### Projects
 
