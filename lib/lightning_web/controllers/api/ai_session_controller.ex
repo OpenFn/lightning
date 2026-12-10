@@ -208,22 +208,7 @@ defmodule LightningWeb.API.AiSessionController do
 
     {target, target_entries} = read_target(project.id, kind, body)
 
-    kind_entries =
-      cond do
-        is_nil(body["kind"]) ->
-          [Errors.entry(["kind"], {"can't be blank", code: :required})]
-
-        is_nil(kind) ->
-          [
-            Errors.entry(
-              ["kind"],
-              {"must be job_code or workflow", code: :invalid}
-            )
-          ]
-
-        true ->
-          []
-      end
+    kind_entries = kind_entries(body["kind"], kind)
 
     message_result =
       if is_map(message),
@@ -239,13 +224,20 @@ defmodule LightningWeb.API.AiSessionController do
       {entries, {:ok, _attrs}} ->
         Errors.refuse(entries)
 
-      {entries, {:error, %Problem{errors: more}}} ->
-        Errors.refuse(entries ++ more)
-
       {entries, {:error, more}} ->
         Errors.refuse(entries ++ more)
     end
   end
+
+  defp kind_entries(nil, _kind),
+    do: [Errors.entry(["kind"], {"can't be blank", code: :required})]
+
+  defp kind_entries(_sent, nil),
+    do: [
+      Errors.entry(["kind"], {"must be job_code or workflow", code: :invalid})
+    ]
+
+  defp kind_entries(_sent, _kind), do: []
 
   defp read_target(project_id, "job_code", body) do
     case reference(
@@ -447,8 +439,13 @@ defmodule LightningWeb.API.AiSessionController do
         Errors.refuse([
           Errors.entry(
             {:path, "message_id"},
-            {"has no code to apply to a job", code: :not_supported}
+            {"has no code to apply", code: :not_supported}
           )
+        ])
+
+      {:error, {:invalid_code, reason}} ->
+        Errors.refuse([
+          Errors.entry({:path, "message_id"}, {reason, code: :invalid})
         ])
 
       other ->

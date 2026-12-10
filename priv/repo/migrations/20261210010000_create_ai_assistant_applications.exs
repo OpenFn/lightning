@@ -15,10 +15,18 @@ defmodule Lightning.Repo.Migrations.CreateAiAssistantApplications do
 
       add :user_id, references(:users, type: :binary_id, on_delete: :nilify_all)
 
-      add :job_id, references(:jobs, type: :binary_id, on_delete: :delete_all), null: false
+      # A job's code suggestion sets the job; a workflow suggestion the
+      # workflow.
+      add :job_id, references(:jobs, type: :binary_id, on_delete: :delete_all)
 
-      add :previous_body, :text, null: false
-      add :applied_body, :text, null: false
+      add :workflow_id,
+          references(:workflows, type: :binary_id, on_delete: :delete_all)
+
+      add :previous_body, :text
+      add :applied_body, :text
+      add :previous_state, :map
+      add :created_workflow, :boolean, null: false, default: false
+      add :applied_lock_version, :integer
       add :reverted_at, :utc_datetime_usec
 
       timestamps(type: :utc_datetime_usec)

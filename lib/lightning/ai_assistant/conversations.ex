@@ -13,6 +13,7 @@ defmodule Lightning.AiAssistant.Conversations do
   alias Lightning.AiAssistant.AppliedChange
   alias Lightning.AiAssistant.ChatMessage
   alias Lightning.AiAssistant.ChatSession
+  alias Lightning.AiAssistant.WorkflowSpec
   alias Lightning.Invocation.Step
   alias Lightning.Repo
   alias Lightning.Run
@@ -258,10 +259,13 @@ defmodule Lightning.AiAssistant.Conversations do
   def retry(_message), do: {:error, :not_retryable}
 
   @doc """
-  Applies an assistant message's suggested code to the session's job, through
+  Applies an assistant message's suggested code, through
   `Lightning.Workflows.save_workflow/3`, so a snapshot is taken and anyone with
-  the workflow open in the editor sees the change. Records the body before and
-  after, for `revert/2`.
+  the workflow open in the editor sees the change. In a `job_code` session the
+  code is the job's new body. In a workflow session it is workflow YAML
+  (`Lightning.AiAssistant.WorkflowSpec`), which replaces the session's workflow,
+  or makes a new one in the project when the session has none, which the
+  session then names. Records what it replaced, for `revert/2`.
   """
   @spec apply_suggestion(
           ChatSession.t(),
@@ -271,6 +275,7 @@ defmodule Lightning.AiAssistant.Conversations do
           {:ok, AppliedChange.t()}
           | {:error,
              :not_applicable
+             | {:invalid_code, String.t()}
              | :concurrent_edit
              | :workflow_deleted
              | :snapshot_failed
@@ -295,8 +300,84 @@ defmodule Lightning.AiAssistant.Conversations do
     end
   end
 
+  def apply_suggestion(
+        %ChatSession{session_type: "workflow_template"} = session,
+        %ChatMessage{role: :assistant, code: code} = message,
+        user
+      )
+      when is_binary(code) do
+    change = %AppliedChange{
+      chat_session_id: session.id,
+      chat_message_id: message.id,
+      user_id: user.id
+    }
+
+    case session.workflow_id && load_workflow(session.workflow_id) do
+      nil when is_binary(session.workflow_id) ->
+        {:error, :workflow_deleted}
+
+      nil ->
+        create_workflow(session, code, change, user)
+
+      workflow ->
+        replace_workflow(workflow, code, change, user)
+    end
+  end
+
   def apply_suggestion(_session, _message, _user),
     do: {:error, :not_applicable}
+
+  defp create_workflow(session, code, change, user) do
+    with {:ok, attrs} <- read_spec(code, nil),
+         name =
+           Workflows.unique_workflow_name(attrs["name"], session.project_id),
+         {:ok, workflow} <-
+           attrs
+           |> Map.merge(%{"name" => name, "project_id" => session.project_id})
+           |> Workflows.save_workflow(user) do
+      session
+      |> Ecto.Changeset.change(workflow_id: workflow.id)
+      |> Repo.update!()
+
+      Repo.insert(%{
+        change
+        | workflow_id: workflow.id,
+          created_workflow: true,
+          applied_lock_version: workflow.lock_version
+      })
+    end
+  end
+
+  defp replace_workflow(workflow, code, change, user) do
+    previous = WorkflowSpec.state_of(workflow)
+
+    with {:ok, attrs} <- read_spec(code, workflow),
+         {:ok, saved} <-
+           workflow
+           |> Workflow.changeset(attrs)
+           |> Workflows.save_workflow(user) do
+      Repo.insert(%{
+        change
+        | workflow_id: workflow.id,
+          previous_state: previous,
+          applied_lock_version: saved.lock_version
+      })
+    end
+  end
+
+  defp read_spec(code, workflow) do
+    case WorkflowSpec.to_attrs(code, workflow) do
+      {:ok, attrs} -> {:ok, attrs}
+      {:error, reason} -> {:error, {:invalid_code, reason}}
+    end
+  end
+
+  defp load_workflow(workflow_id) do
+    case Workflows.get_workflow(workflow_id, include: [:jobs, :edges, :triggers]) do
+      %Workflow{deleted_at: nil} = workflow -> workflow
+      _deleted_or_missing -> nil
+    end
+  end
 
   @doc "A change applied from a session."
   @spec get_applied_change(ChatSession.t(), Ecto.UUID.t()) ::
@@ -309,9 +390,10 @@ defmodule Lightning.AiAssistant.Conversations do
   end
 
   @doc """
-  Reverts an applied change: puts the job's body back as it was before. Refused
-  as `:concurrent_edit` when the job has changed since the change was applied,
-  and as `:already_reverted` when it has been reverted.
+  Reverts an applied change: puts the job's body or the workflow back as it was
+  before, or deletes a workflow the suggestion made. Refused as
+  `:concurrent_edit` when the job or workflow has changed since the change was
+  applied, and as `:already_reverted` when it has been reverted.
   """
   @spec revert(AppliedChange.t(), Lightning.Accounts.User.t()) ::
           {:ok, AppliedChange.t()}
@@ -319,14 +401,39 @@ defmodule Lightning.AiAssistant.Conversations do
   def revert(%AppliedChange{reverted_at: %DateTime{}}, _user),
     do: {:error, :already_reverted}
 
+  def revert(%AppliedChange{workflow_id: workflow_id} = change, user)
+      when is_binary(workflow_id) do
+    with %Workflow{} = workflow <- load_workflow(workflow_id),
+         true <- workflow.lock_version == change.applied_lock_version,
+         {:ok, _workflow} <- put_back(workflow, change, user) do
+      mark_reverted(change)
+    else
+      {:error, _reason} = error -> error
+      _changed_or_gone -> {:error, :concurrent_edit}
+    end
+  end
+
   def revert(%AppliedChange{} = change, user) do
     with {:ok, job} <- fetch_job(change.job_id),
          :ok <- unchanged_since(job, change),
          {:ok, _workflow} <- set_job_body(job, change.previous_body, user) do
-      change
-      |> Ecto.Changeset.change(reverted_at: DateTime.utc_now())
-      |> Repo.update()
+      mark_reverted(change)
     end
+  end
+
+  defp put_back(workflow, %AppliedChange{created_workflow: true}, user),
+    do: Workflows.mark_for_deletion(workflow, user)
+
+  defp put_back(workflow, change, user) do
+    workflow
+    |> Workflow.changeset(change.previous_state)
+    |> Workflows.save_workflow(user)
+  end
+
+  defp mark_reverted(change) do
+    change
+    |> Ecto.Changeset.change(reverted_at: DateTime.utc_now())
+    |> Repo.update()
   end
 
   defp unchanged_since(%Job{body: body}, %AppliedChange{applied_body: body}),

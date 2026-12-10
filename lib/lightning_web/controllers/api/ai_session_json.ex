@@ -35,6 +35,8 @@ defmodule LightningWeb.API.AiSessionJSON do
         attributes: %{
           message_id: change.chat_message_id,
           job_id: change.job_id,
+          workflow_id: change.workflow_id,
+          created_workflow: change.created_workflow,
           previous_body: change.previous_body,
           applied_body: change.applied_body,
           reverted_at: change.reverted_at,

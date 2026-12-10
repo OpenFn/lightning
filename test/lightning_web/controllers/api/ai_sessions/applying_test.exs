@@ -57,6 +57,8 @@ defmodule LightningWeb.API.AiSessions.ApplyingTest do
       assert body["data"]["attributes"] == %{
                "message_id" => message.id,
                "job_id" => context.job.id,
+               "workflow_id" => nil,
+               "created_workflow" => false,
                "previous_body" => "fn(state => state)",
                "applied_body" => "fn(state => ({ ...state, mapped: true }))",
                "reverted_at" => nil,
@@ -106,7 +108,7 @@ defmodule LightningWeb.API.AiSessions.ApplyingTest do
         %{
           "path" => "message_id",
           "code" => "not_supported",
-          "detail" => "has no code to apply to a job"
+          "detail" => "has no code to apply"
         }
       ])
     end
