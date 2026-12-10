@@ -309,6 +309,11 @@ defmodule LightningWeb.API.SentinelSweepTest do
               attempt in [:planted, :array],
        do: @forbidden
 
+  # A schema's name is no id. It is looked up in the adaptor catalogue, which
+  # the sweep never loads, so the answer is that the catalogue isn't ready.
+  defp expected(%{path: "/api/credential_schemas/:name"}, :planted),
+    do: {503, :not_ready, []}
+
   defp expected(%{pipeline: [:session_api], verb: verb, path: path}, _attempt),
     do: Map.fetch!(@session_api, {verb, path})
 

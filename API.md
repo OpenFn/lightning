@@ -220,6 +220,8 @@ The service account must send `project_id` to list credentials at
 | `GET`    | `/api/projects/:project_id/keychain_credentials`     | Lists a project's keychain credentials                 | `credentials:write`             |
 | `PUT`    | `/api/projects/:project_id/keychain_credentials/:id` | Creates or replaces a keychain credential              | Not open to the service account |
 | `DELETE` | `/api/projects/:project_id/keychain_credentials/:id` | Deletes a keychain credential                          | Not open to the service account |
+| `GET`    | `/api/credential_schemas`                            | Lists the credential types                             | `credentials:write`             |
+| `GET`    | `/api/credential_schemas/:name`                      | Reads a credential type's JSON Schema                  | `credentials:write`             |
 
 ### Workflows and runs
 

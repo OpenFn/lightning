@@ -191,6 +191,9 @@ defmodule LightningWeb.Router do
            API.CredentialLifecycleController,
            :delete_environment
 
+    get "/credential_schemas", API.CredentialSchemaController, :index
+    get "/credential_schemas/:name", API.CredentialSchemaController, :show
+
     get "/oauth_clients", API.OauthClientController, :index
     put "/oauth_clients/:id", API.OauthClientController, :update
     delete "/oauth_clients/:id", API.OauthClientController, :delete
