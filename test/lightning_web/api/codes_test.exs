@@ -62,6 +62,7 @@ defmodule LightningWeb.API.CodesTest do
       protected_member: {409, "This member cannot be removed."},
       not_a_sandbox: {409, "Only a sandbox can do this."},
       not_connected: {409, "This project is not connected to GitHub."},
+      already_merged: {409, "This has already been merged."},
       target_diverged:
         {409,
          "The target changed since the sandbox was made. Send meta.allow_diverged to merge anyway."},

@@ -219,6 +219,14 @@ defmodule LightningWeb.Router do
     post "/projects/:id/merges", API.MergeController, :create
     post "/projects/:id/copies", API.ProjectController, :copy
 
+    post "/projects/:project_id/promotion_requests",
+         API.PromotionRequestController,
+         :create
+
+    post "/projects/:project_id/promotion_requests/:id/merge",
+         API.PromotionRequestController,
+         :merge
+
     get "/projects/:project_id/workflows", API.WorkflowsController, :index
 
     post "/projects/:project_id/workflows/import",

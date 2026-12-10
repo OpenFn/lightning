@@ -61,6 +61,7 @@ defmodule LightningWeb.API.FallbackController do
              :in_use,
              :protected_member,
              :not_a_sandbox,
+             :already_merged,
              :ambiguous_name,
              :exceeds_limit
            ],

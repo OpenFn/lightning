@@ -176,26 +176,28 @@ with 403 `forbidden`.
 
 ### Projects
 
-| Method   | Path                                           | What it does                                                  | Token grant                     |
-| -------- | ---------------------------------------------- | ------------------------------------------------------------- | ------------------------------- |
-| `GET`    | `/api/projects`                                | Lists projects                                                | `projects:write`                |
-| `GET`    | `/api/projects/:id`                            | Reads a project                                               | `projects:write`                |
-| `PUT`    | `/api/projects/:id`                            | Creates or replaces a project                                 | `projects:write`                |
-| `GET`    | `/api/v3/projects`                             | Lists projects                                                | `projects:write`                |
-| `POST`   | `/api/v3/projects`                             | Creates a project the caller owns                             | Not open to the service account |
-| `GET`    | `/api/v3/projects/:id`                         | Reads a project                                               | `projects:write`                |
-| `PUT`    | `/api/v3/projects/:id`                         | Creates or replaces a project                                 | `projects:write`                |
-| `DELETE` | `/api/v3/projects/:id`                         | Deletes a project, for its owner                              | `projects:write`                |
-| `POST`   | `/api/v3/projects/:id/merges`                  | Merges a sandbox into a project in its workspace              | Not open to the service account |
-| `POST`   | `/api/v3/projects/:id/copies`                  | Copies a project into a new one the caller owns               | Not open to the service account |
-| `DELETE` | `/api/v3/projects/:project_id/members/:id`     | Removes a collaborator from a project                         | Not open to the service account |
-| `GET`    | `/api/provision/:id`                           | Reads a project as a [provisioning](PROVISIONING.md) document | `projects:write`                |
-| `GET`    | `/api/provision/yaml`                          | Reads a project, named by `id`, as YAML                       | `projects:write`                |
-| `POST`   | `/api/provision`                               | Applies a [provisioning](PROVISIONING.md) document            | Not open to the service account |
-| `GET`    | `/api/projects/:project_id/collections/:id`    | Reads a collection                                            | `collections:write`             |
-| `PUT`    | `/api/projects/:project_id/collections/:id`    | Creates or replaces a collection                              | `collections:write`             |
-| `GET`    | `/api/v3/projects/:project_id/collections/:id` | Reads a collection                                            | `collections:write`             |
-| `PUT`    | `/api/v3/projects/:project_id/collections/:id` | Creates or renames a collection                               | `collections:write`             |
+| Method   | Path                                                        | What it does                                                  | Token grant                     |
+| -------- | ----------------------------------------------------------- | ------------------------------------------------------------- | ------------------------------- |
+| `GET`    | `/api/projects`                                             | Lists projects                                                | `projects:write`                |
+| `GET`    | `/api/projects/:id`                                         | Reads a project                                               | `projects:write`                |
+| `PUT`    | `/api/projects/:id`                                         | Creates or replaces a project                                 | `projects:write`                |
+| `GET`    | `/api/v3/projects`                                          | Lists projects                                                | `projects:write`                |
+| `POST`   | `/api/v3/projects`                                          | Creates a project the caller owns                             | Not open to the service account |
+| `GET`    | `/api/v3/projects/:id`                                      | Reads a project                                               | `projects:write`                |
+| `PUT`    | `/api/v3/projects/:id`                                      | Creates or replaces a project                                 | `projects:write`                |
+| `DELETE` | `/api/v3/projects/:id`                                      | Deletes a project, for its owner                              | `projects:write`                |
+| `POST`   | `/api/v3/projects/:id/merges`                               | Merges a sandbox into a project in its workspace              | Not open to the service account |
+| `POST`   | `/api/v3/projects/:id/copies`                               | Copies a project into a new one the caller owns               | Not open to the service account |
+| `POST`   | `/api/v3/projects/:project_id/promotion_requests`           | Opens a promotion request from a sandbox, listing its changes | `projects:write`                |
+| `POST`   | `/api/v3/projects/:project_id/promotion_requests/:id/merge` | Merges a promotion request into the sandbox's parent          | Not open to the service account |
+| `DELETE` | `/api/v3/projects/:project_id/members/:id`                  | Removes a collaborator from a project                         | Not open to the service account |
+| `GET`    | `/api/provision/:id`                                        | Reads a project as a [provisioning](PROVISIONING.md) document | `projects:write`                |
+| `GET`    | `/api/provision/yaml`                                       | Reads a project, named by `id`, as YAML                       | `projects:write`                |
+| `POST`   | `/api/provision`                                            | Applies a [provisioning](PROVISIONING.md) document            | Not open to the service account |
+| `GET`    | `/api/projects/:project_id/collections/:id`                 | Reads a collection                                            | `collections:write`             |
+| `PUT`    | `/api/projects/:project_id/collections/:id`                 | Creates or replaces a collection                              | `collections:write`             |
+| `GET`    | `/api/v3/projects/:project_id/collections/:id`              | Reads a collection                                            | `collections:write`             |
+| `PUT`    | `/api/v3/projects/:project_id/collections/:id`              | Creates or renames a collection                               | `collections:write`             |
 
 ### Credentials
 
