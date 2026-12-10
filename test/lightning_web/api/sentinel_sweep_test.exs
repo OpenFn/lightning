@@ -299,8 +299,7 @@ defmodule LightningWeb.API.SentinelSweepTest do
     do: {403, :forbidden, []}
 
   # Only the service account and superusers may use the users routes, so a
-  # person is refused
-  # before the action reads an id or a body.
+  # person is refused before the action reads an id or a body.
   defp expected(%{path: path}, attempt)
        when path in [
               "/api/users",
@@ -347,11 +346,20 @@ defmodule LightningWeb.API.SentinelSweepTest do
   defp by_parent(answer, _route, _attempt), do: answer
 
   defp no_standing_on_parent?(%{path: path}, :array),
-    do: path in ["/api/projects/:id", "/api/v3/projects/:id", "/api/provision"]
+    do:
+      path in [
+        "/api/projects/:id",
+        "/api/projects/:id/scheduled_deletion",
+        "/api/projects/:id/purges",
+        "/api/v3/projects/:id",
+        "/api/provision"
+      ]
 
   defp no_standing_on_parent?(%{path: path}, :planted) do
     path in [
       "/api/projects/:id",
+      "/api/projects/:id/scheduled_deletion",
+      "/api/projects/:id/purges",
       "/api/v3/projects/:id",
       "/api/provision/:id",
       "/api/workflows/:id",

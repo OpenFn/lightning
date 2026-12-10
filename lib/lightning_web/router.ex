@@ -142,6 +142,13 @@ defmodule LightningWeb.Router do
 
     get "/projects/:id", API.ProjectController, :show
     put "/projects/:id", API.ProjectController, :update
+    delete "/projects/:id", API.ProjectController, :delete
+
+    delete "/projects/:id/scheduled_deletion",
+           API.ProjectController,
+           :cancel_deletion
+
+    post "/projects/:id/purges", API.ProjectController, :purge
 
     get "/provision/yaml", API.ProvisioningController, :show_yaml
     resources "/provision", API.ProvisioningController, only: [:create, :show]
@@ -169,6 +176,12 @@ defmodule LightningWeb.Router do
     put "/projects/:project_id/collections/:id",
         API.CollectionController,
         :update
+
+    delete "/projects/:project_id/collections/:id",
+           API.CollectionController,
+           :delete
+
+    get "/collections", API.CollectionController, :index
 
     resources "/workflows", API.WorkflowsController, only: [:index, :show]
     resources "/jobs", API.JobController, only: [:index, :show]

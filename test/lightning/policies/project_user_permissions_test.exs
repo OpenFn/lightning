@@ -479,6 +479,8 @@ defmodule Lightning.Policies.ProjectUserPermissionsTest do
           access_project
           list_project_credentials
           delete_project
+          cancel_project_deletion
+          purge_project
           add_project_user
           remove_project_user
           edit_project

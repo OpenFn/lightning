@@ -53,6 +53,8 @@ defmodule Lightning.Policies.ProjectUsers do
     :access_project,
     :list_project_credentials,
     :delete_project,
+    :cancel_project_deletion,
+    :purge_project,
     :publish_template
   ]
 
@@ -64,6 +66,8 @@ defmodule Lightning.Policies.ProjectUsers do
           :access_project
           | :list_project_credentials
           | :delete_project
+          | :cancel_project_deletion
+          | :purge_project
           | :publish_template
           | :run_workflow
           | :edit_workflow
@@ -161,7 +165,19 @@ defmodule Lightning.Policies.ProjectUsers do
        when action in [:access_project, :list_project_credentials],
        do: Scope.has_standing?(scope)
 
+  # Superusers administer every project from the instance's settings: they may
+  # rename it and schedule it for deletion without being a member.
+  defp judge(action, %Scope{instance_role: :superuser})
+       when action in [:edit_project, :delete_project],
+       do: true
+
   defp judge(:delete_project, scope), do: Scope.holds_role?(scope, @owner_roles)
+
+  # Members lose access once a project is scheduled, so only the instance's
+  # administrators can cancel or carry out a deletion.
+  defp judge(action, scope)
+       when action in [:cancel_project_deletion, :purge_project],
+       do: Scope.instance_wide?(scope)
 
   # Support-staff-only: a project owner cannot publish, and staff can publish
   # without holding a membership row. Needs both support fields separately, so

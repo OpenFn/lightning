@@ -48,6 +48,37 @@ defmodule Lightning.Collections do
     Repo.all(from(c in Collection, order_by: ^order_by, preload: ^preload))
   end
 
+  @doc """
+  A page of every collection on the instance, with its project, by name and
+  then id.
+  """
+  @spec paginate_all_collections(keyword()) :: Scrivener.Page.t()
+  def paginate_all_collections(page) do
+    from(c in Collection, order_by: [c.name, c.id], preload: [:project])
+    |> Repo.paginate(page)
+  end
+
+  @doc """
+  Deletes `collection` and every item in it. A collection another request
+  deleted first is `{:error, :concurrent_edit}`.
+  """
+  @spec delete_collection_record(Collection.t()) ::
+          {:ok, Collection.t()} | {:error, :concurrent_edit}
+  def delete_collection_record(%Collection{} = collection) do
+    Repo.transact(fn ->
+      :ok =
+        CollectionHook.handle_delete(
+          collection.project_id,
+          collection.byte_size_sum
+        )
+
+      case Repo.delete(collection, stale_error_field: :id) do
+        {:ok, deleted} -> {:ok, deleted}
+        {:error, _changeset} -> {:error, :concurrent_edit}
+      end
+    end)
+  end
+
   @spec list_project_collections(Project.t(), keyword()) ::
           [Collection.t(), ...] | []
   def list_project_collections(%Project{id: project_id}, opts \\ []) do

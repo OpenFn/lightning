@@ -119,17 +119,18 @@ defmodule Lightning.Policies.UserPermissionsTest do
                {:error, {:insufficient_scope, "users:write"}}
     end
 
-    test "is refused to a person, even a superuser" do
-      for user <- [insert(:user), insert(:user, role: :superuser)] do
-        scope = Lightning.Scope.new(user)
+    test "is refused to a person who isn't a superuser, and allowed a superuser" do
+      person = Lightning.Scope.new(insert(:user))
+      superuser = Lightning.Scope.new(insert(:user, role: :superuser))
 
-        assert Users.authorize(:read_users, scope, nil) == false
-        assert Users.authorize(:write_users, scope, nil) == false
-      end
+      assert Users.authorize(:read_users, person, nil) == false
+      assert Users.authorize(:write_users, person, nil) == false
+      assert Users.authorize(:read_users, superuser, nil) == true
+      assert Users.authorize(:write_users, superuser, nil) == true
     end
 
     test "is decided before any target, so a person never passes the first check" do
-      scope = Lightning.Scope.new(insert(:user, role: :superuser))
+      scope = Lightning.Scope.new(insert(:user))
 
       assert Permissions.permit(:users, :read_users, scope) ==
                {:error, :forbidden}

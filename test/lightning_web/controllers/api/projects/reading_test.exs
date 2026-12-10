@@ -80,7 +80,7 @@ defmodule LightningWeb.API.Projects.ReadingTest do
       assert ids == [other_project.id]
     end
 
-    test "lists only the projects a superuser belongs to", %{
+    test "lists every live top-level project to a superuser, member or not", %{
       conn: conn,
       project: project
     } do
@@ -97,8 +97,7 @@ defmodule LightningWeb.API.Projects.ReadingTest do
         |> Map.fetch!("data")
         |> Enum.map(& &1["id"])
 
-      assert ids == [member_project.id]
-      refute project.id in ids
+      assert Enum.sort(ids) == Enum.sort([member_project.id, project.id])
     end
   end
 

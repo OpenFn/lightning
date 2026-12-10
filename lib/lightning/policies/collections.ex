@@ -36,6 +36,7 @@ defmodule Lightning.Policies.Collections do
           | :delete_collection_item
           | :delete_all_collection_items
           | :manage_collection
+          | :list_all_collections
 
   @editor_roles [:owner, :admin, :editor]
   @admin_roles [:owner, :admin]
@@ -45,6 +46,17 @@ defmodule Lightning.Policies.Collections do
           Scope.t() | Scope.actor(),
           Collection.t() | Project.t() | :before_target
         ) :: Decision.answer()
+  # Every collection on the instance is for its administrators: superusers
+  # and the service account.
+  def authorize(:list_all_collections, %Scope{} = scope, subject),
+    do:
+      Decision.instance(
+        scope,
+        subject,
+        "collections:write",
+        Scope.instance_wide?(scope)
+      )
+
   def authorize(action, %Scope{} = scope, subject),
     do:
       Decision.project(scope, subject, "collections:write", judge(action, scope))
@@ -60,6 +72,10 @@ defmodule Lightning.Policies.Collections do
   defp judge(action, scope)
        when action in [:put_collection_item, :delete_collection_item],
        do: Scope.holds_role?(scope, @editor_roles)
+
+  # Superusers manage every project's collections from the instance's
+  # settings, member or not.
+  defp judge(:manage_collection, %Scope{instance_role: :superuser}), do: true
 
   defp judge(action, scope)
        when action in [:delete_all_collection_items, :manage_collection],

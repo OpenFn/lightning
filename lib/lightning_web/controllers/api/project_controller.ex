@@ -69,6 +69,10 @@ defmodule LightningWeb.API.ProjectController do
        {:provisioning, :create_own_project}
        when action == :create
 
+  plug AuthorizeAction,
+       {:project_users, :delete_project}
+       when action in [:delete, :cancel_deletion, :purge]
+
   @accepted [:name, :description, :members]
   @member_types %{email: :string, role: ProjectUser.RolesEnum}
 
@@ -252,6 +256,74 @@ defmodule LightningWeb.API.ProjectController do
         project ->
           replace(conn, project, fields, entries, under)
       end
+    end
+  end
+
+  @doc """
+  Schedules a project for deletion. Answers 204. Its owner, a superuser or the
+  service account may; a project already scheduled answers 409
+  `scheduled_for_deletion`.
+  """
+  @spec delete(Plug.Conn.t(), map()) :: Plug.Conn.t() | {:error, term()}
+  def delete(conn, _params) do
+    with {:ok, project} <-
+           Target.project(
+             conn.assigns.scope,
+             Request.param(conn, "id"),
+             {:project_users, :delete_project}
+           ),
+         {:ok, _project} <-
+           Projects.schedule_project_deletion_by(
+             project,
+             conn.assigns.current_resource
+           ) do
+      send_resp(conn, :no_content, "")
+    end
+  end
+
+  @doc """
+  Cancels a project's scheduled deletion. Answers 200 with the project, or
+  404 `not_found` for one that isn't scheduled. Superusers and the service
+  account only, since members lose access once it is scheduled.
+  """
+  @spec cancel_deletion(Plug.Conn.t(), map()) ::
+          Plug.Conn.t() | {:error, term()}
+  def cancel_deletion(conn, _params) do
+    with {:ok, project} <- scheduled_project(conn, :cancel_project_deletion),
+         {:ok, project} <-
+           Projects.cancel_project_deletion_by(
+             project,
+             conn.assigns.current_resource
+           ) do
+      render_project(conn, project)
+    end
+  end
+
+  @doc """
+  Carries out a scheduled deletion at once. Answers 204, or 404 `not_found`
+  for a project that isn't scheduled, so a retried request can't turn into a
+  first, immediate deletion. Superusers and the service account only.
+  """
+  @spec purge(Plug.Conn.t(), map()) :: Plug.Conn.t() | {:error, term()}
+  def purge(conn, _params) do
+    with {:ok, project} <- scheduled_project(conn, :purge_project),
+         {:ok, _project} <-
+           Projects.purge_project_by(project, conn.assigns.current_resource) do
+      send_resp(conn, :no_content, "")
+    end
+  end
+
+  # The rule allows only instance administrators, and Decision answers an
+  # allowed caller `scheduled_for_deletion` exactly when there is a deletion
+  # to act on. A project that isn't scheduled is permitted but has nothing to
+  # cancel or carry out, so it is 404.
+  defp scheduled_project(conn, action) do
+    {_location, id} = param = Request.param(conn, "id")
+
+    case Target.project(conn.assigns.scope, param, {:project_users, action}) do
+      {:error, :scheduled_for_deletion} -> {:ok, Projects.get_project(id)}
+      {:ok, _project} -> {:error, :not_found}
+      error -> error
     end
   end
 

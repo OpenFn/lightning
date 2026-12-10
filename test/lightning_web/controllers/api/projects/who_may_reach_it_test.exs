@@ -52,12 +52,11 @@ defmodule LightningWeb.API.Projects.WhoMayReachItTest do
             verb <- [:get, :put],
             {user, ids} <- [
               {short_of_mfa, three_ids.(mfa_project.id)},
-              {stranger, three_ids.(project.id)},
-              {superuser, [project.id]}
+              {stranger, three_ids.(project.id)}
             ],
             id <- ids,
             do: {user, verb, id}
-          )
+          ) ++ [{superuser, :get, project.id}]
 
       for {user, verb, id} <- refused do
         conn
