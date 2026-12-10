@@ -190,6 +190,14 @@ defmodule LightningWeb.Router do
     delete "/auth_provider", API.AuthProviderController, :delete
     post "/auth_provider/tests", API.AuthProviderController, :test
 
+    post "/adaptor_refreshes", API.MaintenanceController, :refresh_adaptors
+
+    post "/adaptor_icon_refreshes",
+         API.MaintenanceController,
+         :refresh_icons
+
+    get "/instance/usage_metrics", API.MaintenanceController, :usage_metrics
+
     resources "/workflows", API.WorkflowsController, only: [:index, :show]
     resources "/jobs", API.JobController, only: [:index, :show]
     resources "/work_orders", API.WorkOrdersController, only: [:index, :show]

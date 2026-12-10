@@ -309,10 +309,16 @@ defmodule LightningWeb.API.SentinelSweepTest do
               attempt in [:planted, :array],
        do: @forbidden
 
-  # Only a superuser may manage the sign-in provider, so a person is refused
-  # before the action reads a body.
+  # Only a superuser may manage the sign-in provider and the instance's
+  # maintenance, so a person is refused before the action reads a body.
   defp expected(%{path: path}, attempt)
-       when path in ["/api/auth_provider", "/api/auth_provider/tests"] and
+       when path in [
+              "/api/auth_provider",
+              "/api/auth_provider/tests",
+              "/api/adaptor_refreshes",
+              "/api/adaptor_icon_refreshes",
+              "/api/instance/usage_metrics"
+            ] and
               attempt in [:planted, :array],
        do: @forbidden
 

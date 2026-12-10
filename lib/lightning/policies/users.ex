@@ -20,6 +20,7 @@ defmodule Lightning.Policies.Users do
           | :read_own_account
           | :read_audit_events
           | :manage_auth_provider
+          | :maintain_instance
 
   @spec authorize(actions(), User.t() | Scope.t(), any()) ::
           boolean() | {:error, Decision.insufficient_scope()}
@@ -36,10 +37,12 @@ defmodule Lightning.Policies.Users do
   def authorize(:read_audit_events, %Scope{} = scope, _subject),
     do: Decision.instance(scope, nil, "audit:read", Scope.instance_wide?(scope))
 
-  # Single sign-on is set up by a superuser, in person: the service account
-  # has no grant for it, so no grant is named.
-  def authorize(:manage_auth_provider, %Scope{} = scope, _subject),
-    do: scope.instance_role == :superuser
+  # Single sign-on and the instance's maintenance (refreshing adaptors, reading
+  # the usage metrics settings) are for a superuser, in person: the service
+  # account has no grant for them, so no grant is named.
+  def authorize(action, %Scope{} = scope, _subject)
+      when action in [:manage_auth_provider, :maintain_instance],
+      do: scope.instance_role == :superuser
 
   # Only a person has an account of their own, so anyone else is refused
   # whatever its token carries. No grant is named: a person holds every grant,

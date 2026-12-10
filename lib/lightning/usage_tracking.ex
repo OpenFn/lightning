@@ -158,6 +158,26 @@ defmodule Lightning.UsageTracking do
   end
 
   @doc """
+  Whether this instance sends anonymous usage metrics, as a superuser sees it:
+  `enabled`, `cleartext_uuids` (whether ids are sent unhashed), `host` (where
+  reports go) and `instance_id` and `hashed_instance_id` once the instance has
+  one.
+  """
+  @spec settings() :: map()
+  def settings do
+    identity = instance_identity() || %{instance_id: nil, hashed_id: nil}
+
+    %{
+      enabled: Lightning.Config.usage_tracking_enabled?(),
+      cleartext_uuids:
+        Lightning.Config.usage_tracking_cleartext_uuids_enabled?(),
+      host: Lightning.Config.usage_tracking_host(),
+      instance_id: identity.instance_id,
+      hashed_instance_id: identity.hashed_id
+    }
+  end
+
+  @doc """
   Returns the instance UUID and the SHA-256 hash that reports carry in its
   place, or `nil` if no instance ID has been generated yet.
   """

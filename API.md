@@ -202,6 +202,9 @@ with 403 `forbidden`.
 | `PUT`    | `/api/auth_provider`                        | Sets up or replaces the single sign-on provider               | Not open to the service account |
 | `DELETE` | `/api/auth_provider`                        | Removes the single sign-on provider                           | Not open to the service account |
 | `POST`   | `/api/auth_provider/tests`                  | Checks sign-on settings without saving them                   | Not open to the service account |
+| `POST`   | `/api/adaptor_refreshes`                    | Queues a refresh of the adaptor catalogue                     | Not open to the service account |
+| `POST`   | `/api/adaptor_icon_refreshes`               | Refetches every adaptor's icons                               | Not open to the service account |
+| `GET`    | `/api/instance/usage_metrics`               | Reads whether anonymous usage metrics are sent                | Not open to the service account |
 
 ### Credentials
 
