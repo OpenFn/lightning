@@ -58,6 +58,15 @@ defmodule LightningWeb.API.SentinelSweepTest do
       planted: :by_parent,
       array: %{real_ids: @malformed, other_ids: :by_parent}
     },
+    # Only Lightning's own app's session token reaches these routes. The
+    # sweep's member sends a personal token, a kind the routes aren't open
+    # to, so it is refused before anything reads an id or a body.
+    [:session_token_api] => %{
+      none: @unauthenticated,
+      garbage: @invalid_token,
+      planted: @forbidden,
+      array: %{real_ids: @forbidden, other_ids: @forbidden}
+    },
     [:authenticated_json, :require_authenticated_user] => %{
       none: @session,
       garbage: @session,

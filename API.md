@@ -242,3 +242,19 @@ lines at the top level.
 | `GET`  | `/api/projects/:project_id/workflows/:workflow_id/health/outcomes` | Workflow health: run outcomes | Session only |
 | `GET`  | `/api/projects/:project_id/workflows/:workflow_id/health/failures` | Workflow health: failures     | Session only |
 | `GET`  | `/api/projects/:project_id/workflows/:workflow_id/health/runs`     | Workflow health: runs         | Session only |
+
+### AI assistant
+
+These routes take only the session token of Lightning's own app. Any other token
+is refused with 403 `forbidden`. An instance without the AI assistant answers
+501 `not_implemented`.
+
+| Method   | Path                                                    | What it does                                | Token grant  |
+| -------- | ------------------------------------------------------- | ------------------------------------------- | ------------ |
+| `GET`    | `/api/projects/:project_id/ai_sessions`                 | Lists a project's AI sessions               | Session only |
+| `POST`   | `/api/projects/:project_id/ai_sessions`                 | Starts an AI session with its first message | Session only |
+| `GET`    | `/api/ai_sessions/:id`                                  | Reads an AI session and its messages        | Session only |
+| `POST`   | `/api/ai_sessions/:id/messages`                         | Sends a message to the assistant            | Session only |
+| `POST`   | `/api/ai_sessions/:id/messages/:message_id/retries`     | Asks again with a failed message            | Session only |
+| `PUT`    | `/api/ai_sessions/:id/messages/:message_id/application` | Applies a reply's suggested code to its job | Session only |
+| `DELETE` | `/api/ai_sessions/:id/messages/:message_id/application` | Reverts an applied suggestion               | Session only |

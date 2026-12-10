@@ -62,6 +62,15 @@ defmodule LightningWeb.Router do
     plug :refuse_unparsed
   end
 
+  # Routes only Lightning's own app may call: a session token, never a bearer
+  # token.
+  pipeline :session_token_api do
+    plug :accepts, ["json"]
+    plug :refuse_unparsed
+    plug LightningWeb.Plugs.PersonOrServiceAccountAuth
+    plug LightningWeb.Plugs.RequireSessionToken
+  end
+
   pipeline :authenticated_api do
     plug :accepts, ["json"]
     plug :refuse_unparsed
@@ -185,6 +194,31 @@ defmodule LightningWeb.Router do
     resources "/session", API.SessionController,
       singleton: true,
       only: [:create, :show, :delete]
+  end
+
+  ## The AI assistant, through Lightning's own app's session token
+  scope "/api", LightningWeb, as: :api do
+    pipe_through [:session_token_api]
+
+    get "/projects/:project_id/ai_sessions", API.AiSessionController, :index
+    post "/projects/:project_id/ai_sessions", API.AiSessionController, :create
+    get "/ai_sessions/:id", API.AiSessionController, :show
+
+    post "/ai_sessions/:id/messages",
+         API.AiSessionController,
+         :create_message
+
+    post "/ai_sessions/:id/messages/:message_id/retries",
+         API.AiSessionController,
+         :retry_message
+
+    put "/ai_sessions/:id/messages/:message_id/application",
+        API.AiSessionController,
+        :apply_message
+
+    delete "/ai_sessions/:id/messages/:message_id/application",
+           API.AiSessionController,
+           :revert_message
   end
 
   ## Cookie-authenticated JSON, for the app's own React components
