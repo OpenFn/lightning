@@ -342,7 +342,13 @@ defmodule LightningWeb.API.SentinelSweepTest do
   defp by_parent(answer, _route, _attempt), do: answer
 
   defp no_standing_on_parent?(%{path: path}, :array),
-    do: path in ["/api/projects/:id", "/api/v3/projects/:id", "/api/provision"]
+    do:
+      path in [
+        "/api/projects/:id",
+        "/api/v3/projects/:id",
+        "/api/provision",
+        "/api/workflows/:id/template"
+      ]
 
   defp no_standing_on_parent?(%{path: path}, :planted) do
     path in [
@@ -350,6 +356,10 @@ defmodule LightningWeb.API.SentinelSweepTest do
       "/api/v3/projects/:id",
       "/api/provision/:id",
       "/api/workflows/:id",
+      "/api/workflows/:id/snapshots",
+      "/api/workflows/:id/snapshots/:snapshot_id",
+      "/api/workflows/:id/versions",
+      "/api/workflows/:id/template",
       "/api/jobs/:id",
       "/api/runs/:id",
       "/api/work_orders/:id"

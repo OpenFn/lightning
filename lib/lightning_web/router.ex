@@ -145,7 +145,7 @@ defmodule LightningWeb.Router do
       resources "/credentials", API.CredentialController, only: [:index]
 
       resources "/workflows", API.WorkflowsController,
-        only: [:index, :show, :create, :update]
+        only: [:index, :show, :create, :update, :delete]
 
       resources "/jobs", API.JobController, only: [:index, :show]
       resources "/work_orders", API.WorkOrdersController, only: [:index, :show]
@@ -165,7 +165,26 @@ defmodule LightningWeb.Router do
         API.CollectionController,
         :update
 
+    get "/projects/:project_id/workflows/:workflow_id/yaml",
+        API.WorkflowsController,
+        :export
+
+    post "/projects/:project_id/workflows/:workflow_id/copies",
+         API.WorkflowsController,
+         :copy
+
     resources "/workflows", API.WorkflowsController, only: [:index, :show]
+
+    get "/workflows/:id/snapshots", API.WorkflowHistoryController, :snapshots
+
+    get "/workflows/:id/snapshots/:snapshot_id",
+        API.WorkflowHistoryController,
+        :snapshot
+
+    get "/workflows/:id/versions", API.WorkflowHistoryController, :versions
+    put "/workflows/:id/template", API.WorkflowTemplatesController, :publish
+    get "/workflow_templates", API.WorkflowTemplatesController, :index
+
     resources "/jobs", API.JobController, only: [:index, :show]
     resources "/work_orders", API.WorkOrdersController, only: [:index, :show]
     resources "/runs", API.RunController, only: [:index, :show]

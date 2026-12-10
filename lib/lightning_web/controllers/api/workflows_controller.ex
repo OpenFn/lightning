@@ -88,6 +88,8 @@ defmodule LightningWeb.API.WorkflowsController do
   alias Lightning.Workflows.Presence
   alias Lightning.Workflows.Workflow
   alias Lightning.Workflows.WorkflowUsageLimiter
+  alias Lightning.Workflows.YamlFormat.V2, as: YamlV2
+  alias Lightning.Workflows.YamlFormat.V2Import, as: YamlV2Import
   alias LightningWeb.API.Errors
   alias LightningWeb.API.FallbackController
   alias LightningWeb.API.Filters
@@ -198,10 +200,11 @@ defmodule LightningWeb.API.WorkflowsController do
              {:project_users, :create_workflow}
            ),
          :ok <- Request.check_object(body),
+         {:ok, attrs} <- expand_source(body),
          {:ok, workflow} <-
            %Workflow{}
            |> Workflow.changeset(
-             body
+             attrs
              |> remap_client_ids()
              |> Map.put("project_id", project.id)
            )
@@ -284,6 +287,7 @@ defmodule LightningWeb.API.WorkflowsController do
              )
            ),
          :ok <- refuse_being_edited(workflow),
+         :ok <- refuse_read_only(workflow),
          :ok <- Request.check_object(body),
          {:ok, workflow} <-
            workflow
@@ -297,6 +301,148 @@ defmodule LightningWeb.API.WorkflowsController do
            |> save(conn.assigns.current_resource) do
       json(conn, %{workflow: WorkflowsJSON.workflow(workflow)})
     end
+  end
+
+  @doc """
+  Exports a workflow as v2 YAML, the format `yaml` on create reads, as
+  `{"yaml": "..."}`. Any member who can read the workflow may export it.
+
+  ## Examples
+
+      GET /api/projects/a1b2c3d4-.../workflows/a1b2c3d4-.../yaml
+  """
+  @spec export(Plug.Conn.t(), map()) :: Plug.Conn.t() | {:error, term()}
+  def export(conn, _params) do
+    with {:ok, workflow} <-
+           Target.in_project(
+             conn.assigns.scope,
+             Request.param(conn, "project_id"),
+             @access_project,
+             Request.param(conn, "workflow_id"),
+             &Workflows.get_workflow_for_project(&1, &2,
+               include: [:edges, :jobs, :triggers]
+             )
+           ),
+         {:ok, yaml} <- YamlV2.serialize_workflow(workflow) do
+      json(conn, %{yaml: yaml})
+    end
+  end
+
+  @doc """
+  Copies a workflow into the same project, with new ids for it and its jobs,
+  triggers and edges. The copy's triggers are disabled and carry no custom
+  path, so it never fires until someone turns it on. `name` is optional;
+  without it the copy is named after the original, made unique in the
+  project.
+
+  ## Examples
+
+      POST /api/projects/a1b2c3d4-.../workflows/a1b2c3d4-.../copies
+      {"name": "Pipeline (copy)"}
+  """
+  @spec copy(Plug.Conn.t(), map()) :: Plug.Conn.t() | {:error, term()}
+  def copy(conn, _params) do
+    body = conn.body_params
+
+    with {:ok, workflow} <-
+           Target.in_project(
+             conn.assigns.scope,
+             Request.param(conn, "project_id"),
+             {:project_users, :create_workflow},
+             Request.param(conn, "workflow_id"),
+             &Workflows.get_workflow_for_project(&1, &2,
+               include: [:edges, :jobs, :triggers]
+             )
+           ),
+         :ok <- Request.check_object(body),
+         :ok <-
+           body
+           |> Request.unknown_keys([], [:name])
+           |> Errors.refuse(),
+         {:ok, copy} <-
+           %Workflow{}
+           |> Workflow.changeset(
+             workflow
+             |> copy_attrs(body["name"])
+             |> remap_client_ids()
+             |> Map.put("project_id", workflow.project_id)
+           )
+           |> save(conn.assigns.current_resource) do
+      conn
+      |> put_status(:created)
+      |> json(%{workflow: WorkflowsJSON.workflow(copy)})
+    end
+  end
+
+  defp copy_attrs(workflow, name) do
+    attrs =
+      workflow
+      |> WorkflowsJSON.workflow()
+      |> Jason.encode!()
+      |> Jason.decode!()
+
+    %{
+      "name" =>
+        if(is_binary(name),
+          do: name,
+          else:
+            Workflows.unique_workflow_name(workflow.name, workflow.project_id)
+        ),
+      "concurrency" => attrs["concurrency"],
+      "enable_job_logs" => attrs["enable_job_logs"],
+      "jobs" => Enum.map(attrs["jobs"], &Map.drop(&1, ["workflow_id"])),
+      "triggers" =>
+        Enum.map(
+          attrs["triggers"],
+          &(&1
+            |> Map.drop(["workflow_id", "custom_path"])
+            |> Map.put("enabled", false))
+        ),
+      "edges" => Enum.map(attrs["edges"], &Map.drop(&1, ["id", "workflow_id"]))
+    }
+  end
+
+  @doc """
+  Deletes a workflow: marks it deleted and disables its triggers straight
+  away, so they stop firing. Its run history stays. A workflow open in the
+  editor answers 409 `being_edited`.
+
+  ## Examples
+
+      DELETE /api/projects/a1b2c3d4-.../workflows/a1b2c3d4-...
+  """
+  @spec delete(Plug.Conn.t(), map()) :: Plug.Conn.t() | {:error, term()}
+  def delete(conn, _params) do
+    with {:ok, workflow} <-
+           Target.in_project(
+             conn.assigns.scope,
+             Request.param(conn, "project_id"),
+             {:project_users, :delete_workflow},
+             Request.param(conn, "id"),
+             &Workflows.get_workflow_for_project/2
+           ),
+         :ok <- refuse_being_edited(workflow),
+         {:ok, _changes} <-
+           delete_result(
+             Workflows.mark_for_deletion(workflow, conn.assigns.current_resource)
+           ) do
+      send_resp(conn, :no_content, "")
+    end
+  end
+
+  defp delete_result({:ok, changes}), do: {:ok, changes}
+  defp delete_result({:error, _step, %Changeset{} = cs, _}), do: {:error, cs}
+  defp delete_result({:error, :audit, _value, _}), do: {:error, :audit_failed}
+
+  # A live workflow is read-only on its own project (main) for every role; it
+  # is edited in a sandbox, or after it is switched to draft
+  # (`Lightning.Workflows.editable_state?/2`).
+  defp refuse_read_only(workflow) do
+    project = Lightning.Projects.get_project!(workflow.project_id)
+
+    if Workflows.editable_state?(workflow, project),
+      do: :ok,
+      else: {:error, :forbidden}
   end
 
   defp refuse_being_edited(workflow) do
@@ -319,6 +465,90 @@ defmodule LightningWeb.API.WorkflowsController do
   defp refuse_invalid(%Changeset{valid?: true}), do: :ok
   defp refuse_invalid(changeset), do: {:error, changeset}
 
+  # A create may start from YAML (`yaml`) or a published template
+  # (`template_id`) in place of `jobs`, `triggers` and `edges`. Either is read
+  # into the same attributes a client would send, with the YAML's step ids as
+  # client ids; a `name` in the body wins over the document's.
+  @graph_keys ["jobs", "triggers", "edges"]
+
+  defp expand_source(body) when is_map(body) do
+    sources = Enum.filter(["yaml", "template_id"], &Map.has_key?(body, &1))
+
+    case sources do
+      [] ->
+        {:ok, body}
+
+      [source] ->
+        with :ok <- refuse_mixed(body, source),
+             {:ok, yaml} <- source_yaml(source, body[source]),
+             {:ok, attrs} <- parse_yaml(source, yaml) do
+          {:ok,
+           body
+           |> Map.drop([source])
+           |> Map.merge(attrs, fn
+             "name", given, _from_yaml when is_binary(given) -> given
+             _key, _given, from_yaml -> from_yaml
+           end)}
+        end
+
+      [_, _] ->
+        Errors.refuse([
+          Errors.entry(["template_id"], {
+            "can't be sent with yaml",
+            code: :exclusive
+          })
+        ])
+    end
+  end
+
+  defp refuse_mixed(body, source) do
+    body
+    |> Map.take(@graph_keys)
+    |> Map.keys()
+    |> Enum.map(
+      &Errors.entry([&1], {"can't be sent with #{source}", code: :exclusive})
+    )
+    |> Errors.refuse()
+  end
+
+  defp source_yaml("yaml", yaml) when is_binary(yaml), do: {:ok, yaml}
+
+  defp source_yaml("yaml", _not_a_string),
+    do: Errors.refuse([Errors.entry(["yaml"], {"is invalid", code: :type})])
+
+  defp source_yaml("template_id", id) do
+    case id |> cast_uuid() |> get_template_safe() do
+      %{code: code} ->
+        {:ok, code}
+
+      nil ->
+        Errors.refuse([Errors.entry(["template_id"], Errors.not_visible())])
+    end
+  end
+
+  defp cast_uuid(id) do
+    case Ecto.UUID.cast(id) do
+      {:ok, uuid} -> uuid
+      :error -> nil
+    end
+  end
+
+  defp get_template_safe(nil), do: nil
+  defp get_template_safe(id), do: Lightning.WorkflowTemplates.get_template(id)
+
+  defp parse_yaml(source, yaml) do
+    case YamlV2Import.parse(yaml) do
+      {:ok, attrs} ->
+        {:ok, attrs}
+
+      {:error, {:yaml, reason}} ->
+        Errors.refuse([Errors.entry([source], {reason, code: :format})])
+
+      {:error, {:shape, reason}} ->
+        Errors.refuse([Errors.entry([source], {reason, code: :invalid})])
+    end
+  end
+
   # On create, jobs and triggers carry ids of the client's choosing, which the
   # edges refer to. Each becomes a new UUID; an edge naming an id no job or
   # trigger carries keeps it, so the changeset reports it where it was sent.
@@ -326,11 +556,20 @@ defmodule LightningWeb.API.WorkflowsController do
     {body, ids} = remap_ids(body, "jobs", %{})
     {body, ids} = remap_ids(body, "triggers", ids)
 
-    case body do
-      %{"edges" => edges} when is_list(edges) ->
-        Map.put(body, "edges", Enum.map(edges, &remap_edge(&1, ids)))
+    body =
+      case body do
+        %{"edges" => edges} when is_list(edges) ->
+          Map.put(body, "edges", Enum.map(edges, &remap_edge(&1, ids)))
 
-      _no_edges ->
+        _no_edges ->
+          body
+      end
+
+    case body do
+      %{"triggers" => triggers} when is_list(triggers) ->
+        Map.put(body, "triggers", Enum.map(triggers, &remap_edge(&1, ids)))
+
+      _no_triggers ->
         body
     end
   end
@@ -356,7 +595,12 @@ defmodule LightningWeb.API.WorkflowsController do
   defp remap_edge(%{} = edge, ids) do
     Map.new(edge, fn
       {key, value}
-      when key in ["source_job_id", "source_trigger_id", "target_job_id"] ->
+      when key in [
+             "source_job_id",
+             "source_trigger_id",
+             "target_job_id",
+             "cron_cursor_job_id"
+           ] ->
         {key, Map.get(ids, value, value)}
 
       pair ->

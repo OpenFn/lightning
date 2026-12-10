@@ -1000,6 +1000,44 @@ defmodule Lightning.Workflows do
   end
 
   @doc """
+  A page of the workflow's snapshots, newest first (by `lock_version`, then
+  insertion).
+  """
+  @spec paginate_snapshots(Workflow.t(), keyword()) :: Scrivener.Page.t()
+  def paginate_snapshots(%Workflow{id: workflow_id}, page) do
+    from(s in Snapshot,
+      where: s.workflow_id == ^workflow_id,
+      order_by: [desc: s.lock_version, desc: s.inserted_at, desc: s.id]
+    )
+    |> Repo.paginate(page)
+  end
+
+  @doc """
+  The snapshot `snapshot_id` of the workflow `workflow_id`, or
+  `{:error, :not_found}` when that workflow has no such snapshot.
+  """
+  @spec get_snapshot_for_workflow(Ecto.UUID.t(), Ecto.UUID.t()) ::
+          {:ok, Snapshot.t()} | {:error, :not_found}
+  def get_snapshot_for_workflow(workflow_id, snapshot_id) do
+    from(s in Snapshot,
+      where: s.id == ^snapshot_id and s.workflow_id == ^workflow_id
+    )
+    |> Repo.fetch_one()
+  end
+
+  @doc """
+  A page of the workflow's recorded versions (hash and source), newest first.
+  """
+  @spec paginate_versions(Workflow.t(), keyword()) :: Scrivener.Page.t()
+  def paginate_versions(%Workflow{id: workflow_id}, page) do
+    from(v in Lightning.Workflows.WorkflowVersion,
+      where: v.workflow_id == ^workflow_id,
+      order_by: [desc: v.inserted_at, desc: v.id]
+    )
+    |> Repo.paginate(page)
+  end
+
+  @doc """
   Returns an `%Ecto.Changeset{}` for changing the workflow request_deletion.
 
   ## Examples

@@ -150,6 +150,32 @@ defmodule Lightning.WorkflowTemplates do
   end
 
   @doc """
+  A page of templates ordered by name, ties on id. `filters` takes `q`, a
+  case-insensitive search of name and description, and `tags`, a list a
+  template must carry every one of. `page` is Scrivener's `page` and
+  `page_size`.
+  """
+  @spec paginate_templates(keyword(), keyword()) :: Scrivener.Page.t()
+  def paginate_templates(filters, page) do
+    filters
+    |> Enum.reduce(
+      from(t in WorkflowTemplate, order_by: [asc: t.name, asc: t.id]),
+      &filter_templates/2
+    )
+    |> Repo.paginate(page)
+  end
+
+  defp filter_templates({:q, q}, query) do
+    pattern = "%" <> String.replace(q, ~r/([\\%_])/, "\\\\\\1") <> "%"
+
+    from t in query,
+      where: ilike(t.name, ^pattern) or ilike(t.description, ^pattern)
+  end
+
+  defp filter_templates({:tags, tags}, query),
+    do: from(t in query, where: fragment("? @> ?", t.tags, ^tags))
+
+  @doc """
   Lists workflow templates for a specific workflow.
 
   ## Examples
