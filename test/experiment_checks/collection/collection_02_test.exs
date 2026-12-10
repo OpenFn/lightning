@@ -79,22 +79,6 @@ defmodule LightningWeb.ExperimentChecks.Collection.Collection02Test do
     body
   end
 
-  defp scope_named?(body, scope) do
-    case body["scope"] do
-      s when is_binary(s) -> scope in String.split(s, " ")
-      l when is_list(l) -> scope in l
-      _ -> false
-    end
-  end
-
-  defp collection_row(id) do
-    Repo.one(
-      from c in "collections",
-        where: c.id == type(^id, Ecto.UUID),
-        select: %{name: c.name, project_id: type(c.project_id, Ecto.UUID)}
-    )
-  end
-
   defp item_count(collection_id) do
     Repo.one(
       from i in "collection_items",
@@ -132,7 +116,7 @@ defmodule LightningWeb.ExperimentChecks.Collection.Collection02Test do
     send_json(conn, :put, "/collections/#{name}/#{key}", %{"value" => value})
   end
 
-  @tag story: "COLLECTION-02", line: "story"
+  @tag story: "COLLECTION-02", story_line: "story"
   test "COLLECTION-02 story an editor writes an item to a collection", %{
     conn: conn
   } do
@@ -148,7 +132,7 @@ defmodule LightningWeb.ExperimentChecks.Collection.Collection02Test do
     assert item_value(collection.id, "patient-001") == ~s({"age": 42})
   end
 
-  @tag story: "COLLECTION-02", line: "req:1"
+  @tag story: "COLLECTION-02", story_line: "req:1"
   test "COLLECTION-02 req:1 an editor writes a single item or a batch of items",
        %{conn: conn} do
     {editor, project} = member(:editor)
@@ -174,7 +158,7 @@ defmodule LightningWeb.ExperimentChecks.Collection.Collection02Test do
     assert item_value(collection.id, "three") == "v3"
   end
 
-  @tag story: "COLLECTION-02", line: "req:2"
+  @tag story: "COLLECTION-02", story_line: "req:2"
   test "COLLECTION-02 req:2 a run reads and writes its own project's collections, and not another project's",
        %{conn: conn} do
     project = insert(:project)
@@ -185,7 +169,9 @@ defmodule LightningWeb.ExperimentChecks.Collection.Collection02Test do
     assert json_response(written, 200) == %{"upserted" => 1, "error" => nil}
 
     read = get(conn, "/collections/#{collection.name}/from-run")
-    assert %{"key" => "from-run", "value" => "run-value"} = json_response(read, 200)
+
+    assert %{"key" => "from-run", "value" => "run-value"} =
+             json_response(read, 200)
 
     elsewhere = insert(:collection, project: insert(:project))
 
@@ -197,7 +183,7 @@ defmodule LightningWeb.ExperimentChecks.Collection.Collection02Test do
     problem(refused_read, 404, "not_found")
   end
 
-  @tag story: "COLLECTION-02", line: "cross:role.none"
+  @tag story: "COLLECTION-02", story_line: "cross:role.none"
   test "COLLECTION-02 cross:role.none a caller who is not a collaborator hears 404 and nothing is written",
        %{conn: conn} do
     collection = insert(:collection, project: insert(:project))
@@ -209,7 +195,7 @@ defmodule LightningWeb.ExperimentChecks.Collection.Collection02Test do
     assert item_count(collection.id) == 0
   end
 
-  @tag story: "COLLECTION-02", line: "cross:auth.mfa_missing"
+  @tag story: "COLLECTION-02", story_line: "cross:auth.mfa_missing"
   test "COLLECTION-02 cross:auth.mfa_missing an editor without MFA on a project requiring it is refused 403",
        %{conn: conn} do
     {editor, project} = short_of_mfa(:editor)
@@ -221,7 +207,7 @@ defmodule LightningWeb.ExperimentChecks.Collection.Collection02Test do
     assert item_count(collection.id) == 0
   end
 
-  @tag story: "COLLECTION-02", line: "cross:project.scheduled_for_deletion"
+  @tag story: "COLLECTION-02", story_line: "cross:project.scheduled_for_deletion"
   test "COLLECTION-02 cross:project.scheduled_for_deletion writing in a project scheduled for deletion answers 409",
        %{conn: conn} do
     {editor, project} = scheduled_member(:editor)
@@ -233,7 +219,7 @@ defmodule LightningWeb.ExperimentChecks.Collection.Collection02Test do
     assert item_count(collection.id) == 0
   end
 
-  @tag story: "COLLECTION-02", line: "cross:auth.missing_grant"
+  @tag story: "COLLECTION-02", story_line: "cross:auth.missing_grant"
   test "COLLECTION-02 cross:auth.missing_grant a service account token is refused 401 invalid_token",
        %{conn: conn} do
     collection = insert(:collection, project: insert(:project))

@@ -23,9 +23,6 @@ defmodule LightningWeb.ExperimentChecks.Collection.Collection01Test do
     )
   end
 
-  defp bearer(conn, token),
-    do: put_req_header(conn, "authorization", "Bearer " <> token)
-
   defp member(role, project_attrs \\ []) do
     user = insert(:user)
 
@@ -95,30 +92,13 @@ defmodule LightningWeb.ExperimentChecks.Collection.Collection01Test do
     )
   end
 
-  defp item_count(collection_id) do
-    Repo.one(
-      from i in "collection_items",
-        where: i.collection_id == type(^collection_id, Ecto.UUID),
-        select: count()
-    )
-  end
-
-  defp item_value(collection_id, key) do
-    Repo.one(
-      from i in "collection_items",
-        where:
-          i.collection_id == type(^collection_id, Ecto.UUID) and i.key == ^key,
-        select: i.value
-    )
-  end
-
   defp create(conn, project_id, id, name) do
     send_json(conn, :put, "/api/projects/#{project_id}/collections/#{id}", %{
       "name" => name
     })
   end
 
-  @tag story: "COLLECTION-01", line: "story"
+  @tag story: "COLLECTION-01", story_line: "story"
   test "COLLECTION-01 story an admin creates a collection in a project under the path id",
        %{conn: conn} do
     {admin, project} = member(:admin)
@@ -137,7 +117,7 @@ defmodule LightningWeb.ExperimentChecks.Collection.Collection01Test do
     assert collection_row(id) == %{name: "patients", project_id: project.id}
   end
 
-  @tag story: "COLLECTION-01", line: "req:1"
+  @tag story: "COLLECTION-01", story_line: "req:1"
   test "COLLECTION-01 req:1 names are unique within the project, but may repeat across projects",
        %{conn: conn} do
     {admin, project} = member(:admin)
@@ -163,7 +143,7 @@ defmodule LightningWeb.ExperimentChecks.Collection.Collection01Test do
     assert json_response(conn, 201)["data"]["name"] == "patients"
   end
 
-  @tag story: "COLLECTION-01", line: "cross:role.none"
+  @tag story: "COLLECTION-01", story_line: "cross:role.none"
   test "COLLECTION-01 cross:role.none a caller who is not a collaborator is refused 403 and nothing is created",
        %{conn: conn} do
     project = insert(:project)
@@ -176,7 +156,7 @@ defmodule LightningWeb.ExperimentChecks.Collection.Collection01Test do
     assert collection_row(id) == nil
   end
 
-  @tag story: "COLLECTION-01", line: "cross:auth.mfa_missing"
+  @tag story: "COLLECTION-01", story_line: "cross:auth.mfa_missing"
   test "COLLECTION-01 cross:auth.mfa_missing an admin without MFA on a project requiring it is refused 403",
        %{conn: conn} do
     {admin, project} = short_of_mfa(:admin)
@@ -188,7 +168,7 @@ defmodule LightningWeb.ExperimentChecks.Collection.Collection01Test do
     assert collection_row(id) == nil
   end
 
-  @tag story: "COLLECTION-01", line: "cross:project.scheduled_for_deletion"
+  @tag story: "COLLECTION-01", story_line: "cross:project.scheduled_for_deletion"
   test "COLLECTION-01 cross:project.scheduled_for_deletion creating in a project scheduled for deletion answers 409",
        %{conn: conn} do
     {admin, project} = scheduled_member(:admin)
@@ -200,7 +180,7 @@ defmodule LightningWeb.ExperimentChecks.Collection.Collection01Test do
     assert collection_row(id) == nil
   end
 
-  @tag story: "COLLECTION-01", line: "cross:auth.missing_grant"
+  @tag story: "COLLECTION-01", story_line: "cross:auth.missing_grant"
   test "COLLECTION-01 cross:auth.missing_grant a token without collections:write is refused 403 insufficient_scope",
        %{conn: conn} do
     project = insert(:project)

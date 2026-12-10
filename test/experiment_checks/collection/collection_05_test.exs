@@ -23,9 +23,6 @@ defmodule LightningWeb.ExperimentChecks.Collection.Collection05Test do
     )
   end
 
-  defp bearer(conn, token),
-    do: put_req_header(conn, "authorization", "Bearer " <> token)
-
   defp member(role, project_attrs \\ []) do
     user = insert(:user)
 
@@ -95,14 +92,6 @@ defmodule LightningWeb.ExperimentChecks.Collection.Collection05Test do
     )
   end
 
-  defp item_count(collection_id) do
-    Repo.one(
-      from i in "collection_items",
-        where: i.collection_id == type(^collection_id, Ecto.UUID),
-        select: count()
-    )
-  end
-
   defp item_value(collection_id, key) do
     Repo.one(
       from i in "collection_items",
@@ -118,7 +107,7 @@ defmodule LightningWeb.ExperimentChecks.Collection.Collection05Test do
     })
   end
 
-  @tag story: "COLLECTION-05", line: "story"
+  @tag story: "COLLECTION-05", story_line: "story"
   test "COLLECTION-05 story an admin renames a collection, keeping its items",
        %{conn: conn} do
     {admin, project} = member(:admin)
@@ -136,26 +125,31 @@ defmodule LightningWeb.ExperimentChecks.Collection.Collection05Test do
              }
            }
 
-    assert collection_row(collection.id) == %{name: "people", project_id: project.id}
+    assert collection_row(collection.id) == %{
+             name: "people",
+             project_id: project.id
+           }
+
     assert item_value(collection.id, "k1") == "v1"
 
     read = get(conn, "/collections/people/k1")
     assert %{"key" => "k1", "value" => "v1"} = json_response(read, 200)
   end
 
-  @tag story: "COLLECTION-05", line: "cross:role.none"
+  @tag story: "COLLECTION-05", story_line: "cross:role.none"
   test "COLLECTION-05 cross:role.none a caller who is not a collaborator is refused 403 and the name is unchanged",
        %{conn: conn} do
     project = insert(:project)
     collection = insert(:collection, project: project, name: "patients")
 
-    conn = conn |> pat(insert(:user)) |> rename(project.id, collection.id, "people")
+    conn =
+      conn |> pat(insert(:user)) |> rename(project.id, collection.id, "people")
 
     problem(conn, 403, "forbidden")
     assert collection_row(collection.id).name == "patients"
   end
 
-  @tag story: "COLLECTION-05", line: "cross:auth.mfa_missing"
+  @tag story: "COLLECTION-05", story_line: "cross:auth.mfa_missing"
   test "COLLECTION-05 cross:auth.mfa_missing an admin without MFA on a project requiring it is refused 403",
        %{conn: conn} do
     {admin, project} = short_of_mfa(:admin)
@@ -167,7 +161,7 @@ defmodule LightningWeb.ExperimentChecks.Collection.Collection05Test do
     assert collection_row(collection.id).name == "patients"
   end
 
-  @tag story: "COLLECTION-05", line: "cross:project.scheduled_for_deletion"
+  @tag story: "COLLECTION-05", story_line: "cross:project.scheduled_for_deletion"
   test "COLLECTION-05 cross:project.scheduled_for_deletion renaming in a project scheduled for deletion answers 409",
        %{conn: conn} do
     {admin, project} = scheduled_member(:admin)
@@ -179,7 +173,7 @@ defmodule LightningWeb.ExperimentChecks.Collection.Collection05Test do
     assert collection_row(collection.id).name == "patients"
   end
 
-  @tag story: "COLLECTION-05", line: "cross:auth.missing_grant"
+  @tag story: "COLLECTION-05", story_line: "cross:auth.missing_grant"
   test "COLLECTION-05 cross:auth.missing_grant a token without collections:write is refused 403 insufficient_scope",
        %{conn: conn} do
     project = insert(:project)

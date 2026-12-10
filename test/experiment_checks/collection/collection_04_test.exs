@@ -23,9 +23,6 @@ defmodule LightningWeb.ExperimentChecks.Collection.Collection04Test do
     )
   end
 
-  defp bearer(conn, token),
-    do: put_req_header(conn, "authorization", "Bearer " <> token)
-
   defp member(role, project_attrs \\ []) do
     user = insert(:user)
 
@@ -63,12 +60,6 @@ defmodule LightningWeb.ExperimentChecks.Collection.Collection04Test do
     conn
   end
 
-  defp send_json(conn, method, path, body) do
-    conn
-    |> put_req_header("content-type", "application/json")
-    |> dispatch(@endpoint, method, path, Jason.encode!(body))
-  end
-
   defp problem(conn, status, code) do
     assert conn.status == status,
            "expected #{status}, got #{conn.status}: #{conn.resp_body}"
@@ -77,22 +68,6 @@ defmodule LightningWeb.ExperimentChecks.Collection.Collection04Test do
     assert body["code"] == code
     assert body["status"] == status
     body
-  end
-
-  defp scope_named?(body, scope) do
-    case body["scope"] do
-      s when is_binary(s) -> scope in String.split(s, " ")
-      l when is_list(l) -> scope in l
-      _ -> false
-    end
-  end
-
-  defp collection_row(id) do
-    Repo.one(
-      from c in "collections",
-        where: c.id == type(^id, Ecto.UUID),
-        select: %{name: c.name, project_id: type(c.project_id, Ecto.UUID)}
-    )
   end
 
   defp item_count(collection_id) do
@@ -114,12 +89,23 @@ defmodule LightningWeb.ExperimentChecks.Collection.Collection04Test do
 
   defp collection_with_items(project) do
     collection = insert(:collection, project: project)
-    insert(:collection_item, collection: collection, key: "patient-001", value: "v1")
-    insert(:collection_item, collection: collection, key: "patient-002", value: "v2")
+
+    insert(:collection_item,
+      collection: collection,
+      key: "patient-001",
+      value: "v1"
+    )
+
+    insert(:collection_item,
+      collection: collection,
+      key: "patient-002",
+      value: "v2"
+    )
+
     collection
   end
 
-  @tag story: "COLLECTION-04", line: "story"
+  @tag story: "COLLECTION-04", story_line: "story"
   test "COLLECTION-04 story an editor deletes an item from a collection", %{
     conn: conn
   } do
@@ -127,14 +113,16 @@ defmodule LightningWeb.ExperimentChecks.Collection.Collection04Test do
     collection = collection_with_items(project)
 
     conn =
-      conn |> pat(editor) |> delete("/collections/#{collection.name}/patient-001")
+      conn
+      |> pat(editor)
+      |> delete("/collections/#{collection.name}/patient-001")
 
     assert json_response(conn, 200) == %{"key" => "patient-001", "deleted" => 1}
     assert item_value(collection.id, "patient-001") == nil
     assert item_value(collection.id, "patient-002") == "v2"
   end
 
-  @tag story: "COLLECTION-04", line: "req:1"
+  @tag story: "COLLECTION-04", story_line: "req:1"
   test "COLLECTION-04 req:1 deleting all items needs admin: an editor is refused 403, an admin deletes them",
        %{conn: conn} do
     editor = insert(:user)
@@ -142,7 +130,10 @@ defmodule LightningWeb.ExperimentChecks.Collection.Collection04Test do
 
     project =
       insert(:project,
-        project_users: [%{user: editor, role: :editor}, %{user: admin, role: :admin}]
+        project_users: [
+          %{user: editor, role: :editor},
+          %{user: admin, role: :admin}
+        ]
       )
 
     collection = collection_with_items(project)
@@ -156,7 +147,7 @@ defmodule LightningWeb.ExperimentChecks.Collection.Collection04Test do
     assert item_count(collection.id) == 0
   end
 
-  @tag story: "COLLECTION-04", line: "req:2"
+  @tag story: "COLLECTION-04", story_line: "req:2"
   test "COLLECTION-04 req:2 deleting a missing item is not an error", %{
     conn: conn
   } do
@@ -164,51 +155,59 @@ defmodule LightningWeb.ExperimentChecks.Collection.Collection04Test do
     collection = collection_with_items(project)
 
     conn =
-      conn |> pat(editor) |> delete("/collections/#{collection.name}/no-such-key")
+      conn
+      |> pat(editor)
+      |> delete("/collections/#{collection.name}/no-such-key")
 
     assert json_response(conn, 200) == %{"key" => "no-such-key", "deleted" => 0}
     assert item_count(collection.id) == 2
   end
 
-  @tag story: "COLLECTION-04", line: "cross:role.none"
+  @tag story: "COLLECTION-04", story_line: "cross:role.none"
   test "COLLECTION-04 cross:role.none a caller who is not a collaborator hears 404 and nothing is deleted",
        %{conn: conn} do
     collection = collection_with_items(insert(:project))
 
     conn =
-      conn |> pat(insert(:user)) |> delete("/collections/#{collection.name}/patient-001")
+      conn
+      |> pat(insert(:user))
+      |> delete("/collections/#{collection.name}/patient-001")
 
     problem(conn, 404, "not_found")
     assert item_count(collection.id) == 2
   end
 
-  @tag story: "COLLECTION-04", line: "cross:auth.mfa_missing"
+  @tag story: "COLLECTION-04", story_line: "cross:auth.mfa_missing"
   test "COLLECTION-04 cross:auth.mfa_missing an editor without MFA on a project requiring it is refused 403",
        %{conn: conn} do
     {editor, project} = short_of_mfa(:editor)
     collection = collection_with_items(project)
 
     conn =
-      conn |> pat(editor) |> delete("/collections/#{collection.name}/patient-001")
+      conn
+      |> pat(editor)
+      |> delete("/collections/#{collection.name}/patient-001")
 
     problem(conn, 403, "forbidden")
     assert item_count(collection.id) == 2
   end
 
-  @tag story: "COLLECTION-04", line: "cross:project.scheduled_for_deletion"
+  @tag story: "COLLECTION-04", story_line: "cross:project.scheduled_for_deletion"
   test "COLLECTION-04 cross:project.scheduled_for_deletion deleting in a project scheduled for deletion answers 409",
        %{conn: conn} do
     {editor, project} = scheduled_member(:editor)
     collection = collection_with_items(project)
 
     conn =
-      conn |> pat(editor) |> delete("/collections/#{collection.name}/patient-001")
+      conn
+      |> pat(editor)
+      |> delete("/collections/#{collection.name}/patient-001")
 
     problem(conn, 409, "scheduled_for_deletion")
     assert item_count(collection.id) == 2
   end
 
-  @tag story: "COLLECTION-04", line: "cross:auth.missing_grant"
+  @tag story: "COLLECTION-04", story_line: "cross:auth.missing_grant"
   test "COLLECTION-04 cross:auth.missing_grant a service account token is refused 401 invalid_token",
        %{conn: conn} do
     collection = collection_with_items(insert(:project))
