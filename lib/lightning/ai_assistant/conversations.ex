@@ -400,8 +400,11 @@ defmodule Lightning.AiAssistant.Conversations do
           Ecto.Changeset.change(other)
       end)
 
+    # The lock bumps `lock_version`, so the save takes a snapshot of its own,
+    # as every save from the editor does.
     workflow
     |> Ecto.Changeset.change()
+    |> Ecto.Changeset.optimistic_lock(:lock_version)
     |> Ecto.Changeset.put_assoc(:jobs, jobs)
     |> Workflows.save_workflow(user)
   end
