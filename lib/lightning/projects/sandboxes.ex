@@ -414,6 +414,82 @@ defmodule Lightning.Projects.Sandboxes do
       target.id not in Lightning.Projects.descendant_ids([sandbox.id])
   end
 
+  @type promotion_change :: %{
+          name: String.t(),
+          change: :added | :changed | :removed,
+          workflow_id: Ecto.UUID.t()
+        }
+
+  @doc """
+  What `sandbox` changes against its parent, workflow by workflow, sorted by
+  name: a workflow only the sandbox has is `:added`, one whose latest version
+  differs is `:changed`, and one the parent had when the sandbox was made but
+  the sandbox no longer has is `:removed`. A workflow added to the parent
+  since is no part of the sandbox's changes. `workflow_id` is the sandbox's
+  workflow, or for `:removed` the parent's.
+  """
+  @spec promotion_changes(Project.t(), Project.t()) :: [promotion_change()]
+  def promotion_changes(%Project{} = sandbox, %Project{} = parent) do
+    sandbox = Repo.preload(sandbox, :workflows, force: true)
+    parent = Repo.preload(parent, :workflows, force: true)
+
+    parent_names = MapSet.new(parent.workflows, & &1.name)
+    sandbox_names = MapSet.new(sandbox.workflows, & &1.name)
+    changed = MapSet.new(MergeProjects.diverged_workflows(parent, sandbox))
+
+    from_sandbox =
+      for workflow <- sandbox.workflows,
+          change = sandbox_change(workflow, parent_names, changed),
+          not is_nil(change),
+          do: %{name: workflow.name, change: change, workflow_id: workflow.id}
+
+    removed =
+      for workflow <- parent.workflows,
+          not MapSet.member?(sandbox_names, workflow.name),
+          DateTime.compare(workflow.inserted_at, sandbox.inserted_at) != :gt,
+          do: %{name: workflow.name, change: :removed, workflow_id: workflow.id}
+
+    Enum.sort_by(from_sandbox ++ removed, & &1.name)
+  end
+
+  defp sandbox_change(workflow, parent_names, changed) do
+    cond do
+      not MapSet.member?(parent_names, workflow.name) -> :added
+      MapSet.member?(changed, workflow.name) -> :changed
+      true -> nil
+    end
+  end
+
+  @doc """
+  Merges every change `promotion_changes/2` lists into the sandbox's parent,
+  removals included, and records each workflow it brings across as a promoted
+  release, a new version of that workflow in the parent. The sandbox stays.
+
+  Callers must authorise both sides first. Returns `{:ok, changes}`,
+  `{:error, :no_changes}` when there is nothing to promote, or `merge/4`'s
+  error.
+  """
+  @spec promote(Project.t(), Project.t(), User.t()) ::
+          {:ok, [promotion_change()]} | {:error, :no_changes | merge_error()}
+  def promote(%Project{} = sandbox, %Project{} = parent, %User{} = actor) do
+    case promotion_changes(sandbox, parent) do
+      [] ->
+        {:error, :no_changes}
+
+      changes ->
+        {removed, brought} = Enum.split_with(changes, &(&1.change == :removed))
+
+        opts = %{
+          selected_workflow_ids: Enum.map(brought, & &1.workflow_id),
+          deleted_target_workflow_ids: Enum.map(removed, & &1.workflow_id),
+          record_release: :promote
+        }
+
+        with {:ok, _parent} <- merge(sandbox, parent, actor, opts),
+             do: {:ok, changes}
+    end
+  end
+
   defp reconcilable_after_merge(workflow_ids, nil), do: workflow_ids
 
   defp reconcilable_after_merge(workflow_ids, selected_target_ids) do

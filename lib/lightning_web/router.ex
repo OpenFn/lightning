@@ -218,6 +218,7 @@ defmodule LightningWeb.Router do
     delete "/projects/:id", API.ProjectController, :delete
     post "/projects/:project_id/copies", API.ProjectController, :copy
     post "/projects/:project_id/merges", API.SandboxMergeController, :create
+    post "/projects/:project_id/promotions", API.PromotionController, :create
 
     get "/projects/:project_id/workflows", API.WorkflowsController, :index
 
