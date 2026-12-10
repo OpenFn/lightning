@@ -168,8 +168,8 @@ defmodule LightningWeb.API.V3.WorkflowJSON do
         Map.take(stats, [:work_orders_count, :failed_work_orders_count, :since])
     }
 
-  # Not its workflow or snapshot: how a work order names the workflow version
-  # it ran on is still open.
+  # No snapshot: how a work order names the version of its workflow it ran on
+  # is still open.
   defp work_order(work_order),
     do: %{
       type: "work-orders",
@@ -177,6 +177,7 @@ defmodule LightningWeb.API.V3.WorkflowJSON do
       attributes:
         Map.take(work_order, [:state, :inserted_at, :updated_at, :last_activity]),
       relationships: %{
+        workflow: to_one("workflows", work_order.workflow_id),
         trigger: to_one("triggers", work_order.trigger_id),
         dataclip: to_one("dataclips", work_order.dataclip_id)
       }

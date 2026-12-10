@@ -1493,8 +1493,18 @@ components:
         relationships:
           type: object
           additionalProperties: false
-          required: [trigger, dataclip]
+          required: [workflow, trigger, dataclip]
           properties:
+            workflow:
+              type: object
+              description: >
+                The workflow the work order belongs to. Which version of it the
+                work order ran on isn't given.
+              additionalProperties: false
+              required: [data]
+              properties:
+                data:
+                  $ref: '#/components/schemas/WorkflowIdentifier'
             trigger:
               type: object
               description: >

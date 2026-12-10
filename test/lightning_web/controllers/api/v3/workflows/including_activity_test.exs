@@ -86,6 +86,7 @@ defmodule LightningWeb.API.V3.Workflows.IncludingActivityTest do
                    "last_activity" => iso(work_order.last_activity)
                  },
                  "relationships" => %{
+                   "workflow" => to_one("workflows", busy),
                    "trigger" => to_one("triggers", hd(busy.triggers)),
                    "dataclip" => to_one("dataclips", context.dataclip)
                  }
@@ -118,6 +119,7 @@ defmodule LightningWeb.API.V3.Workflows.IncludingActivityTest do
                    "last_activity" => iso(by_hand.last_activity)
                  },
                  "relationships" => %{
+                   "workflow" => to_one("workflows", manual),
                    "trigger" => %{"data" => nil},
                    "dataclip" => %{"data" => nil}
                  }
