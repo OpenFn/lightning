@@ -185,6 +185,18 @@ defmodule LightningWeb.Router do
            API.CredentialTransferController,
            :delete
 
+    get "/projects/:project_id/keychain_credentials",
+        API.KeychainCredentialController,
+        :index
+
+    put "/projects/:project_id/keychain_credentials/:id",
+        API.KeychainCredentialController,
+        :update
+
+    delete "/projects/:project_id/keychain_credentials/:id",
+           API.KeychainCredentialController,
+           :delete
+
     put "/projects/:project_id/credentials/:id",
         API.ProjectCredentialController,
         :update

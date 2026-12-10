@@ -2272,6 +2272,36 @@ defmodule Lightning.Credentials do
   end
 
   @doc """
+  A page of a project's keychain credentials, ordered by name without regard
+  to case, then id. Preloads `created_by` and `default_credential`.
+  """
+  @spec paginate_keychain_credentials_for_project(Project.t(), map()) ::
+          Scrivener.Page.t()
+  def paginate_keychain_credentials_for_project(%Project{id: project_id}, page) do
+    from(kc in KeychainCredential,
+      where: kc.project_id == ^project_id,
+      order_by: [asc: fragment("lower(?)", kc.name), asc: kc.id],
+      preload: [:created_by, :default_credential]
+    )
+    |> Repo.paginate(page)
+  end
+
+  @doc """
+  The keychain credential with `id`, if it sits in the project.
+  """
+  @spec get_keychain_credential_for_project(Ecto.UUID.t(), Ecto.UUID.t()) ::
+          {:ok, KeychainCredential.t()} | {:error, :not_found}
+  def get_keychain_credential_for_project(project_id, id) do
+    case Repo.get_by(KeychainCredential, id: id, project_id: project_id) do
+      nil ->
+        {:error, :not_found}
+
+      keychain ->
+        {:ok, Repo.preload(keychain, [:created_by, :default_credential])}
+    end
+  end
+
+  @doc """
   Gets a single keychain credential.
 
   Raises `Ecto.NoResultsError` if the KeychainCredential does not exist.
@@ -2334,13 +2364,17 @@ defmodule Lightning.Credentials do
       {:ok, %KeychainCredential{}}
 
   """
-  @spec update_keychain_credential(KeychainCredential.t(), map(), User.t()) ::
+  @spec update_keychain_credential(
+          KeychainCredential.t(),
+          map(),
+          Lightning.Actor.t()
+        ) ::
           {:ok, KeychainCredential.t()}
           | {:error, Ecto.Changeset.t() | :unauthorized}
   def update_keychain_credential(
         %KeychainCredential{} = keychain_credential,
         attrs,
-        %User{} = actor
+        actor
       ) do
     with :ok <-
            authorize_keychain(
@@ -2365,12 +2399,12 @@ defmodule Lightning.Credentials do
       {:ok, %KeychainCredential{}}
 
   """
-  @spec delete_keychain_credential(KeychainCredential.t(), User.t()) ::
+  @spec delete_keychain_credential(KeychainCredential.t(), Lightning.Actor.t()) ::
           {:ok, KeychainCredential.t()}
           | {:error, Ecto.Changeset.t() | :unauthorized}
   def delete_keychain_credential(
         %KeychainCredential{} = keychain_credential,
-        %User{} = actor
+        actor
       ) do
     with :ok <-
            authorize_keychain(
@@ -2382,7 +2416,7 @@ defmodule Lightning.Credentials do
     end
   end
 
-  defp authorize_keychain(action, %User{} = actor, %KeychainCredential{} = kc) do
+  defp authorize_keychain(action, actor, %KeychainCredential{} = kc) do
     if Permissions.can?(:credentials, action, actor, kc) do
       :ok
     else
