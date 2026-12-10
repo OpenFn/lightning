@@ -8,8 +8,6 @@ defmodule LightningWeb.WorkflowLive.IndexTest do
   import Lightning.WorkflowsFixtures
   import Lightning.WorkflowLive.Helpers
 
-  alias Lightning.DashboardStats
-
   setup :register_and_log_in_user
   setup :create_project_for_current_user
   setup :create_workflow
@@ -142,7 +140,7 @@ defmodule LightningWeb.WorkflowLive.IndexTest do
              )
 
       pending_and_date_filter =
-        DashboardStats.window_start()
+        Lightning.Workflows.Stats.list_window_start()
         |> Date.to_string()
         |> then(fn date ->
           "filters[date_after]=#{date}.*&amp;filters[log]=true&amp;filters[pending]=true&amp;filters[running]=true"
@@ -171,7 +169,7 @@ defmodule LightningWeb.WorkflowLive.IndexTest do
              )
 
       failed_filter_pattern =
-        DashboardStats.window_start()
+        Lightning.Workflows.Stats.list_window_start()
         |> Date.to_string()
         |> then(fn date ->
           "filters[crashed]=true&amp;filters[date_after]=#{date}.*&amp;filters[exception]=true&amp;filters[failed]=true&amp;filters[killed]=true&amp;filters[log]=true&amp;filters[lost]=true&amp;filters[rejected]=true"
@@ -221,7 +219,7 @@ defmodule LightningWeb.WorkflowLive.IndexTest do
 
       # work order date filter without status filter
       date_filter =
-        DashboardStats.window_start()
+        Lightning.Workflows.Stats.list_window_start()
         |> Date.to_string()
         |> then(fn date ->
           "filters[date_after]=#{date}.*&amp;filters[log]=true"

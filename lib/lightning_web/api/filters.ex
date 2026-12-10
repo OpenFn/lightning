@@ -159,9 +159,10 @@ defmodule LightningWeb.API.Filters do
 
   v3 reads `page` and `page_size` as `page/1` does, and `include`, a
   comma-separated list of `triggers`, `jobs`, `edges`,
-  `jobs.project_credential` and `jobs.keychain_credential`; anything else in
-  `include` is a changeset error. A `jobs.` path includes `jobs` too, as
-  JSON:API has it, so each included credential is named by a job. v2 reads nothing: every workflow, with its
+  `jobs.project_credential`, `jobs.keychain_credential`, `stats` and
+  `last_work_order`; anything else in `include` is a changeset error. A
+  `jobs.` path includes `jobs` too, as JSON:API has it, so each included
+  credential is named by a job. v2 reads nothing: every workflow, with its
   jobs, triggers and edges.
   """
   @spec workflows(Plug.Conn.t()) ::
@@ -182,7 +183,9 @@ defmodule LightningWeb.API.Filters do
              :jobs,
              :edges,
              :"jobs.project_credential",
-             :"jobs.keychain_credential"
+             :"jobs.keychain_credential",
+             :stats,
+             :last_work_order
            ])
            |> Changeset.apply_action(:validate) do
       include = Map.get(filters, :include, [])

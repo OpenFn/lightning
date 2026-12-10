@@ -116,7 +116,7 @@ defmodule LightningWeb.API.WorkflowsController do
   `forbidden`. `LightningWeb.API.Filters.workflows/1` reads the request as its
   version does: v2 lists every workflow with its jobs, triggers and edges; v3
   lists a page (`page`, `page_size`) and includes only what `include` names
-  (`triggers`, `jobs`, `edges`).
+  (see `Filters.workflows/1`).
 
   Without `project_id`, v2 only, lists the workflows of every project the
   caller can access.
@@ -140,11 +140,12 @@ defmodule LightningWeb.API.WorkflowsController do
            conn
            |> Filters.workflows()
            |> Errors.refuse_parameters() do
+      page =
+        Workflows.paginate_project_workflows(project.id, page, include: include)
+
       render(conn, "index.json",
-        page:
-          Workflows.paginate_project_workflows(project.id, page,
-            include: include
-          ),
+        page: page,
+        activity: Workflows.workflow_activity(page.entries, include),
         include: include,
         filters: filters,
         conn: conn

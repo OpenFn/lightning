@@ -1,19 +1,26 @@
 defmodule Lightning.Workflows.Stats do
   @moduledoc """
-  Stats for a single workflow, shaped for the workflow health page.
+  Workflow stats: the workflow list's work order counts, across many
+  workflows, and the workflow health page's charts, for one.
 
-  One public function per chart, each returning only what that chart draws, so a
-  cheap chart renders without waiting on an expensive one.
+  The list's counts (`list_work_order_counts/2`, over `list_window_start/0`)
+  batch across the page's workflows in one query, so a list costs the same for
+  one workflow as for many. They cover every state, bucketed by
+  `Lightning.WorkOrder.outcome/1`, so an unsettled work order counts as
+  `:pending` and every failure state collapses into `:failed`. The workflow
+  list in LiveView and the v3 API's `include=stats` both read them, so the two
+  agree.
+
+  The health page has one public function per chart, each returning only what
+  that chart draws, so a cheap chart renders without waiting on an expensive
+  one. `outcomes/2` counts final states only, one per state, cached: the
+  granularity both donuts need apart. The two counts differ on purpose; don't
+  fold one into the other.
 
   A failed work order is attributed to every failing step of its latest run, so
   a run that broke in two branches is a row in both. Each row counts work
   orders, not steps, which means the rows can sum past the failure total the
   donuts draw.
-
-  Deliberately independent of `Lightning.DashboardStats`, which serves the
-  workflow list view: it batches across many workflows to avoid an N+1 while
-  this page queries one, and it collapses every failure state into a single
-  `:failed` bucket — the granularity both donuts need apart.
   """
   import Ecto.Query
 
@@ -40,7 +47,55 @@ defmodule Lightning.Workflows.Stats do
   @zero_counts Map.new(@final_states, &{&1, 0})
 
   @doc """
-  Work order counts by final state over the last `days_back` days.
+  Start of the window the workflow list's figures are bound to,
+  `#{@default_days_back}` days ago.
+
+  The list's history links use it too, so a link opens the same window its count
+  was taken from.
+  """
+  @spec list_window_start() :: DateTime.t()
+  def list_window_start,
+    do: DateTime.add(DateTime.utc_now(), -@default_days_back, :day)
+
+  @doc """
+  The workflow list's count: each workflow's work orders active since `since`,
+  in every state, by `Lightning.WorkOrder.outcome/1`. A map of workflow id to
+  `success`, `failed`, `pending` and `cancelled` counts, one query for all of
+  `workflow_ids`; a workflow with none is left out.
+
+  `since` defaults to `list_window_start/0`; pass it to know the exact window a
+  count was taken over.
+  """
+  @spec list_work_order_counts([Ecto.UUID.t()], DateTime.t()) :: %{
+          Ecto.UUID.t() => %{
+            success: non_neg_integer(),
+            failed: non_neg_integer(),
+            pending: non_neg_integer(),
+            cancelled: non_neg_integer()
+          }
+        }
+  def list_work_order_counts(workflow_ids, since \\ list_window_start()) do
+    from(wo in WorkOrder,
+      where: wo.workflow_id in ^workflow_ids and wo.last_activity > ^since,
+      group_by: [wo.workflow_id, wo.state],
+      select: {wo.workflow_id, wo.state, count(wo.id)}
+    )
+    |> Repo.all()
+    |> Enum.reduce(%{}, fn {workflow_id, state, count}, acc ->
+      acc
+      |> Map.put_new(workflow_id, %{
+        success: 0,
+        failed: 0,
+        pending: 0,
+        cancelled: 0
+      })
+      |> update_in([workflow_id, WorkOrder.outcome(state)], &(&1 + count))
+    end)
+  end
+
+  @doc """
+  Work order counts by final state over the last `days_back` days, for the
+  health page's donuts.
   """
   def outcomes(%Workflow{id: workflow_id}, days_back \\ @default_days_back)
       when days_back > 0 do

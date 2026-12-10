@@ -22,6 +22,7 @@ defmodule Lightning.Workflows do
   alias Lightning.Workflows.Job
   alias Lightning.Workflows.Query
   alias Lightning.Workflows.Snapshot
+  alias Lightning.Workflows.Stats
   alias Lightning.Workflows.Trigger
   alias Lightning.Workflows.Workflow
   alias Lightning.Workflows.WorkflowRelease
@@ -935,6 +936,71 @@ defmodule Lightning.Workflows do
             workflow_preloads(Keyword.get(opts, :include, []))
           )
     }
+  end
+
+  @doc """
+  What `include` asks for about each of `workflows`' activity, kept beside them
+  rather than on them, by name and then by workflow id. Each name costs one
+  query for all of `workflows`; names it doesn't know are ignored.
+
+    * `:stats`: the workflow list's work order counts
+      (`Lightning.Workflows.Stats.list_work_order_counts/2`) for every
+      workflow, a map of `work_orders_count`, `failed_work_orders_count` and
+      `since`, the start of the window they were counted over.
+    * `:last_work_order`: the workflow's work order with the latest
+      `last_activity` ever, then by `id`. A workflow with none is left out.
+  """
+  @spec workflow_activity([Workflow.t()], [atom()]) :: %{
+          optional(:stats) => %{Ecto.UUID.t() => map()},
+          optional(:last_work_order) => %{Ecto.UUID.t() => WorkOrder.t()}
+        }
+  def workflow_activity(workflows, include) do
+    ids = Enum.map(workflows, & &1.id)
+
+    for name <- [:stats, :last_work_order],
+        name in include,
+        into: %{},
+        do: {name, activity(name, ids)}
+  end
+
+  defp activity(_name, []), do: %{}
+
+  # The same counts the workflow dashboard shows, over the same window.
+  defp activity(:stats, ids) do
+    since = Stats.list_window_start()
+    counts = Stats.list_work_order_counts(ids, since)
+
+    Map.new(ids, fn id ->
+      by_outcome = Map.get(counts, id, %{})
+
+      {id,
+       %{
+         work_orders_count: by_outcome |> Map.values() |> Enum.sum(),
+         failed_work_orders_count: Map.get(by_outcome, :failed, 0),
+         since: since
+       }}
+    end)
+  end
+
+  # One index lookup per workflow, on `work_orders (workflow_id,
+  # last_activity)`.
+  defp activity(:last_work_order, ids) do
+    latest =
+      from(wo in WorkOrder,
+        where: wo.workflow_id == parent_as(:workflow).id,
+        order_by: [desc: wo.last_activity, desc: wo.id],
+        limit: 1
+      )
+
+    from(w in Workflow,
+      as: :workflow,
+      where: w.id in ^ids,
+      inner_lateral_join: wo in subquery(latest),
+      on: true,
+      select: {w.id, wo}
+    )
+    |> Repo.all()
+    |> Map.new()
   end
 
   defp paginate(query, :all) do

@@ -156,11 +156,19 @@ defmodule LightningWeb.API.V3.Workflows.ListingTest do
              }
     end
 
-    test "costs the same number of queries for one workflow as for several",
+    test "costs the same number of queries for one workflow as for several, with every include",
          %{conn: conn, project: project} do
+      dataclip = insert(:dataclip, project: project)
+
       add_workflow = fn ->
         workflow = insert(:simple_workflow, project: project)
         insert(:trigger, workflow: workflow, enabled: false)
+
+        insert(:workorder,
+          workflow: workflow,
+          dataclip: dataclip,
+          state: :failed
+        )
 
         insert(:job,
           workflow: workflow,
@@ -184,7 +192,8 @@ defmodule LightningWeb.API.V3.Workflows.ListingTest do
       list = fn ->
         list(conn, project,
           include:
-            "triggers,jobs,edges,jobs.project_credential,jobs.keychain_credential",
+            "triggers,jobs,edges,jobs.project_credential,jobs.keychain_credential," <>
+              "stats,last_work_order",
           page_size: "100"
         )
       end

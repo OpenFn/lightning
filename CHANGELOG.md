@@ -64,6 +64,11 @@ and this project adheres to
   `GET /api/v3/projects?include=workflows` includes each workflow in this same
   shape, not its name only.
   [#5310](https://github.com/OpenFn/lightning/pull/5310)
+- `GET /api/v3/projects/:project_id/workflows` also takes
+  `include=stats,last_work_order`: each workflow's work orders over the last 30
+  days and how many failed, as the workflow dashboard counts them, with the
+  window's start (`workflow-stats`), and its latest work order (`work-orders`).
+  Each costs one query per page.
 - `GET /api/v3/me` reads the signed-in person's account, and
   `GET /api/v3/me/memberships` pages through their project memberships, each
   with `abilities` the project policy gives them there: `can_edit_project`,

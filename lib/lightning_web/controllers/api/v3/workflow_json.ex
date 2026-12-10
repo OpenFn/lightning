@@ -13,6 +13,13 @@ defmodule LightningWeb.API.V3.WorkflowJSON do
   Whether a workflow is live is the client's to work out from its triggers'
   `enabled`, with `include=triggers`.
 
+  `include=stats` brings a `workflow-stats` record per workflow, with the
+  workflow's id: the work orders active in the workflow dashboard's window, how
+  many of them failed, and `since`, the window's start.
+  `include=last_work_order` brings the workflow's `work-orders` record with the
+  latest activity ever, `null` when there is none. These go on the workflow
+  list only: the projects routes include no workflow relationships.
+
   `include=jobs.project_credential` brings each job's `project-credentials`
   join row and the `credentials` it points at, as `include=members` on a
   project brings memberships and their users. `include=jobs.keychain_credential`
@@ -31,17 +38,18 @@ defmodule LightningWeb.API.V3.WorkflowJSON do
 
   def render("index.json", %{
         page: page,
+        activity: activity,
         include: include,
         filters: filters,
         conn: conn
       }) do
     %{
-      data: Enum.map(page.entries, &workflow(&1, include)),
+      data: Enum.map(page.entries, &workflow(&1, include, activity)),
       included:
         included(
           for workflow <- page.entries,
               name <- include,
-              records <- [related(workflow, name)],
+              records <- [related(workflow, name, activity)],
               records != :not_loaded,
               do: records
         ),
@@ -54,9 +62,11 @@ defmodule LightningWeb.API.V3.WorkflowJSON do
   A `workflows` resource object, the one shape every response gives a
   workflow, the projects routes' `include=workflows` too. It always carries its
   `project`, and a relationship for each of `include`'s `:triggers`, `:jobs`
-  and `:edges` that is loaded.
+  and `:edges` that is loaded, and each of `:stats` and `:last_work_order` in
+  `activity` (`Lightning.Workflows.workflow_activity/2`), which only the
+  workflow list passes.
   """
-  def workflow(workflow, include) do
+  def workflow(workflow, include, activity \\ %{}) do
     %{
       type: "workflows",
       id: workflow.id,
@@ -64,7 +74,7 @@ defmodule LightningWeb.API.V3.WorkflowJSON do
       relationships:
         include
         |> Kernel.--(@nested)
-        |> relationships(&related(workflow, &1))
+        |> relationships(&related(workflow, &1, activity))
         |> Map.put(:project, to_one("projects", workflow.project_id))
     }
   end
@@ -85,6 +95,21 @@ defmodule LightningWeb.API.V3.WorkflowJSON do
     do: jobs_related(workflow, & &1.keychain_credential, &keychain_credential/1)
 
   defp related(_workflow, _name), do: :not_loaded
+
+  # Activity sits beside the workflows, by workflow id; a name it lacks wasn't
+  # loaded.
+  defp related(workflow, name, activity) when is_map_key(activity, name),
+    do: activity_related(name, workflow.id, activity[name][workflow.id])
+
+  defp related(workflow, name, _activity), do: related(workflow, name)
+
+  defp activity_related(:stats, workflow_id, stats),
+    do: workflow_stats(workflow_id, stats)
+
+  defp activity_related(:last_work_order, _workflow_id, nil), do: nil
+
+  defp activity_related(:last_work_order, _workflow_id, work_order),
+    do: work_order(work_order)
 
   defp jobs_related(%{jobs: jobs}, _get, _render) when not is_list(jobs),
     do: :not_loaded
@@ -142,6 +167,30 @@ defmodule LightningWeb.API.V3.WorkflowJSON do
             else: to_one("jobs", edge.source_job_id)
           ),
         target: to_one("jobs", edge.target_job_id)
+      }
+    }
+
+  # Its id is the workflow's: one per workflow, counted when it was asked for.
+  defp workflow_stats(workflow_id, stats),
+    do: %{
+      type: "workflow-stats",
+      id: workflow_id,
+      attributes:
+        Map.take(stats, [:work_orders_count, :failed_work_orders_count, :since])
+    }
+
+  # No snapshot: how a work order names the version of its workflow it ran on
+  # is still open.
+  defp work_order(work_order),
+    do: %{
+      type: "work-orders",
+      id: work_order.id,
+      attributes:
+        Map.take(work_order, [:state, :inserted_at, :updated_at, :last_activity]),
+      relationships: %{
+        workflow: to_one("workflows", work_order.workflow_id),
+        trigger: to_one("triggers", work_order.trigger_id),
+        dataclip: to_one("dataclips", work_order.dataclip_id)
       }
     }
 

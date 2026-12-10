@@ -325,19 +325,25 @@ defmodule LightningWeb.API.V3.Projects.IncludingTest do
       assert {%{"data" => [_, _, _, _]}, ^one_project} = count_queries(list)
     end
 
-    test "refuses a list with any value that isn't workflows or members",
+    test "refuses a list with any value that isn't workflows or members, the workflow list's own includes among them",
          %{conn: conn, user: user} do
       insert(:project, project_users: [%{user: user}])
 
-      conn
-      |> get(~p"/api/v3/projects?include=workflows,secrets")
-      |> assert_problem(400, :invalid_parameter, [
-        %{
-          "parameter" => "include",
-          "code" => "invalid_include",
-          "detail" => "can't include secrets; use workflows or members"
-        }
-      ])
+      for value <- [
+            "secrets",
+            "workflows.stats",
+            "workflows.last_work_order"
+          ] do
+        conn
+        |> get(~p"/api/v3/projects?include=workflows,#{value}")
+        |> assert_problem(400, :invalid_parameter, [
+          %{
+            "parameter" => "include",
+            "code" => "invalid_include",
+            "detail" => "can't include #{value}; use workflows or members"
+          }
+        ])
+      end
     end
   end
 

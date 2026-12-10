@@ -2,9 +2,9 @@ defmodule LightningWeb.WorkflowLive.DashboardComponents do
   @moduledoc false
   use LightningWeb, :component
 
-  alias Lightning.DashboardStats
   alias Lightning.DashboardStats.ProjectMetrics
   alias Lightning.Projects.Project
+  alias Lightning.Workflows.Stats
   alias Lightning.WorkOrder
   alias Lightning.WorkOrders.SearchParams
   alias LightningWeb.Components.Common
@@ -86,7 +86,7 @@ defmodule LightningWeb.WorkflowLive.DashboardComponents do
   defp failed_wo_filters do
     WorkOrder.failure_states()
     |> Map.new(&{to_string(&1), "true"})
-    |> Map.put("date_after", DashboardStats.window_start())
+    |> Map.put("date_after", Stats.list_window_start())
     |> SearchParams.to_uri_params()
   end
 
@@ -118,7 +118,7 @@ defmodule LightningWeb.WorkflowLive.DashboardComponents do
       |> assign(
         wo_filters:
           SearchParams.to_uri_params(%{
-            "date_after" => DashboardStats.window_start()
+            "date_after" => Stats.list_window_start()
           }),
         failed_wo_filters: failed_wo_filters(),
         workflows: Enum.map(workflows_stats, &Map.merge(&1, &1.workflow)),
@@ -493,7 +493,7 @@ defmodule LightningWeb.WorkflowLive.DashboardComponents do
         failed_filters: failed_wo_filters(),
         pending_filters:
           SearchParams.to_uri_params(%{
-            "date_after" => DashboardStats.window_start(),
+            "date_after" => Stats.list_window_start(),
             "pending" => "true",
             "running" => "true"
           })
