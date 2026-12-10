@@ -10,6 +10,9 @@ defmodule LightningWeb.API.Access.SingleSignOnTest do
   """
   use LightningWeb.ConnCase, async: false
 
+  import LightningWeb.API.SessionHelpers
+  import Lightning.Factories
+
   alias Lightning.AuthProviders
 
   defp providers,
@@ -51,5 +54,32 @@ defmodule LightningWeb.API.Access.SingleSignOnTest do
 
     conn = build_conn() |> get(path)
     assert redirected_to(conn) =~ "https://sso.example.org/authorize"
+  end
+
+  test "reading the instance answers its whole description, with the admin email only to a signed-in session" do
+    data =
+      build_conn()
+      |> get(~p"/api/instance")
+      |> json_response(200)
+      |> Map.fetch!("data")
+
+    assert Map.keys(data) |> Enum.sort() ==
+             ~w(admin_email ai_assistant allow_signup github_connect_url github_sync
+                needs_setup purge_deleted_after_days release sign_in_providers url)
+
+    assert data["admin_email"] == nil
+    assert data["url"] == LightningWeb.Endpoint.url()
+
+    assert Map.keys(data["release"]) |> Enum.sort() ==
+             ~w(branch commit image_tag label)
+
+    signed_in =
+      build_conn()
+      |> session_conn(insert(:user))
+      |> get(~p"/api/instance")
+      |> json_response(200)
+
+    assert signed_in["data"]["admin_email"] ==
+             Lightning.Config.instance_admin_email()
   end
 end
