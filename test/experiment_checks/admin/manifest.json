@@ -1,0 +1,227 @@
+[
+  {
+    "story": "ADMIN-01",
+    "line": "story",
+    "test": "ADMIN-01 story an administrator searches users by email"
+  },
+  {
+    "story": "ADMIN-01",
+    "line": "scen:actor.service_account",
+    "test": "ADMIN-01 scen:actor.service_account the service account lists users"
+  },
+  {
+    "story": "ADMIN-01",
+    "line": "cross:auth.missing_grant",
+    "test": "ADMIN-01 cross:auth.missing_grant a token without users:read is refused"
+  },
+  {
+    "story": "ADMIN-02",
+    "line": "story",
+    "test": "ADMIN-02 story an administrator creates a user"
+  },
+  {
+    "story": "ADMIN-02",
+    "line": "scen:actor.service_account",
+    "test": "ADMIN-02 scen:actor.service_account the service account creates a superuser"
+  },
+  {
+    "story": "ADMIN-02",
+    "line": "cross:auth.missing_grant",
+    "test": "ADMIN-02 cross:auth.missing_grant a token without users:write is refused"
+  },
+  {
+    "story": "ADMIN-03",
+    "line": "story",
+    "test": "ADMIN-03 story an administrator edits a user's names"
+  },
+  {
+    "story": "ADMIN-03",
+    "line": "req:1",
+    "test": "ADMIN-03 req:1 the edit includes the instance role and support-user flag"
+  },
+  {
+    "story": "ADMIN-03",
+    "line": "scen:actor.service_account",
+    "test": "ADMIN-03 scen:actor.service_account the service account changes a user's role"
+  },
+  {
+    "story": "ADMIN-03",
+    "line": "cross:auth.missing_grant",
+    "test": "ADMIN-03 cross:auth.missing_grant a token without users:write is refused"
+  },
+  {
+    "story": "ADMIN-04",
+    "line": "story",
+    "test": "ADMIN-04 story an administrator deletes a user"
+  },
+  {
+    "story": "ADMIN-04",
+    "line": "req:1",
+    "test": "ADMIN-04 req:1 deletion is scheduled and cancellable; the user is locked out and emailed at once"
+  },
+  {
+    "story": "ADMIN-04",
+    "line": "req:2",
+    "test": "ADMIN-04 req:2 superusers cannot be deleted"
+  },
+  {
+    "story": "ADMIN-04",
+    "line": "cross:auth.missing_grant",
+    "test": "ADMIN-04 cross:auth.missing_grant a token without users:write is refused"
+  },
+  {
+    "story": "ADMIN-05",
+    "line": "story",
+    "test": "ADMIN-05 story an administrator lists every project on the instance"
+  },
+  {
+    "story": "ADMIN-05",
+    "line": "cross:auth.missing_grant",
+    "test": "ADMIN-05 cross:auth.missing_grant a token without projects:write is refused"
+  },
+  {
+    "story": "ADMIN-06",
+    "line": "story",
+    "test": "ADMIN-06 story a superuser creates a project owned by another user"
+  },
+  {
+    "story": "ADMIN-06",
+    "line": "scen:actor.service_account",
+    "test": "ADMIN-06 scen:actor.service_account the service account creates a project for a user"
+  },
+  {
+    "story": "ADMIN-06",
+    "line": "cross:role.none",
+    "test": "ADMIN-06 cross:role.none a user who isn't a superuser can't create a project"
+  },
+  {
+    "story": "ADMIN-06",
+    "line": "cross:auth.missing_grant",
+    "test": "ADMIN-06 cross:auth.missing_grant a token without projects:write is refused"
+  },
+  {
+    "story": "ADMIN-07",
+    "line": "story",
+    "test": "ADMIN-07 story an administrator edits a project they aren't a member of"
+  },
+  {
+    "story": "ADMIN-07",
+    "line": "cross:role.none",
+    "test": "ADMIN-07 cross:role.none a user who isn't a collaborator can't edit the project"
+  },
+  {
+    "story": "ADMIN-07",
+    "line": "cross:auth.mfa_missing",
+    "test": "ADMIN-07 cross:auth.mfa_missing an owner without MFA on a project that requires it is refused"
+  },
+  {
+    "story": "ADMIN-07",
+    "line": "cross:project.scheduled_for_deletion",
+    "test": "ADMIN-07 cross:project.scheduled_for_deletion a project being deleted can't be edited"
+  },
+  {
+    "story": "ADMIN-07",
+    "line": "cross:auth.missing_grant",
+    "test": "ADMIN-07 cross:auth.missing_grant a token without projects:write is refused"
+  },
+  {
+    "story": "ADMIN-08",
+    "line": "story",
+    "test": "ADMIN-08 story an administrator schedules a project they aren't a member of for deletion"
+  },
+  {
+    "story": "ADMIN-08",
+    "line": "req:1",
+    "test": "ADMIN-08 req:1 a scheduled deletion can be cancelled"
+  },
+  {
+    "story": "ADMIN-08",
+    "line": "cross:role.none",
+    "test": "ADMIN-08 cross:role.none a user who isn't a collaborator can't delete the project"
+  },
+  {
+    "story": "ADMIN-08",
+    "line": "cross:auth.mfa_missing",
+    "test": "ADMIN-08 cross:auth.mfa_missing an owner without MFA on a project that requires it is refused"
+  },
+  {
+    "story": "ADMIN-08",
+    "line": "cross:project.scheduled_for_deletion",
+    "test": "ADMIN-08 cross:project.scheduled_for_deletion a project already being deleted answers 409"
+  },
+  {
+    "story": "ADMIN-08",
+    "line": "cross:auth.missing_grant",
+    "test": "ADMIN-08 cross:auth.missing_grant a token without projects:write is refused"
+  },
+  {
+    "story": "ADMIN-09",
+    "line": "story",
+    "test": "ADMIN-09 story a superuser lists the collections of every project"
+  },
+  {
+    "story": "ADMIN-09",
+    "line": "cross:role.none",
+    "test": "ADMIN-09 cross:role.none a user who isn't a collaborator can't reach a project's collection"
+  },
+  {
+    "story": "ADMIN-09",
+    "line": "cross:auth.mfa_missing",
+    "test": "ADMIN-09 cross:auth.mfa_missing an owner without MFA on a project that requires it is refused"
+  },
+  {
+    "story": "ADMIN-09",
+    "line": "cross:project.scheduled_for_deletion",
+    "test": "ADMIN-09 cross:project.scheduled_for_deletion a collection in a project being deleted answers 409"
+  },
+  {
+    "story": "ADMIN-09",
+    "line": "cross:auth.missing_grant",
+    "test": "ADMIN-09 cross:auth.missing_grant a token without collections:write is refused"
+  },
+  {
+    "story": "ADMIN-10",
+    "line": "story",
+    "test": "ADMIN-10 story a superuser reads and removes the sign-in provider"
+  },
+  {
+    "story": "ADMIN-10",
+    "line": "req:1",
+    "test": "ADMIN-10 req:1 the configuration is checked against the provider before it is saved"
+  },
+  {
+    "story": "ADMIN-10",
+    "line": "cross:auth.missing_grant",
+    "test": "ADMIN-10 cross:auth.missing_grant a token that isn't a superuser's is refused"
+  },
+  {
+    "story": "ADMIN-11",
+    "line": "story",
+    "test": "ADMIN-11 story the service account trades a signed assertion for an access token"
+  },
+  {
+    "story": "ADMIN-11",
+    "line": "req:1",
+    "test": "ADMIN-11 req:1 the token carries only the grants requested"
+  },
+  {
+    "story": "ADMIN-11",
+    "line": "req:2",
+    "test": "ADMIN-11 req:2 issuing a token is audited"
+  },
+  {
+    "story": "ADMIN-14",
+    "line": "story",
+    "test": "ADMIN-14 story a superuser reviews the instance audit trail"
+  },
+  {
+    "story": "ADMIN-14",
+    "line": "req:1",
+    "test": "ADMIN-14 req:1 each event shows who changed what, and when"
+  },
+  {
+    "story": "ADMIN-14",
+    "line": "cross:auth.missing_grant",
+    "test": "ADMIN-14 cross:auth.missing_grant a token without audit:read is refused"
+  }
+]
