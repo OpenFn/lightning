@@ -106,7 +106,7 @@ defmodule LightningWeb.ExperimentChecks.Ai.Helpers do
 
   @doc "A saved AI session about `job`, started by `user`."
   def job_session(job, user, messages \\ []) do
-    job = Repo.preload(job, :workflow)
+    job = Repo.preload(job, [:workflow], force: true)
 
     insert(:chat_session,
       session_type: "job_code",
