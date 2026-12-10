@@ -196,27 +196,30 @@ with 403 `forbidden`.
 The service account must send `project_id` to list credentials at
 `/api/credentials`.
 
-| Method   | Path                                        | What it does                                           | Token grant                     |
-| -------- | ------------------------------------------- | ------------------------------------------------------ | ------------------------------- |
-| `GET`    | `/api/credentials`                          | Lists your credentials, or a project's by `project_id` | `credentials:write`             |
-| `GET`    | `/api/projects/:project_id/credentials`     | Lists a project's credentials                          | `credentials:write`             |
-| `GET`    | `/api/credentials/:id`                      | Reads a credential, without its secrets                | `credentials:write`             |
-| `PUT`    | `/api/credentials/:id`                      | Creates or replaces a credential                       | `credentials:write`             |
-| `POST`   | `/api/credentials`                          | Creates a credential you own                           | Not open to the service account |
-| `DELETE` | `/api/credentials/:id`                      | Deletes a credential you own                           | Not open to the service account |
-| `PUT`    | `/api/credentials/:id/scheduled_deletion`   | Schedules a credential you own for deletion            | Not open to the service account |
-| `DELETE` | `/api/credentials/:id/scheduled_deletion`   | Cancels a scheduled deletion                           | Not open to the service account |
-| `GET`    | `/api/credentials/:id/environments`         | Lists a credential's environments                      | `credentials:write`             |
-| `PUT`    | `/api/credentials/:id/environments/:name`   | Sets one environment's body                            | `credentials:write`             |
-| `DELETE` | `/api/credentials/:id/environments/:name`   | Deletes an environment                                 | `credentials:write`             |
-| `PUT`    | `/api/credentials/:id/transfer`             | Starts a transfer to another user                      | Not open to the service account |
-| `DELETE` | `/api/credentials/:id/transfer`             | Cancels a pending transfer                             | Not open to the service account |
-| `PUT`    | `/api/projects/:project_id/credentials/:id` | Links a credential to a project                        | `credentials:write`             |
-| `DELETE` | `/api/projects/:project_id/credentials/:id` | Unlinks a credential from a project                    | `credentials:write`             |
-| `GET`    | `/api/oauth_clients`                        | Lists your OAuth clients and the global ones           | Not open to the service account |
-| `GET`    | `/api/projects/:project_id/oauth_clients`   | Lists a project's OAuth clients and the global ones    | `credentials:write`             |
-| `PUT`    | `/api/oauth_clients/:id`                    | Registers or replaces an OAuth client you own          | Not open to the service account |
-| `DELETE` | `/api/oauth_clients/:id`                    | Deletes an OAuth client you own                        | Not open to the service account |
+| Method   | Path                                                 | What it does                                           | Token grant                     |
+| -------- | ---------------------------------------------------- | ------------------------------------------------------ | ------------------------------- |
+| `GET`    | `/api/credentials`                                   | Lists your credentials, or a project's by `project_id` | `credentials:write`             |
+| `GET`    | `/api/projects/:project_id/credentials`              | Lists a project's credentials                          | `credentials:write`             |
+| `GET`    | `/api/credentials/:id`                               | Reads a credential, without its secrets                | `credentials:write`             |
+| `PUT`    | `/api/credentials/:id`                               | Creates or replaces a credential                       | `credentials:write`             |
+| `POST`   | `/api/credentials`                                   | Creates a credential you own                           | Not open to the service account |
+| `DELETE` | `/api/credentials/:id`                               | Deletes a credential you own                           | Not open to the service account |
+| `PUT`    | `/api/credentials/:id/scheduled_deletion`            | Schedules a credential you own for deletion            | Not open to the service account |
+| `DELETE` | `/api/credentials/:id/scheduled_deletion`            | Cancels a scheduled deletion                           | Not open to the service account |
+| `GET`    | `/api/credentials/:id/environments`                  | Lists a credential's environments                      | `credentials:write`             |
+| `PUT`    | `/api/credentials/:id/environments/:name`            | Sets one environment's body                            | `credentials:write`             |
+| `DELETE` | `/api/credentials/:id/environments/:name`            | Deletes an environment                                 | `credentials:write`             |
+| `PUT`    | `/api/credentials/:id/transfer`                      | Starts a transfer to another user                      | Not open to the service account |
+| `DELETE` | `/api/credentials/:id/transfer`                      | Cancels a pending transfer                             | Not open to the service account |
+| `PUT`    | `/api/projects/:project_id/credentials/:id`          | Links a credential to a project                        | `credentials:write`             |
+| `DELETE` | `/api/projects/:project_id/credentials/:id`          | Unlinks a credential from a project                    | `credentials:write`             |
+| `GET`    | `/api/oauth_clients`                                 | Lists your OAuth clients and the global ones           | Not open to the service account |
+| `GET`    | `/api/projects/:project_id/oauth_clients`            | Lists a project's OAuth clients and the global ones    | `credentials:write`             |
+| `PUT`    | `/api/oauth_clients/:id`                             | Registers or replaces an OAuth client you own          | Not open to the service account |
+| `DELETE` | `/api/oauth_clients/:id`                             | Deletes an OAuth client you own                        | Not open to the service account |
+| `GET`    | `/api/projects/:project_id/keychain_credentials`     | Lists a project's keychain credentials                 | `credentials:write`             |
+| `PUT`    | `/api/projects/:project_id/keychain_credentials/:id` | Creates or replaces a keychain credential              | Not open to the service account |
+| `DELETE` | `/api/projects/:project_id/keychain_credentials/:id` | Deletes a keychain credential                          | Not open to the service account |
 
 ### Workflows and runs
 

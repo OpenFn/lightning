@@ -146,6 +146,14 @@ defmodule LightningWeb.Router do
 
       put "/credentials/:id", API.ProjectCredentialController, :update
       get "/oauth_clients", API.OauthClientController, :index
+
+      get "/keychain_credentials", API.KeychainCredentialController, :index
+      put "/keychain_credentials/:id", API.KeychainCredentialController, :update
+
+      delete "/keychain_credentials/:id",
+             API.KeychainCredentialController,
+             :delete
+
       delete "/credentials/:id", API.ProjectCredentialController, :delete
 
       resources "/workflows", API.WorkflowsController,

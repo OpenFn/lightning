@@ -2243,6 +2243,38 @@ defmodule Lightning.Credentials do
   end
 
   @doc """
+  A page of the project's keychain credentials, by name, with `created_by` and
+  `default_credential` loaded.
+  """
+  @spec paginate_keychain_credentials(Project.t(), keyword()) ::
+          Scrivener.Page.t()
+  def paginate_keychain_credentials(%Project{} = project, page) do
+    project
+    |> list_keychain_credentials_for_project()
+    |> Lightning.Helpers.paginate_list(page)
+  end
+
+  @doc """
+  The project's keychain credential with this id, with `created_by` and
+  `default_credential` loaded, `{:error, :id_taken}` when the id belongs to a
+  keychain in another project, or `{:error, :not_found}`.
+  """
+  @spec get_keychain_credential_for_project(Ecto.UUID.t(), Ecto.UUID.t()) ::
+          {:ok, KeychainCredential.t()} | {:error, :not_found | :id_taken}
+  def get_keychain_credential_for_project(project_id, id) do
+    case Repo.get(KeychainCredential, id) do
+      nil ->
+        {:error, :not_found}
+
+      %KeychainCredential{project_id: ^project_id} = keychain ->
+        {:ok, Repo.preload(keychain, [:created_by, :default_credential])}
+
+      _elsewhere ->
+        {:error, :id_taken}
+    end
+  end
+
+  @doc """
   Gets a single keychain credential.
 
   Raises `Ecto.NoResultsError` if the KeychainCredential does not exist.
