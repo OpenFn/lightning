@@ -134,6 +134,18 @@ defmodule LightningWeb.Router do
 
     resources "/users", API.UserController, only: [:index, :show, :create]
     patch "/users/:id", API.UserController, :update
+    delete "/users/:id", API.UserController, :delete
+
+    get "/me", API.AccountController, :show
+    get "/me/tokens", API.AccountController, :tokens
+    post "/me/tokens", API.AccountController, :create_token
+    delete "/me/tokens/:id", API.AccountController, :delete_token
+    get "/me/mfa", API.AccountController, :mfa
+    post "/me/mfa", API.AccountController, :start_mfa
+    put "/me/mfa", API.AccountController, :enable_mfa
+    delete "/me/mfa", API.AccountController, :disable_mfa
+    post "/me/mfa/backup_codes", API.AccountController, :regenerate_backup_codes
+    delete "/me/github_connection", API.AccountController, :disconnect_github
 
     get "/projects/:id", API.ProjectController, :show
     put "/projects/:id", API.ProjectController, :update
@@ -185,6 +197,9 @@ defmodule LightningWeb.Router do
     resources "/session", API.SessionController,
       singleton: true,
       only: [:create, :show, :delete]
+
+    get "/instance", API.InstanceController, :show
+    post "/confirmations", API.ConfirmationController, :create
   end
 
   ## Cookie-authenticated JSON, for the app's own React components

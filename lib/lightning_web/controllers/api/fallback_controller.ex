@@ -71,6 +71,9 @@ defmodule LightningWeb.API.FallbackController do
         Problem.new(:too_many_requests, retry_after: seconds)
       )
 
+  def call(conn, {:error, :service_unavailable}),
+    do: Problem.respond(conn, Problem.new(:service_unavailable))
+
   def call(conn, {:error, :not_ready}),
     do: Problem.respond(conn, Problem.new(:not_ready, retry_after: 5))
 

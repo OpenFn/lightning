@@ -210,6 +210,10 @@ defmodule LightningWeb.API.SentinelSweepTest do
   defp refused_to_a_stranger?(%{verb: :put, path: "/api/credentials/:id"}),
     do: false
 
+  # A person's own token is under their own account, which they always reach,
+  # so a malformed id there is 400 to anyone.
+  defp refused_to_a_stranger?(%{path: "/api/me/tokens/:id"}), do: false
+
   defp refused_to_a_stranger?(%{pipeline: pipeline}),
     do: Map.has_key?(@pipelines, pipeline)
 
@@ -304,6 +308,25 @@ defmodule LightningWeb.API.SentinelSweepTest do
        when path in ["/api/users", "/api/users/:id"] and
               attempt in [:planted, :array],
        do: @forbidden
+
+  # A person's own MFA, GitHub connection and new tokens need a person at the
+  # keyboard, so a personal access token is refused before the body is read.
+  defp expected(%{verb: verb, path: path}, :array)
+       when {verb, path} in [
+              {:post, "/api/me/tokens"},
+              {:post, "/api/me/mfa"},
+              {:put, "/api/me/mfa"},
+              {:post, "/api/me/mfa/backup_codes"}
+            ],
+       do: @forbidden
+
+  # The instance's settings take no token.
+  defp expected(%{path: "/api/instance"}, _attempt), do: {200, nil, []}
+
+  # Resending a confirmation without a session always answers 202, so it
+  # can't be used to find accounts. A body that isn't an object is refused.
+  defp expected(%{path: "/api/confirmations"}, :array), do: @malformed
+  defp expected(%{path: "/api/confirmations"}, _attempt), do: {202, nil, []}
 
   defp expected(%{pipeline: [:session_api], verb: verb, path: path}, _attempt),
     do: Map.fetch!(@session_api, {verb, path})

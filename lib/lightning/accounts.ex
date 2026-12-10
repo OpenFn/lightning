@@ -626,6 +626,47 @@ defmodule Lightning.Accounts do
   end
 
   @doc """
+  A person changing their own names, contact preference and experimental
+  features switch, through the API. A change to the names is audited with the
+  person as actor. `experimental_features` is merged into `preferences`.
+  A user deleted mid-write answers `{:error, :concurrent_edit}`.
+  """
+  @spec update_own_info(User.t(), map()) ::
+          {:ok, User.t()} | {:error, Ecto.Changeset.t() | :concurrent_edit}
+  def update_own_info(%User{} = user, attrs) do
+    changeset =
+      user
+      |> User.info_changeset(Map.drop(attrs, ["experimental_features"]))
+      |> then(fn changeset ->
+        case Map.fetch(attrs, "experimental_features") do
+          {:ok, value} ->
+            prefs =
+              Map.put(user.preferences || %{}, "experimental_features", value)
+
+            Changeset.put_change(changeset, :preferences, prefs)
+
+          :error ->
+            changeset
+        end
+      end)
+
+    Multi.new()
+    |> Multi.update(:user, changeset, stale_error_field: :id)
+    |> maybe_audit_update(changeset, user)
+    |> Repo.transaction()
+    |> case do
+      {:ok, %{user: user}} ->
+        {:ok, user}
+
+      {:error, :user, %Changeset{errors: [id: {_, stale: true}]}, _} ->
+        {:error, :concurrent_edit}
+
+      {:error, _step, changeset, _changes} ->
+        {:error, changeset}
+    end
+  end
+
+  @doc """
   Updates the user preferences.
 
   ## Examples
@@ -732,6 +773,25 @@ defmodule Lightning.Accounts do
       :tokens,
       UserToken.user_and_contexts_query(user, [context])
     )
+  end
+
+  @doc """
+  The new address waiting to be confirmed for `user`: the `sent_to` of their
+  newest unexpired email-change token, or `nil`.
+  """
+  @spec pending_email(User.t()) :: String.t() | nil
+  def pending_email(%User{} = user) do
+    context = "change:#{user.email}"
+
+    from(t in UserToken,
+      where:
+        t.user_id == ^user.id and t.context == ^context and
+          t.inserted_at > ago(7, "day"),
+      order_by: [desc: t.inserted_at],
+      limit: 1,
+      select: t.sent_to
+    )
+    |> Repo.one()
   end
 
   @doc """
@@ -946,6 +1006,63 @@ defmodule Lightning.Accounts do
   end
 
   @doc """
+  A person changing their own password, through the API.
+
+  `current_password` must match when the account has a password; an account
+  that only signs in through a provider sets its first one without. Every
+  other token the person holds (sessions, sudo tokens, personal access tokens,
+  password reset links) is revoked in the same transaction; the session token
+  `keep_session_token` survives, so the person stays signed in where they
+  made the change. Sending the password they already have changes nothing and
+  revokes nothing.
+  """
+  @spec change_own_password(User.t(), map(), String.t() | nil, binary() | nil) ::
+          {:ok, User.t()} | {:error, Ecto.Changeset.t()}
+  def change_own_password(
+        %User{} = user,
+        attrs,
+        current_password,
+        keep_session_token
+      ) do
+    changeset =
+      user
+      |> User.password_changeset(attrs)
+      |> then(fn changeset ->
+        if is_nil(user.hashed_password),
+          do: changeset,
+          else: User.validate_current_password(changeset, current_password)
+      end)
+
+    new_password = Ecto.Changeset.get_change(changeset, :password)
+
+    if (changeset.valid? and user.hashed_password) &&
+         User.valid_password?(user, new_password) do
+      {:ok, user}
+    else
+      keep = if keep_session_token, do: [keep_session_token], else: []
+
+      Ecto.Multi.new()
+      |> Ecto.Multi.update(:user, changeset)
+      |> Ecto.Multi.delete_all(
+        :tokens,
+        from(t in UserToken,
+          where: t.user_id == ^user.id and t.token not in ^keep
+        )
+      )
+      |> Ecto.Multi.run(:audit, fn repo, _changes ->
+        changeset
+        |> Audit.user_updated(user)
+        |> Lightning.Auditing.Audit.save(repo)
+      end)
+      |> Repo.transaction()
+      |> case do
+        {:ok, %{user: user}} -> {:ok, user}
+        {:error, :user, changeset, _} -> {:error, changeset}
+      end
+    end
+  end
+
+  @doc """
   Given a user and a confirmation email, this function sets a scheduled deletion
   date based on the PURGE_DELETED_AFTER_DAYS environment variable. If no ENV is
   set, this date defaults to NOW but the automatic user purge cronjob will never
@@ -1041,6 +1158,20 @@ defmodule Lightning.Accounts do
   end
 
   @doc """
+  The user's unexpired sudo token record for `token`, or `nil`.
+  """
+  @spec get_sudo_session_token(User.t(), binary()) :: UserToken.t() | nil
+  def get_sudo_session_token(%User{id: user_id}, token) do
+    from(t in UserToken,
+      where:
+        t.token == ^token and t.context == "sudo_session" and
+          t.user_id == ^user_id and
+          t.inserted_at > ago(5 * 60, "second")
+    )
+    |> Repo.one()
+  end
+
+  @doc """
   Deletes the signed token with the given context.
   """
   def delete_sudo_session_token(token) do
@@ -1126,6 +1257,25 @@ defmodule Lightning.Accounts do
   """
   def delete_token(%UserToken{} = token) do
     Repo.delete(token)
+  end
+
+  @doc """
+  The user's own personal access token with `id`, or `nil`. A token of another
+  kind, or another person's, is `nil`.
+  """
+  @spec get_own_api_token(User.t(), Ecto.UUID.t()) :: UserToken.t() | nil
+  def get_own_api_token(%User{id: user_id}, id) do
+    Repo.get_by(UserToken, id: id, user_id: user_id, context: "api")
+  end
+
+  @doc """
+  Creates a personal access token for the user and returns its stored entry,
+  whose `token` is the whole token.
+  """
+  @spec create_api_token(User.t()) :: {:ok, UserToken.t()}
+  def create_api_token(%User{} = user) do
+    {_token, changeset} = UserToken.build_token(user, "api")
+    Repo.insert(changeset)
   end
 
   @doc """

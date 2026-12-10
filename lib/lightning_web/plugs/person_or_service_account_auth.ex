@@ -15,7 +15,9 @@ defmodule LightningWeb.Plugs.PersonOrServiceAccountAuth do
   confirmation), and on a write only with the session's `x-csrf-token`. One
   that fails the first two is no token at all, so the request is refused as if
   it sent nothing. A write without the CSRF token is 400 `invalid_header`.
-  It then acts as the person, as a personal access token does.
+  It then acts as the person, as a personal access token does, and the
+  request is marked with `assigns.session_token`, the session's token, for
+  routes only a session may use (`LightningWeb.API.StepUp`).
 
   It only authenticates. The policies decide what the caller may do, including
   whether its token holds the grant an action needs.
@@ -63,8 +65,13 @@ defmodule LightningWeb.Plugs.PersonOrServiceAccountAuth do
     case SessionToken.read(conn) do
       {%{state: :signed_in, user: user}, conn} ->
         case SessionToken.check_csrf(conn) do
-          :ok -> assign(conn, :current_resource, user)
-          {:error, problem} -> Problem.halt(conn, problem)
+          :ok ->
+            conn
+            |> assign(:current_resource, user)
+            |> assign(:session_token, Plug.Conn.get_session(conn, :user_token))
+
+          {:error, problem} ->
+            Problem.halt(conn, problem)
         end
 
       {_no_session, conn} ->

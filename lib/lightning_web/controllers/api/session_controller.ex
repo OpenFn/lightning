@@ -45,6 +45,7 @@ defmodule LightningWeb.API.SessionController do
   alias LightningWeb.API.FallbackController
   alias LightningWeb.API.Problem
   alias LightningWeb.API.SessionParams
+  alias LightningWeb.API.StepUp
   alias LightningWeb.Auth
   alias LightningWeb.SessionToken
   alias LightningWeb.UserAuth
@@ -143,6 +144,14 @@ defmodule LightningWeb.API.SessionController do
              {:ok, code} <- SessionParams.continuation(body),
              do: finish_pending(conn, user, code)
 
+      # Signed in, a password or an MFA code with no email steps the session
+      # up for five minutes.
+      {%{state: :signed_in, user: user}, conn} when not is_map_key(body, "email") ->
+        with :ok <- SessionToken.check_csrf(conn),
+             :ok <- check_step_up(user, body) do
+          conn |> StepUp.step_up(user) |> signed_in()
+        end
+
       # A code with no email finishes a pending sign-in, so without one it is
       # missing its authentication, not a field: a client whose pending
       # sign-in lapsed mid-flow hears 401, as any route does. Any other body
@@ -171,6 +180,53 @@ defmodule LightningWeb.API.SessionController do
 
       refused ->
         refuse_code(refused)
+    end
+  end
+
+  # A step-up takes the password or a six-digit MFA code, never a backup
+  # code, and counts against the same attempt limit as signing in.
+  defp check_step_up(user, body) do
+    with :ok <- LightningWeb.API.Request.check_object(body),
+         {:ok, proof} <- step_up_proof(body) do
+      case proof do
+        {:password, password} ->
+          case SignInAttempts.check_password(user.email, password) do
+            {:ok, _user} -> :ok
+            {:error, {:rate_limited, _}} = limited -> limited
+            {:error, :invalid_credentials} -> invalid_credentials()
+          end
+
+        {:mfa_code, code} ->
+          if user.mfa_enabled,
+            do: refuse_code(SignInAttempts.check_code(user, {:totp, code})),
+            else: invalid_credentials()
+      end
+    end
+  end
+
+  defp step_up_proof(body) do
+    entries =
+      LightningWeb.API.Request.unknown_keys(body, [], [:password, :mfa_code])
+
+    case {entries, body} do
+      {[_ | _], _} ->
+        LightningWeb.API.Errors.refuse(entries)
+
+      {[], %{"password" => p}}
+      when is_binary(p) and not is_map_key(body, "mfa_code") ->
+        {:ok, {:password, p}}
+
+      {[], %{"mfa_code" => c}}
+      when is_binary(c) and not is_map_key(body, "password") ->
+        {:ok, {:mfa_code, c}}
+
+      _ ->
+        LightningWeb.API.Errors.refuse([
+          LightningWeb.API.Errors.entry(
+            {:pointer, "#/password"},
+            {"send password or mfa_code", code: :required}
+          )
+        ])
     end
   end
 
@@ -207,6 +263,10 @@ defmodule LightningWeb.API.SessionController do
     conn
     |> put_resp_header("cache-control", "no-store")
     |> put_status(status)
-    |> render(:show, session: session, csrf_token: csrf_token)
+    |> render(:show,
+      session: session,
+      csrf_token: csrf_token,
+      stepped_up_until: StepUp.stepped_up_until(conn, session.user)
+    )
   end
 end

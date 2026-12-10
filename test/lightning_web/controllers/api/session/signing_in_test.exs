@@ -42,6 +42,7 @@ defmodule LightningWeb.API.Session.SigningInTest do
              "data" => %{
                "state" => "signed_in",
                "user_id" => user.id,
+               "stepped_up_until" => nil,
                "csrf_token" => body["data"]["csrf_token"]
              }
            }
