@@ -485,7 +485,6 @@ defmodule Lightning.Policies.ProjectUserPermissionsTest do
           edit_data_retention
           edit_run_settings
           write_webhook_auth_method
-          write_github_connection
           create_workflow
           edit_workflow
           delete_workflow
@@ -497,7 +496,10 @@ defmodule Lightning.Policies.ProjectUserPermissionsTest do
           delete_channel
         )a
 
-      refused = ~w(publish_template edit_digest_alerts edit_failure_alerts)a
+      # Connecting a repo writes to it with the caller's own GitHub account,
+      # which the service account doesn't have.
+      refused =
+        ~w(publish_template edit_digest_alerts edit_failure_alerts write_github_connection)a
 
       assert Enum.sort(ProjectUsers.actions()) ==
                Enum.sort(expected ++ refused),

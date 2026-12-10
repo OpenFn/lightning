@@ -101,6 +101,20 @@ defmodule Lightning.Policies.ProjectUsers do
   """
   @spec authorize(actions(), Scope.t() | Scope.actor(), Scope.subject()) ::
           Decision.answer()
+  # The service account is refused before any project is looked up, since
+  # that part of the rule needs no project: the API answers it 403 whatever
+  # the id.
+  def authorize(
+        :write_github_connection = action,
+        %Scope{} = scope,
+        :before_target
+      ) do
+    case Decision.project(scope, :before_target, grant(action), true) do
+      true -> not Scope.operator?(scope)
+      refusal -> refusal
+    end
+  end
+
   def authorize(action, %Scope{} = scope, subject),
     do:
       Decision.project(
