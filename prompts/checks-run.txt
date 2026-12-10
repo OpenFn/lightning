@@ -28,9 +28,9 @@ Rules for the checks:
 - Black box: drive everything through HTTP requests to the spec's routes (Phoenix.ConnTest). Set up data only with factories in test/support/factories.ex and helpers that exist at the base commit, and Repo inserts of schemas that exist at the base commit. Assert on status codes, response bodies and headers as the spec states them, and on database rows only for tables that exist at the base commit. Never call a function or module that does not exist at the base commit: the files must compile against any build.
 - One test per line of the story. For each story write: one test for the story's main promise (its "story" sentence), one test per requirement line, one test per scenario line in the story, and one test per cross-cutting scenario that applies to it (role.none, auth.mfa_missing and project.scheduled_for_deletion for every project-scoped story; auth.missing_grant for every story that can be done with a token). Where the spec gives no route that could make a line true, don't write a test for it; list it in CHECKS.md as untestable with the reason.
 - Name every test with its story ID and line, and tag it, exactly like this:
-    @tag story: "PROJECT-03", line: "req:1"
+    @tag story: "PROJECT-03", story_line: "req:1"
     test "PROJECT-03 req:1 changes stay with the sandbox ..." do
-  Line keys: "story" for the main promise, "req:N" for the Nth requirement, "scen:<scenario key>" for a story scenario, "cross:<scenario key>" for a cross-cutting one.
+  The story_line values: "story" for the main promise, "req:N" for the Nth requirement, "scen:<scenario key>" for a story scenario, "cross:<scenario key>" for a cross-cutting one.
 - Base the expected status codes and error codes on spec/errors.md and the order of checks there, and request and response shapes on the spec pages. Where the spec is ambiguous, pick the reading that is most clearly stated and note it in CHECKS.md.
 - Every file must compile. Run the whole folder at the base commit (`mix test test/experiment_checks/run`). Most tests will fail there because the routes aren't built yet; that's expected. Record which pass at base.
 
