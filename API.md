@@ -236,9 +236,16 @@ lines at the top level.
 
 ### Lightning's web app
 
-| Method | Path                                                               | What it does                  | Token grant  |
-| ------ | ------------------------------------------------------------------ | ----------------------------- | ------------ |
-| `GET`  | `/api/ai_assistant/sessions`                                       | Lists AI assistant sessions   | Session only |
-| `GET`  | `/api/projects/:project_id/workflows/:workflow_id/health/outcomes` | Workflow health: run outcomes | Session only |
-| `GET`  | `/api/projects/:project_id/workflows/:workflow_id/health/failures` | Workflow health: failures     | Session only |
-| `GET`  | `/api/projects/:project_id/workflows/:workflow_id/health/runs`     | Workflow health: runs         | Session only |
+| Method   | Path                                                               | What it does                                | Token grant  |
+| -------- | ------------------------------------------------------------------ | ------------------------------------------- | ------------ |
+| `GET`    | `/api/ai_assistant/sessions`                                       | Lists AI assistant sessions                 | Session only |
+| `GET`    | `/api/v3/projects/:project_id/ai_sessions`                         | Lists a project's AI assistant chats, paged | Session only |
+| `POST`   | `/api/v3/projects/:project_id/ai_sessions`                         | Starts an AI assistant chat                 | Session only |
+| `GET`    | `/api/v3/ai_sessions/:id`                                          | Reads an AI assistant chat and its messages | Session only |
+| `POST`   | `/api/v3/ai_sessions/:id/messages`                                 | Sends a message to the AI assistant         | Session only |
+| `POST`   | `/api/v3/ai_sessions/:id/messages/:message_id/retries`             | Retries a failed message                    | Session only |
+| `POST`   | `/api/v3/ai_sessions/:id/messages/:message_id/application`         | Applies the code a reply suggests           | Session only |
+| `DELETE` | `/api/v3/ai_sessions/:id/messages/:message_id/application`         | Reverts applied code                        | Session only |
+| `GET`    | `/api/projects/:project_id/workflows/:workflow_id/health/outcomes` | Workflow health: run outcomes               | Session only |
+| `GET`    | `/api/projects/:project_id/workflows/:workflow_id/health/failures` | Workflow health: failures                   | Session only |
+| `GET`    | `/api/projects/:project_id/workflows/:workflow_id/health/runs`     | Workflow health: runs                       | Session only |

@@ -1137,6 +1137,12 @@ defmodule Lightning.AiAssistant do
     {sessions, total_count}
   end
 
+  @doc """
+  The title a new session takes from its first message.
+  """
+  @spec title_for(String.t()) :: String.t()
+  def title_for(content), do: create_title(content)
+
   defp create_title(content) do
     case String.contains?(content, " ") do
       true ->

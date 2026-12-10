@@ -221,6 +221,26 @@ defmodule LightningWeb.Router do
     get "/me", API.MeController, :show
     get "/me/memberships", API.MeController, :memberships
     get "/me/tokens", API.MeController, :tokens
+
+    get "/projects/:project_id/ai_sessions", API.AiSessionController, :index
+    post "/projects/:project_id/ai_sessions", API.AiSessionController, :create
+    get "/ai_sessions/:id", API.AiSessionController, :show
+
+    post "/ai_sessions/:id/messages",
+         API.AiSessionController,
+         :create_message
+
+    post "/ai_sessions/:id/messages/:message_id/retries",
+         API.AiSessionController,
+         :retry
+
+    post "/ai_sessions/:id/messages/:message_id/application",
+         API.AiSessionController,
+         :create_application
+
+    delete "/ai_sessions/:id/messages/:message_id/application",
+           API.AiSessionController,
+           :delete_application
   end
 
   # An unmatched route is answered before authentication, so the catch-alls
