@@ -22,6 +22,7 @@ defmodule LightningWeb.API.PromotionController do
   import Ecto.Changeset
 
   alias Lightning.Accounts.User
+  alias Lightning.Extensions.Message
   alias Lightning.Policies.Permissions
   alias Lightning.Projects.Project
   alias Lightning.Projects.Sandboxes
@@ -69,7 +70,7 @@ defmodule LightningWeb.API.PromotionController do
       {:error, :no_changes} ->
         {:error, Problem.new(:no_changes)}
 
-      {:error, %Lightning.Extensions.Message{} = message} ->
+      {:error, %Message{} = message} ->
         {:error, :exceeds_limit, message}
 
       {:error, :merge_failed} ->

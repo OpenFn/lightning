@@ -39,13 +39,18 @@ defmodule LightningWeb.API.ProjectController do
   import Ecto.Changeset
 
   alias Lightning.Accounts
+  alias Lightning.Accounts.User
   alias Lightning.Policies.Permissions
   alias Lightning.Projects
+  alias Lightning.Projects.Copy
   alias Lightning.Projects.Project
   alias Lightning.Projects.ProjectUser
+  alias Lightning.Projects.Provisioner
+  alias Lightning.Scope
   alias LightningWeb.API.Errors
   alias LightningWeb.API.FallbackController
   alias LightningWeb.API.Filters
+  alias LightningWeb.API.ProvisioningJSON
   alias LightningWeb.API.Request
   alias LightningWeb.API.Target
   alias LightningWeb.API.Version
@@ -331,13 +336,13 @@ defmodule LightningWeb.API.ProjectController do
            ) do
       doc =
         original
-        |> Lightning.Projects.Provisioner.preload_dependencies()
-        |> LightningWeb.API.ProvisioningJSON.as_json()
+        |> Provisioner.preload_dependencies()
+        |> ProvisioningJSON.as_json()
         |> Jason.encode!()
         |> Jason.decode!()
-        |> Lightning.Projects.Copy.document(body.attributes, scope.actor.email)
+        |> Copy.document(body.attributes, scope.actor.email)
 
-      case Lightning.Projects.Provisioner.import_document(nil, scope.actor, doc) do
+      case Provisioner.import_document(nil, scope.actor, doc) do
         {:ok, copy} ->
           conn
           |> put_status(:created)
@@ -353,7 +358,7 @@ defmodule LightningWeb.API.ProjectController do
     end
   end
 
-  defp person_only(%Lightning.Scope{actor: %Lightning.Accounts.User{}}), do: :ok
+  defp person_only(%Scope{actor: %User{}}), do: :ok
   defp person_only(_scope), do: {:error, :forbidden}
 
   defp replace(conn, project, fields, entries, under) do

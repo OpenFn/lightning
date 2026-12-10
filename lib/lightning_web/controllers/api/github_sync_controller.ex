@@ -28,7 +28,9 @@ defmodule LightningWeb.API.GithubSyncController do
   use LightningWeb, :controller
 
   alias Ecto.Changeset
+  alias Lightning.Extensions.Message
   alias Lightning.Policies.Permissions
+  alias Lightning.Scope
   alias Lightning.VersionControl
   alias Lightning.Workflows
   alias Lightning.Workflows.GraphRules
@@ -91,7 +93,7 @@ defmodule LightningWeb.API.GithubSyncController do
   # editor's today; asking for both keeps them so if either rule moves.
   defp may_sync(scope, workflow) do
     with {:ok, project_scope} <-
-           Lightning.Scope.fetch(scope, workflow.project_id),
+           Scope.fetch(scope, workflow.project_id),
          do:
            Permissions.permit(
              :project_users,
@@ -209,7 +211,7 @@ defmodule LightningWeb.API.GithubSyncController do
       :ok ->
         :ok
 
-      {:error, %Lightning.Extensions.Message{} = limit} ->
+      {:error, %Message{} = limit} ->
         {:error, :exceeds_limit, limit}
 
       {:error, _github_refused} ->

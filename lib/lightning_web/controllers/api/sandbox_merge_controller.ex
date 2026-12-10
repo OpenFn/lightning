@@ -42,13 +42,16 @@ defmodule LightningWeb.API.SandboxMergeController do
   import Ecto.Changeset
 
   alias Lightning.Accounts.User
+  alias Lightning.Extensions.Message
   alias Lightning.Policies.Permissions
   alias Lightning.Projects
   alias Lightning.Projects.MergeProjects
+  alias Lightning.Projects.Project
   alias Lightning.Projects.Sandboxes
   alias Lightning.Scope
   alias LightningWeb.API.Errors
   alias LightningWeb.API.FallbackController
+  alias LightningWeb.API.Problem
   alias LightningWeb.API.Request
   alias LightningWeb.API.Target
   alias LightningWeb.Plugs.AuthorizeAction
@@ -100,12 +103,12 @@ defmodule LightningWeb.API.SandboxMergeController do
       )
     else
       # A plan limit the merge would exceed.
-      {:error, %Lightning.Extensions.Message{} = message} ->
+      {:error, %Message{} = message} ->
         {:error, :exceeds_limit, message}
 
       # Logged where it failed; nothing the client sent explains it.
       {:error, :merge_failed} ->
-        {:error, LightningWeb.API.Problem.new(:internal)}
+        {:error, Problem.new(:internal)}
 
       other ->
         other
@@ -117,9 +120,9 @@ defmodule LightningWeb.API.SandboxMergeController do
   defp person_only(_scope), do: {:error, :forbidden}
 
   defp sandbox_only(project) do
-    if Projects.Project.sandbox?(project),
+    if Project.sandbox?(project),
       do: :ok,
-      else: {:error, LightningWeb.API.Problem.new(:not_a_sandbox)}
+      else: {:error, Problem.new(:not_a_sandbox)}
   end
 
   defp read_merge(body) do
@@ -174,7 +177,7 @@ defmodule LightningWeb.API.SandboxMergeController do
 
       names ->
         {:error,
-         LightningWeb.API.Problem.new(:target_diverged,
+         Problem.new(:target_diverged,
            errors:
              Enum.map(
                names,
