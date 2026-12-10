@@ -959,6 +959,42 @@ defmodule Lightning.Projects do
   end
 
   @doc """
+  Removes a collaborator from their project, unlinking the credentials they
+  own from it, and answers instead of raising when the removal isn't allowed.
+
+  Refused with `{:error, :not_removable}` for the project's owner, for an admin
+  removing themselves, and, in a sandbox, for an admin or owner of the parent
+  project.
+  """
+  @spec remove_project_user(ProjectUser.t(), User.t()) ::
+          {:ok, ProjectUser.t()} | {:error, :not_removable | Ecto.Changeset.t()}
+  def remove_project_user(%ProjectUser{} = project_user, %User{} = actor) do
+    project_user = Repo.preload(project_user, [:user, :project])
+
+    removable? =
+      project_user.role != :owner and project_user.user_id != actor.id and
+        not (Project.sandbox?(project_user.project) and
+               Lightning.Projects.Sandboxes.parent_admin?(
+                 project_user.project,
+                 project_user.user
+               ))
+
+    if removable? do
+      {project, params} =
+        membership_params(project_user.project, [
+          %{id: project_user.id, delete: true}
+        ])
+
+      case update_project_with_users(project, params, actor, false) do
+        {:ok, _project} -> {:ok, project_user}
+        {:error, changeset} -> {:error, changeset}
+      end
+    else
+      {:error, :not_removable}
+    end
+  end
+
+  @doc """
   Deletes a project and its related data, including workflows, work orders,
   steps, jobs, runs, triggers, project users, project credentials, and dataclips
 

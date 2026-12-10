@@ -215,6 +215,11 @@ defmodule LightningWeb.Router do
 
     resources "/projects", API.ProjectController, only: [:index, :show, :create]
     put "/projects/:id", API.ProjectController, :update
+    delete "/projects/:id", API.ProjectController, :delete
+
+    delete "/projects/:project_id/memberships/:id",
+           API.MembershipController,
+           :delete
 
     get "/projects/:project_id/workflows", API.WorkflowsController, :index
 

@@ -33,6 +33,7 @@ defmodule LightningWeb.API.Codes do
       {409,
        "Another request changed or deleted this record. Fetch it again and retry."},
     in_use: {409, "This has been used by runs and cannot be deleted."},
+    not_removable: {409, "This member cannot be removed from the project."},
     ambiguous_name:
       {409, "More than one collection has this name. Add project_id."},
     export_conflict:
