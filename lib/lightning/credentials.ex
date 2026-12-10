@@ -759,14 +759,20 @@ defmodule Lightning.Credentials do
       {:error, :credential, %Ecto.Changeset{} = changeset, _changes} ->
         {:error, changeset}
 
+      # A body written for a credential another request deleted fails on its
+      # foreign key. When only bodies change, the credential row isn't
+      # written, so its stale check never runs.
       {:error, {:credential_body, index}, %Ecto.Changeset{} = failed, _changes} ->
-        {:error,
-         nest_errors(
-           credential_changeset,
-           :credential_bodies,
-           [:credential_bodies, index],
-           failed.errors
-         )}
+        if credential_gone?(failed),
+          do: {:error, :concurrent_edit},
+          else:
+            {:error,
+             nest_errors(
+               credential_changeset,
+               :credential_bodies,
+               [:credential_bodies, index],
+               failed.errors
+             )}
 
       {:error, _op, error, _changes} ->
         {:error, error}
@@ -783,6 +789,12 @@ defmodule Lightning.Credentials do
          ])}
     end
   end
+
+  defp credential_gone?(%Ecto.Changeset{errors: errors}),
+    do:
+      Enum.any?(errors, fn {field, {_message, opts}} ->
+        field == :credential and opts[:constraint] == :assoc
+      end)
 
   defp nest_errors(changeset, field, prefix, child_errors) do
     Enum.reduce(child_errors, changeset, fn

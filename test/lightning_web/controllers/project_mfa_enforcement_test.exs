@@ -297,6 +297,8 @@ defmodule LightningWeb.ProjectMFAEnforcementControllerTest do
             ~p"/api/projects/#{project.id}/workflows/#{workflow.id}",
             ~p"/api/v3/projects/#{project.id}/workflows",
             ~p"/api/projects/#{project.id}/credentials",
+            ~p"/api/projects/#{project.id}/oauth_clients",
+            ~p"/api/projects/#{project.id}/keychain_credentials",
             ~p"/api/projects/#{project.id}/work_orders",
             ~p"/api/projects/#{project.id}/jobs",
             ~p"/api/projects/#{project.id}/runs",
@@ -307,6 +309,42 @@ defmodule LightningWeb.ProjectMFAEnforcementControllerTest do
 
         assert_problem(conn, 403, :forbidden, [])
       end
+    end
+
+    test "refuses the credential writes under a project", %{
+      conn: conn,
+      user: user,
+      project: project
+    } do
+      credential =
+        insert(:credential,
+          user: user,
+          project_credentials: [%{project_id: project.id}]
+        )
+
+      keychain =
+        insert(:keychain_credential,
+          project: project,
+          created_by: user,
+          path: "$.a"
+        )
+
+      for {verb, path} <- [
+            {:put, ~p"/api/projects/#{project.id}/credentials/#{credential.id}"},
+            {:delete,
+             ~p"/api/projects/#{project.id}/credentials/#{credential.id}"},
+            {:put,
+             ~p"/api/projects/#{project.id}/keychain_credentials/#{keychain.id}"},
+            {:delete,
+             ~p"/api/projects/#{project.id}/keychain_credentials/#{keychain.id}"}
+          ] do
+        conn
+        |> Plug.Conn.put_req_header("content-type", "application/json")
+        |> dispatch(@endpoint, verb, path, "{}")
+        |> assert_problem(403, :forbidden, [])
+      end
+
+      assert Lightning.Credentials.linked_to_project?(credential, project.id)
     end
 
     test "still serves every one of them to a member who has enrolled", %{
@@ -322,6 +360,8 @@ defmodule LightningWeb.ProjectMFAEnforcementControllerTest do
             ~p"/api/projects/#{project.id}/workflows/#{workflow.id}",
             ~p"/api/v3/projects/#{project.id}/workflows",
             ~p"/api/projects/#{project.id}/credentials",
+            ~p"/api/projects/#{project.id}/oauth_clients",
+            ~p"/api/projects/#{project.id}/keychain_credentials",
             ~p"/api/projects/#{project.id}/work_orders",
             ~p"/api/projects/#{project.id}/jobs",
             ~p"/api/projects/#{project.id}/runs",
