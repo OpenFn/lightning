@@ -5,5 +5,5 @@ defmodule Lightning.Collections.Audit do
   use Lightning.Auditing.Audit,
     repo: Lightning.Repo,
     item: "collection",
-    events: ["created", "updated"]
+    events: ["created", "updated", "deleted"]
 end

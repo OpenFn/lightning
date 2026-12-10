@@ -270,6 +270,57 @@ defmodule Lightning.Collections do
     end
   end
 
+  @doc """
+  Deletes a collection and every item in it on behalf of `actor`, recording
+  a `deleted` audit event. Answers `{:error, :concurrent_edit}` when another
+  request deleted it first.
+  """
+  @spec delete_collection(Collection.t(), Lightning.Actor.t()) ::
+          {:ok, Collection.t()} | {:error, :concurrent_edit | Ecto.Changeset.t()}
+  def delete_collection(%Collection{} = collection, actor) do
+    Repo.transact(fn ->
+      :ok =
+        CollectionHook.handle_delete(
+          collection.project_id,
+          collection.byte_size_sum
+        )
+
+      with {:ok, deleted} <-
+             Repo.delete(collection, stale_error_field: :id),
+           {:ok, _audit} <-
+             "deleted"
+             |> Audit.event(collection.id, actor, %{
+               before: %{
+                 name: collection.name,
+                 project_id: collection.project_id
+               }
+             })
+             |> Repo.insert() do
+        {:ok, deleted}
+      end
+    end)
+    |> case do
+      {:error, %Ecto.Changeset{errors: [id: {_, stale: true}]}} ->
+        {:error, :concurrent_edit}
+
+      other ->
+        other
+    end
+  end
+
+  @doc """
+  A page of every collection on the instance, with its project, ordered by
+  `order_by` (by name, then id, by default).
+  """
+  @spec paginate_collections(keyword(), keyword()) :: Scrivener.Page.t()
+  def paginate_collections(page, order_by \\ [asc: :name]) do
+    from(c in Collection,
+      order_by: ^(order_by ++ [asc: :id]),
+      preload: [:project]
+    )
+    |> Repo.paginate(page)
+  end
+
   @spec get(Collection.t(), String.t()) :: Item.t() | nil
   def get(%{id: collection_id}, key) do
     Repo.get_by(Item, collection_id: collection_id, key: key)

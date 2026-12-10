@@ -17,6 +17,7 @@ defmodule Lightning.Policies.Instance do
   # Open to a superuser or the service account, with this grant.
   @instance_wide %{
     cancel_project_deletion: "projects:write",
+    list_all_collections: "collections:write",
     read_audit_events: "audit:read"
   }
 
@@ -31,6 +32,7 @@ defmodule Lightning.Policies.Instance do
 
   @type actions ::
           :cancel_project_deletion
+          | :list_all_collections
           | :read_audit_events
           | :manage_auth_provider
           | :refresh_adaptors

@@ -12,9 +12,12 @@ defmodule LightningWeb.API.CollectionController do
 
   alias Lightning.Collections
   alias Lightning.Collections.Collection
+  alias Lightning.Policies.Permissions
   alias Lightning.Projects.Project
   alias LightningWeb.API.Errors
   alias LightningWeb.API.FallbackController
+  alias LightningWeb.API.Filters
+  alias LightningWeb.API.Problem
   alias LightningWeb.API.Request
   alias LightningWeb.API.Target
   alias LightningWeb.Plugs.AuthorizeAction
@@ -23,7 +26,18 @@ defmodule LightningWeb.API.CollectionController do
 
   plug AuthorizeAction,
        {:collections, :manage_collection}
-       when action in [:show, :update]
+       when action in [:show, :update, :delete]
+
+  plug AuthorizeAction,
+       {:instance, :list_all_collections}
+       when action == :index_all
+
+  @sorts %{
+    "name" => [asc: :name],
+    "-name" => [desc: :name],
+    "byte_size_sum" => [asc: :byte_size_sum],
+    "-byte_size_sum" => [desc: :byte_size_sum]
+  }
 
   @accepted [:id, :name]
   @manage_collection {:collections, :manage_collection}
@@ -71,6 +85,78 @@ defmodule LightningWeb.API.CollectionController do
         :new -> create(conn, project, id, attrs, entries)
         collection -> rename(conn, collection, attrs, entries)
       end
+    end
+  end
+
+  @doc """
+  `GET /api/collections` lists the collections of every project on the
+  instance, to a superuser or the service account. Paged, sorted by `sort`
+  (`name`, the default, or `byte_size_sum`, `-` for descending). Each entry
+  carries `byte_size_sum` and `project_name`.
+  """
+  @spec index_all(Plug.Conn.t(), map()) :: Plug.Conn.t() | {:error, term()}
+  def index_all(conn, params) do
+    with :ok <-
+           Permissions.permit(
+             :instance,
+             :list_all_collections,
+             conn.assigns.scope,
+             nil
+           ),
+         {:ok, sort, order_by} <- read_sort(params) do
+      page = Collections.paginate_collections(Filters.page(params), order_by)
+      filters = if sort, do: %{sort: sort}, else: %{}
+
+      json(conn, %{
+        data:
+          Enum.map(page.entries, fn collection ->
+            collection
+            |> Map.take([:id, :project_id, :name, :byte_size_sum])
+            |> Map.put(:project_name, collection.project.name)
+          end),
+        links: LightningWeb.API.Helpers.pagination_links(conn, page, filters)
+      })
+    end
+  end
+
+  defp read_sort(%{"sort" => sort}) when is_map_key(@sorts, sort),
+    do: {:ok, sort, Map.fetch!(@sorts, sort)}
+
+  defp read_sort(%{"sort" => _other}),
+    do:
+      {:error,
+       Problem.new(:invalid_parameter,
+         errors: [
+           Errors.entry(
+             {:parameter, "sort"},
+             {"is not a field this list sorts by", code: :invalid}
+           )
+         ]
+       )}
+
+  defp read_sort(_params), do: {:ok, nil, [asc: :name]}
+
+  @doc """
+  `DELETE /api/projects/:project_id/collections/:id` deletes the collection
+  and every item in it. A project owner or admin, a superuser or the service
+  account may. Answers 204.
+  """
+  @spec delete(Plug.Conn.t(), map()) :: Plug.Conn.t() | {:error, term()}
+  def delete(conn, _params) do
+    with {:ok, collection} <-
+           Target.in_project(
+             conn.assigns.scope,
+             Request.param(conn, "project_id"),
+             @manage_collection,
+             Request.param(conn, "id"),
+             &Collections.get_collection_for_project/2
+           ),
+         {:ok, _deleted} <-
+           Collections.delete_collection(
+             collection,
+             conn.assigns.current_resource
+           ) do
+      send_resp(conn, :no_content, "")
     end
   end
 

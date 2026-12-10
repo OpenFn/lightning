@@ -61,6 +61,10 @@ defmodule Lightning.Policies.Collections do
        when action in [:put_collection_item, :delete_collection_item],
        do: Scope.holds_role?(scope, @editor_roles)
 
+  # A superuser manages any project's collections, as the instance's
+  # collections page in the app lets them.
+  defp judge(:manage_collection, %Scope{instance_role: :superuser}), do: true
+
   defp judge(action, scope)
        when action in [:delete_all_collection_items, :manage_collection],
        do: Scope.holds_role?(scope, @admin_roles)

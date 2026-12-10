@@ -194,6 +194,8 @@ with 403 `forbidden`.
 | `POST`   | `/api/provision`                            | Applies a [provisioning](PROVISIONING.md) document            | Not open to the service account |
 | `GET`    | `/api/projects/:project_id/collections/:id` | Reads a collection                                            | `collections:write`             |
 | `PUT`    | `/api/projects/:project_id/collections/:id` | Creates or replaces a collection                              | `collections:write`             |
+| `DELETE` | `/api/projects/:project_id/collections/:id` | Deletes a collection and its items                            | `collections:write`             |
+| `GET`    | `/api/collections`                          | Lists every collection on the instance                        | `collections:write`             |
 
 ### Credentials
 

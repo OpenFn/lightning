@@ -460,21 +460,11 @@ defmodule LightningWeb.API.CollectionControllerTest do
             verb <- [:get, :put],
             do: {with_pat(conn, user), verb, project_id, id, 403, :forbidden, []}
 
-      refused_superuser =
-        for id <- [
-              insert(:collection, project: project).id,
-              unknown,
-              "not-a-uuid"
-            ],
-            verb <- [:get, :put],
-            do:
-              {with_pat(conn, superuser), verb, project.id, id, 403, :forbidden,
-               []}
-
       permitted =
         for caller <- [
               with_pat(conn, owner),
               with_pat(conn, admin),
+              with_pat(conn, superuser),
               service_account
             ],
             {verb, id, status, code, entries} <- [
@@ -512,7 +502,6 @@ defmodule LightningWeb.API.CollectionControllerTest do
 
       for {caller, verb, project_id, id, status, code, entries} <-
             refused ++
-              refused_superuser ++
               permitted ++ unknown_project ++ malformed_project do
         caller
         |> reach(verb, project_id, id)
