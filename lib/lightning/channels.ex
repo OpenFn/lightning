@@ -189,10 +189,18 @@ defmodule Lightning.Channels do
   @doc """
   Creates a channel.
   """
-  @spec create_channel(map(), actor: User.t()) ::
+  @spec create_channel(
+          map(),
+          [actor: User.t()] | [actor: User.t(), id: Ecto.UUID.t()]
+        ) ::
           {:ok, Channel.t()} | {:error, Ecto.Changeset.t()}
-  def create_channel(attrs, actor: %User{} = actor) do
-    changeset = Channel.changeset(%Channel{}, attrs)
+  def create_channel(attrs, opts) do
+    %User{} = actor = Keyword.fetch!(opts, :actor)
+
+    changeset =
+      %Channel{id: Keyword.get(opts, :id)}
+      |> Channel.changeset(attrs)
+      |> Ecto.Changeset.unique_constraint(:id, name: :channels_pkey)
 
     Multi.new()
     |> Multi.run(:credential_scope_check, fn _repo, _changes ->
@@ -349,7 +357,7 @@ defmodule Lightning.Channels do
   `on_delete: :delete_all` on `channel_snapshots.channel_id`.
   """
   @spec delete_channel(Channel.t(), actor: User.t()) ::
-          {:ok, Channel.t()} | {:error, Ecto.Changeset.t()}
+          {:ok, Channel.t()} | {:error, Ecto.Changeset.t() | :concurrent_edit}
   def delete_channel(%Channel{} = channel, actor: %User{} = actor) do
     from(cr in ChannelRequest,
       where: cr.channel_id == ^channel.id,
@@ -359,11 +367,152 @@ defmodule Lightning.Channels do
 
     Multi.new()
     |> Multi.insert(:audit, Audit.event("deleted", channel.id, actor, %{}))
-    |> Multi.delete(:channel, channel)
+    |> Multi.delete(:channel, channel, stale_error_field: :id)
     |> Repo.transaction()
     |> case do
-      {:ok, %{channel: channel}} -> {:ok, channel}
-      {:error, :channel, changeset, _} -> {:error, changeset}
+      {:ok, %{channel: channel}} ->
+        {:ok, channel}
+
+      {:error, :channel, %Ecto.Changeset{errors: [id: {_, [stale: true]}]}, _} ->
+        {:error, :concurrent_edit}
+
+      {:error, :channel, changeset, _} ->
+        {:error, changeset}
+    end
+  rescue
+    # A request recorded between deleting the history and deleting the
+    # channel trips the RESTRICT foreign key on channel_requests.
+    e in Ecto.ConstraintError ->
+      if e.type == :foreign_key,
+        do: {:error, :concurrent_edit},
+        else: reraise(e, __STACKTRACE__)
+  end
+
+  @doc """
+  A page of a project's channels by name, each as
+  `%{channel:, request_count:, last_activity:}`, with the channel's auth
+  methods preloaded.
+  """
+  @spec paginate_channels_for_project(Ecto.UUID.t(), keyword()) ::
+          Scrivener.Page.t()
+  def paginate_channels_for_project(project_id, page_params) do
+    page =
+      from(c in Channel,
+        where: c.project_id == ^project_id,
+        order_by: [asc: c.name, asc: c.id]
+      )
+      |> Repo.paginate(page_params)
+
+    %{page | entries: with_stats(page.entries)}
+  end
+
+  @doc """
+  The project's channel with `id`, as `paginate_channels_for_project/2`
+  gives each entry.
+  """
+  @spec fetch_channel_with_stats(Ecto.UUID.t(), Ecto.UUID.t()) ::
+          {:ok, map()} | {:error, :not_found}
+  def fetch_channel_with_stats(project_id, id) do
+    case get_channel_for_project(project_id, id) do
+      nil -> {:error, :not_found}
+      channel -> {:ok, channel |> List.wrap() |> with_stats() |> hd()}
+    end
+  end
+
+  defp with_stats(channels) do
+    ids = Enum.map(channels, & &1.id)
+
+    stats =
+      from(cr in ChannelRequest,
+        where: cr.channel_id in ^ids,
+        group_by: cr.channel_id,
+        select: {cr.channel_id, {count(cr.id), max(cr.started_at)}}
+      )
+      |> Repo.all()
+      |> Map.new()
+
+    channels
+    |> Repo.preload([
+      :client_auth_methods,
+      destination_auth_method: :project_credential
+    ])
+    |> Enum.map(fn channel ->
+      {count, last} = Map.get(stats, channel.id, {0, nil})
+      %{channel: channel, request_count: count, last_activity: last}
+    end)
+  end
+
+  @doc """
+  The project's channel with `id` and its auth methods, ready for
+  `update_channel/3`.
+  """
+  @spec fetch_channel_for_update(Ecto.UUID.t(), Ecto.UUID.t()) ::
+          {:ok, Channel.t()} | {:error, :not_found}
+  def fetch_channel_for_update(project_id, id) do
+    case get_channel_for_project(project_id, id,
+           include: [:client_auth_methods, :destination_auth_method]
+         ) do
+      nil -> {:error, :not_found}
+      channel -> {:ok, channel}
+    end
+  end
+
+  @doc """
+  The ids among `ids` that name webhook auth methods of the project.
+  """
+  @spec project_webhook_auth_method_ids(Ecto.UUID.t(), [Ecto.UUID.t()]) ::
+          MapSet.t()
+  def project_webhook_auth_method_ids(project_id, ids) do
+    from(w in Lightning.Workflows.WebhookAuthMethod,
+      where: w.project_id == ^project_id and w.id in ^ids,
+      select: w.id
+    )
+    |> Repo.all()
+    |> MapSet.new()
+  end
+
+  @doc """
+  The id of the link between `credential_id` and the project, or `nil` when
+  the credential isn't linked to it.
+  """
+  @spec project_credential_id(Ecto.UUID.t(), Ecto.UUID.t()) ::
+          Ecto.UUID.t() | nil
+  def project_credential_id(project_id, credential_id) do
+    from(pc in Lightning.Projects.ProjectCredential,
+      where: pc.project_id == ^project_id and pc.credential_id == ^credential_id,
+      select: pc.id
+    )
+    |> Repo.one()
+  end
+
+  @doc """
+  The id of the project a recorded channel request belongs to.
+  """
+  @spec get_channel_request_project_id(Ecto.UUID.t()) ::
+          {:ok, Ecto.UUID.t()} | {:error, :not_found}
+  def get_channel_request_project_id(request_id) do
+    from(cr in ChannelRequest,
+      join: c in assoc(cr, :channel),
+      where: cr.id == ^request_id,
+      select: c.project_id
+    )
+    |> Repo.one()
+    |> case do
+      nil -> {:error, :not_found}
+      project_id -> {:ok, project_id}
+    end
+  end
+
+  @doc """
+  `get_channel_request_for_project/2` as `{:ok, request}` or
+  `{:error, :not_found}`.
+  """
+  @spec fetch_channel_request_for_project(Ecto.UUID.t(), Ecto.UUID.t()) ::
+          {:ok, ChannelRequest.t()} | {:error, :not_found}
+  def fetch_channel_request_for_project(project_id, request_id) do
+    case get_channel_request_for_project(project_id, request_id) do
+      nil -> {:error, :not_found}
+      request -> {:ok, request}
     end
   end
 
