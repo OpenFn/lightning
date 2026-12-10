@@ -49,6 +49,10 @@ defmodule Lightning.Policies.ProjectUsers do
 
   @self_actions [:edit_digest_alerts, :edit_failure_alerts]
 
+  # Instance-level actions on a project: only a superuser or the service
+  # account. A project's own owner and admins don't hold them.
+  @instance_actions [:change_project_user_role]
+
   @other_actions [
     :access_project,
     :list_project_credentials,
@@ -79,6 +83,7 @@ defmodule Lightning.Policies.ProjectUsers do
           | :edit_run_settings
           | :add_project_user
           | :remove_project_user
+          | :change_project_user_role
           | :write_webhook_auth_method
           | :write_github_connection
           | :edit_digest_alerts
@@ -90,7 +95,9 @@ defmodule Lightning.Policies.ProjectUsers do
   """
   @spec actions() :: [actions()]
   def actions,
-    do: @admin_actions ++ @editor_actions ++ @self_actions ++ @other_actions
+    do:
+      @admin_actions ++
+        @editor_actions ++ @self_actions ++ @instance_actions ++ @other_actions
 
   @doc """
   Whether the caller may perform `action`, where the subject is anything that
@@ -177,6 +184,9 @@ defmodule Lightning.Policies.ProjectUsers do
   # operator has no row, so gets nothing.
   defp judge(action, scope) when action in @self_actions,
     do: not is_nil(scope.role)
+
+  defp judge(action, scope) when action in @instance_actions,
+    do: Scope.instance_wide?(scope)
 
   # A support user with no membership row holds no admin action.
   defp judge(action, scope) when action in @admin_actions,

@@ -689,12 +689,17 @@ defmodule Lightning.Projects do
     end
   end
 
-  @spec update_project_with_users(Project.t(), map(), User.t(), boolean()) ::
+  @spec update_project_with_users(
+          Project.t(),
+          map(),
+          Lightning.Actor.t(),
+          boolean()
+        ) ::
           {:ok, Project.t()} | {:error, Ecto.Changeset.t()}
   def update_project_with_users(
         %Project{} = project,
         attrs,
-        %User{} = actor,
+        actor,
         notify_users \\ true
       ) do
     project = Repo.preload(project, :project_users)
@@ -888,7 +893,12 @@ defmodule Lightning.Projects do
     end
   end
 
-  @spec add_project_users(Project.t(), [map(), ...], User.t(), boolean()) ::
+  @spec add_project_users(
+          Project.t(),
+          [map(), ...],
+          Lightning.Actor.t(),
+          boolean()
+        ) ::
           {:ok, [ProjectUser.t(), ...]} | {:error, Ecto.Changeset.t()}
   def add_project_users(project, project_users, actor, notify_users \\ true) do
     {project, params} = membership_params(project, project_users)
@@ -913,6 +923,106 @@ defmodule Lightning.Projects do
   end
 
   @doc """
+  A page of a project's members, sorted by first name, each with its user.
+  """
+  @spec paginate_project_users(Ecto.UUID.t(), keyword() | map()) ::
+          Scrivener.Page.t()
+  def paginate_project_users(project_id, page) do
+    from(pu in ProjectUser,
+      join: u in assoc(pu, :user),
+      where: pu.project_id == ^project_id,
+      order_by: [asc: u.first_name, asc: u.last_name, asc: u.id],
+      preload: [user: u]
+    )
+    |> Repo.paginate(page)
+  end
+
+  @doc """
+  The membership of the user `user_id` in the project `project_id`, with its
+  user, or `{:error, :not_found}` when the user isn't a member.
+  """
+  @spec fetch_project_member(Ecto.UUID.t(), Ecto.UUID.t()) ::
+          {:ok, ProjectUser.t()} | {:error, :not_found}
+  def fetch_project_member(project_id, user_id) do
+    from(pu in ProjectUser,
+      where: pu.project_id == ^project_id and pu.user_id == ^user_id,
+      preload: [:user, :project]
+    )
+    |> Repo.one()
+    |> case do
+      nil -> {:error, :not_found}
+      project_user -> {:ok, project_user}
+    end
+  end
+
+  @doc """
+  Changes a member's role. The owner's role can't be changed, and no member
+  can be made owner: a project always has exactly one owner, and this doesn't
+  transfer ownership. Both answer `{:error, :one_owner}`. Setting the role a
+  member already holds changes nothing and records no audit event.
+  """
+  @spec change_project_user_role(
+          ProjectUser.t(),
+          atom() | String.t(),
+          Lightning.Actor.t()
+        ) ::
+          {:ok, ProjectUser.t()}
+          | {:error, :one_owner}
+          | {:error, Ecto.Changeset.t()}
+  def change_project_user_role(%ProjectUser{} = project_user, role, actor) do
+    role = to_string(role)
+
+    cond do
+      project_user.role == :owner or role == "owner" ->
+        {:error, :one_owner}
+
+      to_string(project_user.role) == role ->
+        {:ok, project_user}
+
+      true ->
+        project = Repo.preload(project_user, :project).project
+
+        {project, params} =
+          membership_params(project, [%{id: project_user.id, role: role}])
+
+        with {:ok, _project} <-
+               update_project_with_users(project, params, actor, false) do
+          fetch_project_member(project_user.project_id, project_user.user_id)
+        end
+    end
+  end
+
+  @doc """
+  Whether `actor` may remove the member, beyond the permission to remove
+  members at all: the owner can't be removed (`{:error, :one_owner}`), an
+  admin can't remove themself, and an admin or owner of a sandbox's parent
+  project can't be removed from the sandbox (`{:error, :not_allowed}`).
+  """
+  @spec check_removable(ProjectUser.t(), Lightning.Actor.t()) ::
+          :ok | {:error, :one_owner | :not_allowed}
+  def check_removable(%ProjectUser{} = project_user, actor) do
+    project_user = Repo.preload(project_user, [:user, :project])
+
+    cond do
+      project_user.role == :owner ->
+        {:error, :one_owner}
+
+      match?(%User{}, actor) and actor.id == project_user.user_id ->
+        {:error, :not_allowed}
+
+      Project.sandbox?(project_user.project) and
+          Lightning.Projects.Sandboxes.parent_admin?(
+            project_user.project,
+            project_user.user
+          ) ->
+        {:error, :not_allowed}
+
+      true ->
+        :ok
+    end
+  end
+
+  @doc """
   Removes a collaborator from a project, revoking their project credentials,
   auditing the removal against `actor` and broadcasting the change.
 
@@ -926,8 +1036,9 @@ defmodule Lightning.Projects do
   ## Returns
     - The deleted `ProjectUser` struct
   """
-  @spec delete_project_user!(ProjectUser.t(), User.t()) :: ProjectUser.t()
-  def delete_project_user!(%ProjectUser{} = project_user, %User{} = actor) do
+  @spec delete_project_user!(ProjectUser.t(), Lightning.Actor.t()) ::
+          ProjectUser.t()
+  def delete_project_user!(%ProjectUser{} = project_user, actor) do
     project_user = Repo.preload(project_user, [:user, :project])
 
     if project_user.role == :owner do

@@ -449,11 +449,17 @@ defmodule Lightning.Accounts.UserNotifier do
     """)
   end
 
+  # The service account has no name, so an invitation it sends names no one.
+  defp inviter_name(%{first_name: first_name}) when is_binary(first_name),
+    do: first_name
+
+  defp inviter_name(_inviter), do: "An administrator"
+
   def deliver_project_invitation_email(user, inviter, project, role, token) do
     deliver(user, "Join #{project.name} on OpenFn as a collaborator", """
     Hi #{user.first_name},
 
-    #{inviter.first_name} has invited you to join project "#{project.name}" and granted you "#{role}" access. Since you don't have an OpenFn account yet, we've set one up for you.
+    #{inviter_name(inviter)} has invited you to join project "#{project.name}" and granted you "#{role}" access. Since you don't have an OpenFn account yet, we've set one up for you.
 
     Please click the link below to complete your account setup: #{url(~p"/users/reset_password/#{token}")}
 
