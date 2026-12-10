@@ -122,6 +122,29 @@ defmodule LightningWeb.API.Channels.WritingTest do
       ])
     end
 
+    test "ids in the body that aren't UUIDs are type entries", %{
+      conn: conn,
+      project: project,
+      users: users
+    } do
+      conn =
+        conn
+        |> as(users.editor)
+        |> put_channel(project.id, Ecto.UUID.generate(), %{
+          "name" => "x",
+          "destination_url" => "https://example.org",
+          "client_auth_method_ids" => ["nope"],
+          "destination_credential_id" => "nope"
+        })
+
+      assert %{"errors" => errors} = assert_problem(conn, 422, :invalid)
+
+      assert Enum.sort(Enum.map(errors, &{&1["pointer"], &1["code"]})) == [
+               {"#/client_auth_method_ids", "type"},
+               {"#/destination_credential_id", "type"}
+             ]
+    end
+
     test "a taken name is a taken entry", %{
       conn: conn,
       project: project,

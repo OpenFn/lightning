@@ -65,8 +65,8 @@ defmodule LightningWeb.API.ChannelController do
     name: :string,
     destination_url: :string,
     enabled: :boolean,
-    client_auth_method_ids: {:array, :binary_id},
-    destination_credential_id: :binary_id,
+    client_auth_method_ids: {:array, Ecto.UUID},
+    destination_credential_id: Ecto.UUID,
     lock_version: :integer
   }
 

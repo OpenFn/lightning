@@ -72,7 +72,7 @@ defmodule LightningWeb.API.ChannelRequestController do
   defp person(_conn), do: {:error, :forbidden}
 
   defp filters(params) do
-    {%{}, %{channel_id: :binary_id}}
+    {%{}, %{channel_id: Ecto.UUID}}
     |> cast(params, [:channel_id])
     |> apply_action(:validate)
     |> Errors.refuse_parameters()
