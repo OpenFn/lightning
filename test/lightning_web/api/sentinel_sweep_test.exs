@@ -342,7 +342,9 @@ defmodule LightningWeb.API.SentinelSweepTest do
   defp by_parent(answer, _route, _attempt), do: answer
 
   defp no_standing_on_parent?(%{path: path}, :array),
-    do: path in ["/api/projects/:id", "/api/v3/projects/:id", "/api/provision"]
+    do:
+      path in ["/api/projects/:id", "/api/v3/projects/:id", "/api/provision"] or
+        project_setting?(path) or own_notifications?(path)
 
   defp no_standing_on_parent?(%{path: path}, :planted) do
     path in [
@@ -353,8 +355,17 @@ defmodule LightningWeb.API.SentinelSweepTest do
       "/api/jobs/:id",
       "/api/runs/:id",
       "/api/work_orders/:id"
-    ] or String.contains?(path, ":project_id")
+    ] or String.contains?(path, ":project_id") or project_setting?(path)
   end
+
+  # A project's settings, deletion and copies hang off `/api/projects/:id`,
+  # whose parent is the instance, so a member hears 403 for an id there.
+  # Only the member themself may set their notifications, so another user id
+  # is refused whether or not it names anyone.
+  defp own_notifications?(path), do: String.ends_with?(path, "/notifications")
+
+  defp project_setting?(path),
+    do: String.starts_with?(path, "/api/projects/:id/")
 
   # Only the service account may read every credential, and nobody may delete
   # every one, so a person hears 403 for any id there. A `PUT` may create, so a

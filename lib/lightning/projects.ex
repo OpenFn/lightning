@@ -888,6 +888,18 @@ defmodule Lightning.Projects do
     end
   end
 
+  @doc """
+  Sets both notification preferences on a project user, `failure_alert` and
+  `digest`, in one write. Writes nothing when neither changes.
+  """
+  @spec set_notification_prefs(ProjectUser.t(), map()) ::
+          {:ok, ProjectUser.t()} | {:error, Ecto.Changeset.t()}
+  def set_notification_prefs(%ProjectUser{} = project_user, attrs) do
+    project_user
+    |> ProjectUser.changeset(Map.take(attrs, @notification_pref_fields))
+    |> Repo.update()
+  end
+
   @spec add_project_users(Project.t(), [map(), ...], User.t(), boolean()) ::
           {:ok, [ProjectUser.t(), ...]} | {:error, Ecto.Changeset.t()}
   def add_project_users(project, project_users, actor, notify_users \\ true) do

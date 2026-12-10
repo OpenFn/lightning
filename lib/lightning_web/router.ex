@@ -137,6 +137,26 @@ defmodule LightningWeb.Router do
 
     get "/projects/:id", API.ProjectController, :show
     put "/projects/:id", API.ProjectController, :update
+    delete "/projects/:id", API.ProjectSettingsController, :delete
+
+    put "/projects/:id/data_retention",
+        API.ProjectSettingsController,
+        :data_retention
+
+    put "/projects/:id/mfa_requirement",
+        API.ProjectSettingsController,
+        :mfa_requirement
+
+    put "/projects/:id/support_access",
+        API.ProjectSettingsController,
+        :support_access
+
+    put "/projects/:id/concurrency", API.ProjectSettingsController, :concurrency
+    post "/projects/:id/copies", API.ProjectSettingsController, :copy
+
+    put "/projects/:project_id/members/:user_id/notifications",
+        API.ProjectSettingsController,
+        :notifications
 
     get "/provision/yaml", API.ProvisioningController, :show_yaml
     resources "/provision", API.ProvisioningController, only: [:create, :show]
