@@ -45,6 +45,9 @@ defmodule LightningWeb.ApiAiSessionHelpers do
   end
 
   @doc "The ISO 8601 form the API writes a timestamp in."
-  def iso(%DateTime{} = at), do: DateTime.to_iso8601(at)
-  def iso(%NaiveDateTime{} = at), do: NaiveDateTime.to_iso8601(at)
+  def iso(%DateTime{} = at),
+    do: at |> DateTime.truncate(:second) |> DateTime.to_iso8601()
+
+  def iso(%NaiveDateTime{} = at),
+    do: at |> DateTime.from_naive!("Etc/UTC") |> iso()
 end
