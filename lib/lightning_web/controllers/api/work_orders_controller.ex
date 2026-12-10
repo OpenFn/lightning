@@ -64,6 +64,8 @@ defmodule LightningWeb.API.WorkOrdersController do
   use LightningWeb, :controller
 
   alias Lightning.WorkOrders
+  alias Lightning.Jobs
+  alias LightningWeb.API.BulkSelection
   alias LightningWeb.API.Errors
   alias LightningWeb.API.FallbackController
   alias LightningWeb.API.Filters
@@ -74,6 +76,11 @@ defmodule LightningWeb.API.WorkOrdersController do
 
   plug LightningWeb.Plugs.AuthorizeAction,
        {:project_users, :access_project}
+       when action in [:index, :show]
+
+  plug LightningWeb.Plugs.AuthorizeAction,
+       {:project_users, :run_workflow}
+       when action in [:retries, :cancellations]
 
   @doc """
   Lists the work orders of the projects the caller may access, or of one project
@@ -161,5 +168,108 @@ defmodule LightningWeb.API.WorkOrdersController do
       )
 
     render(conn, "index.json", page: page, filters: filters, conn: conn)
+  end
+
+  @doc """
+  Retries many work orders of the path's project at once, those `filter`
+  matches or those `work_order_ids` names, from each one's start or from the
+  job `job_id`. Work orders whose input was wiped, or whose workflow was
+  deleted, are skipped and counted as `discarded`.
+
+  Only a person who may run workflows in the project (owner, admin, editor)
+  may call it.
+
+      POST /api/projects/:project_id/work_orders/retries
+      {"filter": {"state": "failed"}, "job_id": "..."}
+  """
+  @spec retries(Plug.Conn.t(), map()) :: Plug.Conn.t() | {:error, term()}
+  def retries(conn, _params) do
+    scope = conn.assigns.scope
+
+    with :ok <- Target.person(scope),
+         {:ok, project} <-
+           Target.project(
+             scope,
+             Request.param(conn, "project_id"),
+             {:project_users, :run_workflow}
+           ),
+         {:ok, selection, entries} <-
+           BulkSelection.read(conn, scope, [:filter, :work_order_ids, :job_id]),
+         {job, job_entries} = read_job(conn.body_params, project),
+         :ok <- Errors.refuse(entries ++ job_entries),
+         work_orders = WorkOrders.list_for_bulk(project, selection),
+         :ok <- check_workflow(work_orders, job),
+         {:ok, counts} <-
+           WorkOrders.retry_for_project(
+             project,
+             work_orders,
+             job && job.id,
+             scope.actor
+           ) do
+      conn
+      |> put_status(:accepted)
+      |> json(counts)
+    end
+  end
+
+  @doc """
+  Cancels the runs no worker has claimed yet of many work orders of the path's
+  project, those `filter` matches or those `work_order_ids` names. Runs that
+  have started are left alone. Answers how many runs were cancelled.
+
+      POST /api/projects/:project_id/work_orders/cancellations
+      {"work_order_ids": ["..."]}
+  """
+  @spec cancellations(Plug.Conn.t(), map()) :: Plug.Conn.t() | {:error, term()}
+  def cancellations(conn, _params) do
+    scope = conn.assigns.scope
+
+    with :ok <- Target.person(scope),
+         {:ok, project} <-
+           Target.project(
+             scope,
+             Request.param(conn, "project_id"),
+             {:project_users, :run_workflow}
+           ),
+         {:ok, selection, entries} <-
+           BulkSelection.read(conn, scope, [:filter, :work_order_ids]),
+         :ok <- Errors.refuse(entries),
+         work_orders = WorkOrders.list_for_bulk(project, selection),
+         {:ok, cancelled} <- WorkOrders.cancel_for_project(project, work_orders) do
+      conn
+      |> put_status(:accepted)
+      |> json(%{cancelled: cancelled})
+    end
+  end
+
+  defp read_job(%{"job_id" => nil}, _project), do: {nil, []}
+
+  defp read_job(%{"job_id" => job_id}, project) do
+    with {:ok, id} <- Request.id({[:job_id], job_id}),
+         {:ok, job} <- Jobs.get_job_for_project(project.id, id) do
+      {job, []}
+    else
+      {:error, {:invalid_id, _location}} ->
+        {nil, [Errors.entry([:job_id], {"is not a UUID", code: :type})]}
+
+      {:error, :not_found} ->
+        {nil, [Errors.entry([:job_id], Errors.not_visible())]}
+    end
+  end
+
+  defp read_job(_body, _project), do: {nil, []}
+
+  defp check_workflow(_work_orders, nil), do: :ok
+
+  defp check_workflow(work_orders, job) do
+    if Enum.all?(work_orders, &(&1.workflow_id == job.workflow_id)),
+      do: :ok,
+      else:
+        Errors.refuse([
+          Errors.entry(
+            [:job_id],
+            {"every work order must be from the job's workflow", code: :mismatch}
+          )
+        ])
   end
 end

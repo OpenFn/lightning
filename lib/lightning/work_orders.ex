@@ -1041,4 +1041,82 @@ defmodule Lightning.WorkOrders do
       where: not is_nil(e.source_trigger_id),
       preload: :target_job
   end
+
+  @doc """
+  The work orders of `project` a bulk action names: those matching the list
+  route's `filters` (`Lightning.Invocation.Query.filter_work_orders/2`) when
+  the action runs, or those among `ids` in the project. Ids outside the
+  project are left out.
+  """
+  @spec list_for_bulk(Project.t(), {:filter, map()} | {:ids, [Ecto.UUID.t()]}) ::
+          [WorkOrder.t()]
+  def list_for_bulk(%Project{} = project, {:filter, filters}) do
+    project
+    |> Lightning.Invocation.Query.work_orders_for()
+    |> Lightning.Invocation.Query.filter_work_orders(filters)
+    |> Repo.all()
+  end
+
+  def list_for_bulk(%Project{} = project, {:ids, ids}) do
+    project
+    |> Lightning.Invocation.Query.work_orders_for()
+    |> where([wo], wo.id in ^ids)
+    |> Repo.all()
+  end
+
+  @doc """
+  Retries `work_orders` of `project` for `user`, from each one's start, or
+  from the job `job_id` when given. Work orders whose input has been wiped,
+  whose workflow has been deleted, or (with a job) whose last run never
+  reached the job, are skipped and counted as discarded.
+
+  Run limits are checked on the work orders that can be retried.
+  """
+  @spec retry_for_project(
+          Project.t(),
+          [WorkOrder.t()],
+          Ecto.UUID.t() | nil,
+          User.t()
+        ) ::
+          {:ok, %{enqueued: non_neg_integer(), discarded: non_neg_integer()}}
+          | UsageLimiting.error()
+          | {:error, :enqueue_error}
+  def retry_for_project(_project, [], _job_id, _user),
+    do: {:ok, %{enqueued: 0, discarded: 0}}
+
+  def retry_for_project(%Project{id: project_id}, work_orders, job_id, user) do
+    opts = [created_by: user, project_id: project_id]
+
+    result =
+      if job_id,
+        do: retry_many(work_orders, job_id, opts),
+        else: retry_many(work_orders, opts)
+
+    with {:ok, enqueued, _discarded} <- result do
+      {:ok, %{enqueued: enqueued, discarded: length(work_orders) - enqueued}}
+    end
+  end
+
+  @doc """
+  Cancels every run of `work_orders` in `project` that no worker has claimed
+  yet (state `available`), 100 at a time until none are left, and answers how
+  many runs were cancelled.
+  """
+  @spec cancel_for_project(Project.t(), [WorkOrder.t()]) ::
+          {:ok, non_neg_integer()} | {:error, term()}
+  def cancel_for_project(%Project{id: project_id}, work_orders) do
+    ids = Enum.map(work_orders, & &1.id)
+    cancel_until_done(ids, project_id, 0)
+  end
+
+  defp cancel_until_done([], _project_id, total), do: {:ok, total}
+
+  defp cancel_until_done(ids, project_id, total) do
+    case Runs.cancel_available_for_work_orders(ids, project_id) do
+      {:ok, %{runs: {0, _runs}}} -> {:ok, total}
+      {:ok, %{runs: {n, _runs}}} -> cancel_until_done(ids, project_id, total + n)
+      {:error, _reason} = error -> error
+      {:error, _step, reason, _changes} -> {:error, reason}
+    end
+  end
 end

@@ -2313,6 +2313,34 @@ defmodule Lightning.Projects do
     end)
   end
 
+  @doc """
+  A page of the history exports of `project`, newest first, each with its
+  `created_by` user.
+  """
+  @spec paginate_project_files(Project.t(), keyword()) :: Scrivener.Page.t()
+  def paginate_project_files(%Project{id: project_id}, page) do
+    from(pf in Projects.File,
+      where: pf.project_id == ^project_id and pf.type == :export,
+      order_by: [desc: pf.inserted_at, desc: pf.id],
+      preload: [:created_by]
+    )
+    |> Repo.paginate(page)
+  end
+
+  @doc """
+  The history export `id` of the project `project_id`, with its `created_by`
+  user, or `{:error, :not_found}`.
+  """
+  @spec get_project_file_for_project(Ecto.UUID.t(), Ecto.UUID.t()) ::
+          {:ok, Projects.File.t()} | {:error, :not_found}
+  def get_project_file_for_project(project_id, id) do
+    from(pf in Projects.File,
+      where: pf.id == ^id and pf.project_id == ^project_id,
+      preload: [:created_by]
+    )
+    |> Repo.fetch_one()
+  end
+
   def list_project_files(%Project{id: project_id}, opts \\ []) do
     sort_order = Keyword.get(opts, :sort, :desc)
 

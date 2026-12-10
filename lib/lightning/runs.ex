@@ -586,4 +586,28 @@ defmodule Lightning.Runs do
     |> order_by([{^order, :timestamp}])
     |> Repo.stream()
   end
+
+  @doc """
+  The steps of the run `run_id` in the project `project_id`, in the order they
+  ran, or only those of `job_id` when given. `{:error, :not_found}` when the
+  project has no such run.
+  """
+  @spec list_steps_for_project(Ecto.UUID.t(), Ecto.UUID.t(), Ecto.UUID.t() | nil) ::
+          {:ok, [Lightning.Invocation.Step.t()]} | {:error, :not_found}
+  def list_steps_for_project(project_id, run_id, job_id \\ nil) do
+    with {:ok, _run} <- get_for_project(project_id, run_id) do
+      query =
+        from(s in Lightning.Invocation.Step,
+          join: rs in Lightning.RunStep,
+          on: rs.step_id == s.id,
+          where: rs.run_id == ^run_id,
+          order_by: [asc_nulls_last: s.started_at, asc: s.inserted_at]
+        )
+
+      query =
+        if job_id, do: where(query, [s], s.job_id == ^job_id), else: query
+
+      {:ok, Repo.all(query)}
+    end
+  end
 end

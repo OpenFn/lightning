@@ -912,6 +912,24 @@ defmodule Lightning.Invocation do
     |> Query.where_step_failed()
   end
 
+  @doc """
+  A query of the ids of the work orders whose ids, input names, input bodies or
+  log lines match `search_term`, looking only in `search_fields`, as the
+  History page's search matches them.
+  """
+  @spec work_order_ids_matching([atom()], String.t()) :: Ecto.Query.t()
+  def work_order_ids_matching(search_fields, search_term) do
+    query =
+      from(workorder in WorkOrder,
+        as: :workorder,
+        select: workorder,
+        distinct: true
+      )
+      |> filter_by_body_or_log_or_id(search_fields, search_term)
+
+    from(wo in subquery(query), select: wo.id)
+  end
+
   defp filter_by_body_or_log_or_id(query, _search_fields, nil), do: query
 
   defp filter_by_body_or_log_or_id(query, search_fields, search_term) do
@@ -1557,5 +1575,91 @@ defmodule Lightning.Invocation do
       ]
     )
     |> Repo.one()
+  end
+
+  @doc """
+  The id of the project the dataclip `id` belongs to, or `{:error, :not_found}`.
+  """
+  @spec get_dataclip_project_id(Ecto.UUID.t()) ::
+          {:ok, Ecto.UUID.t()} | {:error, :not_found}
+  def get_dataclip_project_id(id) do
+    from(d in Dataclip, where: d.id == ^id, select: d.project_id)
+    |> Repo.fetch_one()
+  end
+
+  @doc """
+  The dataclip `id` in the project `project_id`, with its `body` decoded, and
+  the values of the credentials and webhook auth methods of the step or
+  request that made it masked, as `Lightning.DataclipScrubber` masks them for
+  the app. A wiped dataclip's body is `nil`, or for `http_request` and `kafka`
+  dataclips `%{"data" => nil, "request" => nil}`.
+  """
+  @spec get_scrubbed_dataclip_for_project(Ecto.UUID.t(), Ecto.UUID.t()) ::
+          {:ok, Dataclip.t()} | {:error, :not_found}
+  def get_scrubbed_dataclip_for_project(project_id, id) do
+    from(d in Dataclip, where: d.id == ^id and d.project_id == ^project_id)
+    |> Query.select_as_input_text()
+    |> Repo.fetch_one()
+    |> case do
+      {:ok, dataclip} ->
+        body =
+          case Lightning.DataclipScrubber.scrub_dataclip_body!(dataclip) do
+            nil -> nil
+            json -> Jason.decode!(json)
+          end
+
+        {:ok, %{dataclip | body: body}}
+
+      error ->
+        error
+    end
+  end
+
+  @doc """
+  The History page's `SearchParams` for the work order list route's
+  `filters` (`Lightning.Invocation.Query.work_order_filter_types/0`), so a
+  history export finds what the list finds. Takes only the filters the
+  History page can express: not `id` or `updated_after`/`updated_before`.
+  """
+  @spec search_params_for_filters(map()) :: SearchParams.t()
+  def search_params_for_filters(filters) do
+    {sort_by, sort_direction} =
+      case Map.get(filters, :sort) do
+        nil -> {nil, nil}
+        "-" <> field -> {field, "desc"}
+        field -> {field, "asc"}
+      end
+
+    %{
+      "status" => Map.get(filters, :state, Lightning.WorkOrder.states()),
+      "workflow_id" => Map.get(filters, :workflow_id),
+      "wo_date_after" => Map.get(filters, :inserted_after),
+      "wo_date_before" => Map.get(filters, :inserted_before),
+      "date_after" => Map.get(filters, :last_activity_after),
+      "date_before" => Map.get(filters, :last_activity_before),
+      "search_term" => Map.get(filters, :search),
+      "search_fields" =>
+        Map.get(filters, :search_fields, Query.work_order_search_fields()),
+      "sort_by" => sort_by,
+      "sort_direction" => sort_direction
+    }
+    |> SearchParams.new()
+  end
+
+  @doc """
+  Asks for a history export of the work orders of `project` matching the list
+  route's `filters`, for `user`, who is emailed when it is ready. Answers the
+  new export, `enqueued`.
+  """
+  @spec export_history(Project.t(), User.t(), map()) ::
+          {:ok, ProjectFile.t()} | {:error, term()}
+  def export_history(%Project{} = project, %User{} = user, filters) do
+    case export_workorders(project, user, search_params_for_filters(filters)) do
+      {:ok, %{project_file: project_file}} ->
+        {:ok, Repo.preload(project_file, :created_by)}
+
+      {:error, _step, reason, _changes} ->
+        {:error, reason}
+    end
   end
 end

@@ -213,4 +213,13 @@ defmodule LightningWeb.API.Target do
   end
 
   defp fetch(scope, record) when is_map(record), do: Scope.fetch(scope, record)
+
+  @doc """
+  `:ok` for a person's token, and `{:error, :forbidden}` for any other kind,
+  such as the service account, on a route only people may call. Asked before
+  any lookup, since it needs no record.
+  """
+  @spec person(Scope.t()) :: :ok | {:error, :forbidden}
+  def person(%Scope{actor: %Lightning.Accounts.User{}}), do: :ok
+  def person(%Scope{}), do: {:error, :forbidden}
 end

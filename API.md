@@ -210,29 +210,38 @@ The service account must send `project_id` to list credentials at
 The service account must send `project_id` to list work orders, runs or log
 lines at the top level.
 
-| Method  | Path                                        | What it does                                                    | Token grant      |
-| ------- | ------------------------------------------- | --------------------------------------------------------------- | ---------------- |
-| `GET`   | `/api/projects/:project_id/workflows`       | Lists a project's workflows                                     | `projects:write` |
-| `GET`   | `/api/projects/:project_id/workflows/:id`   | Reads a workflow                                                | `projects:write` |
-| `POST`  | `/api/projects/:project_id/workflows`       | Creates a workflow                                              | `projects:write` |
-| `PATCH` | `/api/projects/:project_id/workflows/:id`   | Changes a workflow                                              | `projects:write` |
-| `PUT`   | `/api/projects/:project_id/workflows/:id`   | Changes a workflow                                              | `projects:write` |
-| `GET`   | `/api/v3/projects/:project_id/workflows`    | Lists a project's workflows, paged, with live and paused counts | `projects:write` |
-| `GET`   | `/api/projects/:project_id/jobs`            | Lists a project's jobs                                          | `projects:write` |
-| `GET`   | `/api/projects/:project_id/jobs/:id`        | Reads a job                                                     | `projects:write` |
-| `GET`   | `/api/projects/:project_id/work_orders`     | Lists a project's work orders                                   | `projects:write` |
-| `GET`   | `/api/projects/:project_id/work_orders/:id` | Reads a work order                                              | `projects:write` |
-| `GET`   | `/api/projects/:project_id/runs`            | Lists a project's runs                                          | `projects:write` |
-| `GET`   | `/api/projects/:project_id/runs/:id`        | Reads a run                                                     | `projects:write` |
-| `GET`   | `/api/workflows`                            | Lists workflows across projects                                 | `projects:write` |
-| `GET`   | `/api/workflows/:id`                        | Reads a workflow                                                | `projects:write` |
-| `GET`   | `/api/jobs`                                 | Lists jobs across projects                                      | `projects:write` |
-| `GET`   | `/api/jobs/:id`                             | Reads a job                                                     | `projects:write` |
-| `GET`   | `/api/work_orders`                          | Lists work orders across projects                               | `projects:write` |
-| `GET`   | `/api/work_orders/:id`                      | Reads a work order                                              | `projects:write` |
-| `GET`   | `/api/runs`                                 | Lists runs across projects                                      | `projects:write` |
-| `GET`   | `/api/runs/:id`                             | Reads a run                                                     | `projects:write` |
-| `GET`   | `/api/log_lines`                            | Lists log lines                                                 | `projects:write` |
+| Method  | Path                                                     | What it does                                                    | Token grant                     |
+| ------- | -------------------------------------------------------- | --------------------------------------------------------------- | ------------------------------- |
+| `GET`   | `/api/projects/:project_id/workflows`                    | Lists a project's workflows                                     | `projects:write`                |
+| `GET`   | `/api/projects/:project_id/workflows/:id`                | Reads a workflow                                                | `projects:write`                |
+| `POST`  | `/api/projects/:project_id/workflows`                    | Creates a workflow                                              | `projects:write`                |
+| `PATCH` | `/api/projects/:project_id/workflows/:id`                | Changes a workflow                                              | `projects:write`                |
+| `PUT`   | `/api/projects/:project_id/workflows/:id`                | Changes a workflow                                              | `projects:write`                |
+| `GET`   | `/api/v3/projects/:project_id/workflows`                 | Lists a project's workflows, paged, with live and paused counts | `projects:write`                |
+| `GET`   | `/api/projects/:project_id/jobs`                         | Lists a project's jobs                                          | `projects:write`                |
+| `GET`   | `/api/projects/:project_id/jobs/:id`                     | Reads a job                                                     | `projects:write`                |
+| `GET`   | `/api/projects/:project_id/work_orders`                  | Lists a project's work orders                                   | `projects:write`                |
+| `GET`   | `/api/projects/:project_id/work_orders/:id`              | Reads a work order                                              | `projects:write`                |
+| `GET`   | `/api/projects/:project_id/runs`                         | Lists a project's runs                                          | `projects:write`                |
+| `GET`   | `/api/projects/:project_id/runs/:id`                     | Reads a run                                                     | `projects:write`                |
+| `GET`   | `/api/workflows`                                         | Lists workflows across projects                                 | `projects:write`                |
+| `GET`   | `/api/workflows/:id`                                     | Reads a workflow                                                | `projects:write`                |
+| `GET`   | `/api/jobs`                                              | Lists jobs across projects                                      | `projects:write`                |
+| `GET`   | `/api/jobs/:id`                                          | Reads a job                                                     | `projects:write`                |
+| `GET`   | `/api/work_orders`                                       | Lists work orders across projects                               | `projects:write`                |
+| `GET`   | `/api/work_orders/:id`                                   | Reads a work order                                              | `projects:write`                |
+| `GET`   | `/api/runs`                                              | Lists runs across projects                                      | `projects:write`                |
+| `GET`   | `/api/runs/:id`                                          | Reads a run                                                     | `projects:write`                |
+| `GET`   | `/api/log_lines`                                         | Lists log lines                                                 | `projects:write`                |
+| `GET`   | `/api/runs/:id/steps`                                    | Lists a run's steps                                             | Not open to the service account |
+| `GET`   | `/api/dataclips/:id`                                     | Reads a dataclip, credential values masked                      | Not open to the service account |
+| `POST`  | `/api/projects/:project_id/work_orders/retries`          | Retries many work orders                                        | Not open to the service account |
+| `POST`  | `/api/projects/:project_id/work_orders/cancellations`    | Cancels many work orders' unstarted runs                        | Not open to the service account |
+| `GET`   | `/api/projects/:project_id/channel_requests`             | Lists a project's channel requests                              | Not open to the service account |
+| `GET`   | `/api/projects/:project_id/history_exports`              | Lists a project's history exports                               | Not open to the service account |
+| `POST`  | `/api/projects/:project_id/history_exports`              | Exports history                                                 | Not open to the service account |
+| `GET`   | `/api/projects/:project_id/history_exports/:id`          | Reads a history export                                          | Not open to the service account |
+| `GET`   | `/api/projects/:project_id/history_exports/:id/download` | Downloads a history export                                      | Not open to the service account |
 
 ### Lightning's web app
 

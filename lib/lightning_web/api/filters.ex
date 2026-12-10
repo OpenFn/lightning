@@ -78,18 +78,49 @@ defmodule LightningWeb.API.Filters do
   The work order filters in `params`, or a changeset with an error on every bad
   parameter, none quoting its value.
 
-  `id` and `state` are comma-separated lists, `id` also a repeated parameter.
+  `id`, `state` and `search_fields` are comma-separated lists, `id` also a
+  repeated parameter. `search` finds text in the fields `search_fields` names
+  (all of `id`, `dataclip_name`, `body` and `log` by default), and `sort` is
+  `inserted_at` or `last_activity`, with a `-` prefix for descending.
   """
   @spec work_orders(map(), Scope.t()) :: {:ok, map()} | {:error, Changeset.t()}
   def work_orders(params, scope) do
     params
     |> split_list("id")
     |> split_list("state")
-    |> cast(
-      Query.work_order_filter_types(),
-      scope,
-      &Changeset.validate_subset(&1, :state, @work_order_states)
-    )
+    |> split_list("search_fields")
+    |> cast(Query.work_order_filter_types(), scope, fn changeset ->
+      changeset
+      |> Changeset.validate_subset(:state, @work_order_states)
+      |> Changeset.validate_subset(
+        :search_fields,
+        Query.work_order_search_fields()
+      )
+      |> Changeset.validate_inclusion(:sort, Query.work_order_sorts())
+      |> Changeset.validate_length(:search, min: 1)
+    end)
+  end
+
+  @doc """
+  A run's step list filters in `params`: `job_id`, a UUID. A changeset with an
+  error on a bad one.
+  """
+  @spec steps(map()) :: {:ok, map()} | {:error, Changeset.t()}
+  def steps(params) do
+    {%{}, %{job_id: Ecto.UUID}}
+    |> Changeset.cast(params, [:job_id])
+    |> Changeset.apply_action(:validate)
+  end
+
+  @doc """
+  A project's channel request list filters in `params`: `channel_id`, a UUID.
+  A changeset with an error on a bad one.
+  """
+  @spec channel_requests(map()) :: {:ok, map()} | {:error, Changeset.t()}
+  def channel_requests(params) do
+    {%{}, %{channel_id: Ecto.UUID}}
+    |> Changeset.cast(params, [:channel_id])
+    |> Changeset.apply_action(:validate)
   end
 
   @doc """

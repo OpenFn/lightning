@@ -170,6 +170,37 @@ defmodule LightningWeb.Router do
     resources "/work_orders", API.WorkOrdersController, only: [:index, :show]
     resources "/runs", API.RunController, only: [:index, :show]
     resources "/log_lines", API.LogLinesController, only: [:index]
+
+    get "/runs/:id/steps", API.RunController, :steps
+    get "/dataclips/:id", API.DataclipController, :show
+
+    post "/projects/:project_id/work_orders/retries",
+         API.WorkOrdersController,
+         :retries
+
+    post "/projects/:project_id/work_orders/cancellations",
+         API.WorkOrdersController,
+         :cancellations
+
+    get "/projects/:project_id/channel_requests",
+        API.ChannelRequestController,
+        :index
+
+    get "/projects/:project_id/history_exports",
+        API.HistoryExportController,
+        :index
+
+    post "/projects/:project_id/history_exports",
+         API.HistoryExportController,
+         :create
+
+    get "/projects/:project_id/history_exports/:id",
+        API.HistoryExportController,
+        :show
+
+    get "/projects/:project_id/history_exports/:id/download",
+        API.HistoryExportController,
+        :download
   end
 
   scope "/api", LightningWeb, as: :api do

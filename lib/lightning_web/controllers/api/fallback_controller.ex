@@ -88,6 +88,11 @@ defmodule LightningWeb.API.FallbackController do
     Problem.respond(conn, Problem.new(:internal))
   end
 
+  def call(conn, {:error, :enqueue_error}) do
+    Logger.error("An API action could not enqueue its background jobs")
+    Problem.respond(conn, Problem.new(:internal))
+  end
+
   def call(conn, {:error, :snapshot_failed}) do
     Logger.error("An API action could not save a workflow snapshot")
     Problem.respond(conn, Problem.new(:internal))
