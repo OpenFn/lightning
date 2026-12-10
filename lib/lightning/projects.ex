@@ -936,7 +936,7 @@ defmodule Lightning.Projects do
         reduce: changeset do
       changeset ->
         Ecto.Changeset.add_error(changeset, field, "can't be blank",
-          validation: :required
+          code: :required
         )
     end
   end

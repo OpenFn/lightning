@@ -497,7 +497,8 @@ defmodule Lightning.Policies.ProjectUserPermissionsTest do
           delete_channel
         )a
 
-      refused = ~w(publish_template edit_digest_alerts edit_failure_alerts)a
+      refused =
+        ~w(publish_template edit_digest_alerts edit_failure_alerts copy_project)a
 
       assert Enum.sort(ProjectUsers.actions()) ==
                Enum.sort(expected ++ refused),
@@ -823,5 +824,20 @@ defmodule Lightning.Policies.ProjectUserPermissionsTest do
 
   defp refute_can(module, action, user, subject) when is_atom(action) do
     refute module |> Permissions.can?(action, user, subject)
+  end
+
+  describe "copying a project" do
+    test "only the owner may copy it" do
+      project = insert(:project)
+
+      allowed =
+        for role <- [:owner, :admin, :editor, :viewer],
+            user = insert(:user),
+            insert(:project_user, project: project, user: user, role: role),
+            Permissions.can?(ProjectUsers, :copy_project, user, project),
+            do: role
+
+      assert allowed == [:owner]
+    end
   end
 end

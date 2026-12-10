@@ -178,6 +178,11 @@ defmodule LightningWeb.API.V3.Projects.ReplacingTest do
                "env" => "main",
                "requires_mfa" => false,
                "retention_policy" => "retain_all",
+               "history_retention_period" => nil,
+               "dataclip_retention_period" => nil,
+               "allow_support_access" => false,
+               "concurrency" => nil,
+               "parent_id" => nil,
                "inserted_at" => DateTime.to_iso8601(project.inserted_at),
                "updated_at" => DateTime.to_iso8601(project.updated_at),
                "members" => [%{"email" => owner.email, "role" => "owner"}]

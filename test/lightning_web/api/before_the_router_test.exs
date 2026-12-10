@@ -372,7 +372,10 @@ defmodule LightningWeb.API.BeforeTheRouterTest do
 
   describe "a raise on a problem path" do
     setup %{conn: conn} do
-      stub(Provisioner, :import_document, fn _project, _actor, _document ->
+      stub(Provisioner, :import_document, fn _project,
+                                             _actor,
+                                             _document,
+                                             _opts ->
         raise "raised for a test"
       end)
 
