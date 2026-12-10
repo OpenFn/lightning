@@ -300,6 +300,7 @@ defmodule LightningWeb.ProjectMFAEnforcementControllerTest do
             ~p"/api/projects/#{project.id}/work_orders",
             ~p"/api/projects/#{project.id}/jobs",
             ~p"/api/projects/#{project.id}/runs",
+            ~p"/api/projects/#{project.id}/members",
             ~p"/api/provision/#{project.id}",
             ~p"/api/provision/yaml?#{%{id: project.id}}"
           ] do
@@ -325,6 +326,7 @@ defmodule LightningWeb.ProjectMFAEnforcementControllerTest do
             ~p"/api/projects/#{project.id}/work_orders",
             ~p"/api/projects/#{project.id}/jobs",
             ~p"/api/projects/#{project.id}/runs",
+            ~p"/api/projects/#{project.id}/members",
             ~p"/api/provision/#{project.id}",
             ~p"/api/provision/yaml?#{%{id: project.id}}"
           ] do
