@@ -392,4 +392,31 @@ pick it up:
 
 ## Test run
 
-See below; filled in after the full run.
+New tests for this area:
+
+```
+mix test test/lightning_web/controllers/api/users/administering_test.exs \
+  test/lightning_web/controllers/api/projects/administering_test.exs \
+  test/lightning_web/controllers/api/collections_administering_test.exs \
+  test/lightning_web/controllers/api/audit_events_test.exs \
+  test/lightning_web/controllers/api/auth_provider_test.exs \
+  test/lightning_web/controllers/api/maintenance_test.exs
+```
+
+46 tests, 0 failures.
+
+Nearby suites I changed or that sweep every route (`test/lightning_web/api`,
+`controllers/api/users`, `controllers/api/projects`, `controllers/api/v3`,
+`collection_controller_test.exs`, `test/lightning/policies`,
+`token_exchange_controller_test.exs`, `project_mfa_enforcement_test.exs`,
+`auth_providers` and `maintenance_live` tests) all pass.
+
+Whole suite, `mix test`: 8 doctests, 7572 tests, 16 failures, 17 skipped. None
+of the 16 is in code this work touched, and I believe the container causes them,
+though I didn't rerun them at the base commit to prove it:
+
+- 12 in `test/integration/web_and_worker_test.exs` and
+  `workflow_edge_cases_test.exs`: the worker runtime exits at start
+  (`Runtime exited with status: 1`), so no run completes.
+- 4 in `test/mix/tasks/merge_projects_test.exs`: they expect a file to be
+  unreadable or unwritable, and the tests run as root here.
