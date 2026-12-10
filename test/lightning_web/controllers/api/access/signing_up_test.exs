@@ -169,4 +169,47 @@ defmodule LightningWeb.API.Access.SigningUpTest do
       refute Accounts.get_user_by_email("ada@example.com")
     end
   end
+
+  describe "after signing up" do
+    test "the person can sign out, and sign back in with their password" do
+      stub_flags(allow_first_setup: false, allow_signup: true)
+
+      signed_up = sign_up()
+      user_id = signed_in_as(signed_up)
+
+      session =
+        signed_up
+        |> recycle()
+        |> from_own_page()
+        |> get(~p"/api/session")
+
+      csrf = json_response(session, 200)["data"]["csrf_token"]
+
+      signed_out =
+        session
+        |> recycle()
+        |> from_own_page()
+        |> put_req_header("x-csrf-token", csrf)
+        |> delete(~p"/api/session")
+
+      assert signed_out.status == 204
+
+      signed_out
+      |> recycle()
+      |> from_own_page()
+      |> get(~p"/api/session")
+      |> assert_problem(401, :unauthenticated, [])
+
+      signed_in =
+        build_conn()
+        |> from_own_page()
+        |> post(~p"/api/session", %{
+          email: @body["email"],
+          password: @body["password"]
+        })
+
+      assert %{"state" => "signed_in", "user_id" => ^user_id} =
+               json_response(signed_in, 201)["data"]
+    end
+  end
 end

@@ -269,11 +269,12 @@ defmodule LightningWeb.OidcControllerTest do
       refute get_session(conn, :user_token)
     end
 
-    test "shows an error when the person doesn't exist", %{
-      conn: conn,
-      bypass: bypass,
-      handler: handler
-    } do
+    test "shows an error when the person doesn't exist, and creates no account",
+         %{
+           conn: conn,
+           bypass: bypass,
+           handler: handler
+         } do
       conn = run_callback(conn, handler, bypass, email: "invalid@user.com")
 
       assert redirected_to(conn) == Routes.user_session_path(conn, :new)
@@ -282,6 +283,7 @@ defmodule LightningWeb.OidcControllerTest do
                "Could not find user account"
 
       refute get_session(conn, :user_token)
+      refute Lightning.Accounts.get_user_by_email("invalid@user.com")
     end
 
     test "renders a 404 when a provider is missing", %{conn: conn} do
