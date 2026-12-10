@@ -234,6 +234,17 @@ lines at the top level.
 | `GET`   | `/api/runs/:id`                             | Reads a run                                                     | `projects:write` |
 | `GET`   | `/api/log_lines`                            | Lists log lines                                                 | `projects:write` |
 
+### Channels
+
+| Method   | Path                                            | What it does                                   | Token grant      |
+| -------- | ----------------------------------------------- | ---------------------------------------------- | ---------------- |
+| `GET`    | `/api/v3/projects/:project_id/channels`         | Lists a project's channels, paged, with totals | `projects:write` |
+| `GET`    | `/api/v3/projects/:project_id/channels/:id`     | Reads a channel                                | `projects:write` |
+| `PUT`    | `/api/v3/projects/:project_id/channels/:id`     | Creates or replaces a channel                  | `projects:write` |
+| `DELETE` | `/api/v3/projects/:project_id/channels/:id`     | Deletes a channel and its request log          | `projects:write` |
+| `GET`    | `/api/v3/projects/:project_id/channel_requests` | Lists a project's channel requests             | `projects:write` |
+| `GET`    | `/api/v3/channel_requests/:id`                  | Reads a channel request                        | `projects:write` |
+
 ### Lightning's web app
 
 | Method | Path                                                               | What it does                  | Token grant  |

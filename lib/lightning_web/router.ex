@@ -218,6 +218,17 @@ defmodule LightningWeb.Router do
 
     get "/projects/:project_id/workflows", API.WorkflowsController, :index
 
+    get "/projects/:project_id/channels", API.ChannelController, :index
+    get "/projects/:project_id/channels/:id", API.ChannelController, :show
+    put "/projects/:project_id/channels/:id", API.ChannelController, :update
+    delete "/projects/:project_id/channels/:id", API.ChannelController, :delete
+
+    get "/projects/:project_id/channel_requests",
+        API.ChannelRequestController,
+        :index
+
+    get "/channel_requests/:id", API.ChannelRequestController, :show
+
     get "/me", API.MeController, :show
     get "/me/memberships", API.MeController, :memberships
     get "/me/tokens", API.MeController, :tokens
