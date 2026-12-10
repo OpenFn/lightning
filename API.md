@@ -196,16 +196,18 @@ with 403 `forbidden`.
 The service account must send `project_id` to list credentials at
 `/api/credentials`.
 
-| Method   | Path                                      | What it does                                           | Token grant                     |
-| -------- | ----------------------------------------- | ------------------------------------------------------ | ------------------------------- |
-| `GET`    | `/api/credentials`                        | Lists your credentials, or a project's by `project_id` | `credentials:write`             |
-| `GET`    | `/api/projects/:project_id/credentials`   | Lists a project's credentials                          | `credentials:write`             |
-| `GET`    | `/api/credentials/:id`                    | Reads a credential, without its secrets                | `credentials:write`             |
-| `PUT`    | `/api/credentials/:id`                    | Creates or replaces a credential                       | `credentials:write`             |
-| `POST`   | `/api/credentials`                        | Creates a credential you own                           | Not open to the service account |
-| `DELETE` | `/api/credentials/:id`                    | Deletes a credential you own                           | Not open to the service account |
-| `PUT`    | `/api/credentials/:id/scheduled_deletion` | Schedules the deletion of a credential you own         | Not open to the service account |
-| `DELETE` | `/api/credentials/:id/scheduled_deletion` | Cancels a credential's scheduled deletion              | Not open to the service account |
+| Method   | Path                                        | What it does                                           | Token grant                     |
+| -------- | ------------------------------------------- | ------------------------------------------------------ | ------------------------------- |
+| `GET`    | `/api/credentials`                          | Lists your credentials, or a project's by `project_id` | `credentials:write`             |
+| `GET`    | `/api/projects/:project_id/credentials`     | Lists a project's credentials                          | `credentials:write`             |
+| `GET`    | `/api/credentials/:id`                      | Reads a credential, without its secrets                | `credentials:write`             |
+| `PUT`    | `/api/credentials/:id`                      | Creates or replaces a credential                       | `credentials:write`             |
+| `POST`   | `/api/credentials`                          | Creates a credential you own                           | Not open to the service account |
+| `DELETE` | `/api/credentials/:id`                      | Deletes a credential you own                           | Not open to the service account |
+| `PUT`    | `/api/credentials/:id/scheduled_deletion`   | Schedules the deletion of a credential you own         | Not open to the service account |
+| `DELETE` | `/api/credentials/:id/scheduled_deletion`   | Cancels a credential's scheduled deletion              | Not open to the service account |
+| `PUT`    | `/api/projects/:project_id/credentials/:id` | Links a credential to a project                        | `credentials:write`             |
+| `DELETE` | `/api/projects/:project_id/credentials/:id` | Unlinks a credential from a project                    | `credentials:write`             |
 
 ### Workflows and runs
 

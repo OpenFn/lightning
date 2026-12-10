@@ -57,6 +57,7 @@ defmodule Lightning.Policies.Credentials do
           | :edit_keychain_credential
           | :delete_keychain_credential
           | :view_keychain_credential
+          | :unlink_credential
 
   @ownership_actions [
     :create_credential,
@@ -112,6 +113,23 @@ defmodule Lightning.Policies.Credentials do
       answer -> answer
     end
   end
+
+  # Asked with a project scope and a credential linked to that project: its
+  # owner, the project's owners and admins, and the service account may
+  # remove the link.
+  def authorize(
+        :unlink_credential,
+        %Scope{project: %Project{} = project} = scope,
+        %Credential{user_id: owner_id}
+      ),
+      do:
+        Decision.project(
+          scope,
+          project,
+          "credentials:write",
+          scope.actor.id == owner_id or
+            Scope.holds_role?(scope, [:owner, :admin])
+        )
 
   def authorize(action, %Scope{} = scope, subject)
       when action in @ownership_actions,

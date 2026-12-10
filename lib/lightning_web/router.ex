@@ -167,6 +167,14 @@ defmodule LightningWeb.Router do
            API.CredentialDeletionController,
            :delete
 
+    put "/projects/:project_id/credentials/:id",
+        API.ProjectCredentialController,
+        :update
+
+    delete "/projects/:project_id/credentials/:id",
+           API.ProjectCredentialController,
+           :delete
+
     get "/projects/:project_id/collections/:id", API.CollectionController, :show
 
     put "/projects/:project_id/collections/:id",

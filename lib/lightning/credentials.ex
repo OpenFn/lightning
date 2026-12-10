@@ -334,6 +334,84 @@ defmodule Lightning.Credentials do
     end
   end
 
+  @doc """
+  Links a credential to a project, and through it to the project's sandboxes.
+
+  The actor must be able to edit the credential, as for `update_credential/3`.
+  Returns `{:ok, :already_linked, credential}` when the link exists, writing
+  nothing, and `{:ok, :linked, credential}` when it adds it. The owner must be
+  a member of the project, which `update_credential/3` checks.
+  """
+  @spec link_credential_to_project(
+          Credential.t(),
+          Ecto.UUID.t(),
+          Lightning.Actor.t()
+        ) ::
+          {:ok, :linked | :already_linked, Credential.t()}
+          | {:error, term()}
+  def link_credential_to_project(%Credential{} = credential, project_id, actor) do
+    credential = preload_links(credential)
+    links = credential.project_credentials
+
+    if Enum.any?(links, &(&1.project_id == project_id)) do
+      with :ok <-
+             authorize_credential(
+               :edit_credential,
+               actor,
+               with_stored_schedule(credential)
+             ),
+           do: {:ok, :already_linked, credential}
+    else
+      attrs = %{
+        "project_credentials" =>
+          Enum.map(links, &%{"id" => &1.id, "project_id" => &1.project_id}) ++
+            [%{"project_id" => project_id}]
+      }
+
+      with {:ok, credential} <- update_credential(credential, attrs, actor),
+           do: {:ok, :linked, credential}
+    end
+  end
+
+  @doc """
+  Removes a credential's link to one project. Jobs in that project that used
+  it lose it; links to the project's sandboxes stay.
+
+  It doesn't ask who may: the caller decides that with
+  `Lightning.Policies.Credentials` (`:unlink_credential`), since a project's
+  owners and admins may unlink a credential they don't own. Returns
+  `{:error, :not_found}` when the credential isn't linked to the project.
+  """
+  @spec unlink_credential_from_project(
+          Credential.t(),
+          Ecto.UUID.t(),
+          Lightning.Actor.t()
+        ) ::
+          {:ok, Credential.t()} | {:error, term()}
+  def unlink_credential_from_project(
+        %Credential{} = credential,
+        project_id,
+        actor
+      ) do
+    credential = preload_links(credential)
+
+    if Enum.any?(credential.project_credentials, &(&1.project_id == project_id)) do
+      links =
+        Enum.map(credential.project_credentials, fn link ->
+          %{"id" => link.id, "project_id" => link.project_id}
+          |> then(fn attrs ->
+            if link.project_id == project_id,
+              do: Map.put(attrs, "delete", "true"),
+              else: attrs
+          end)
+        end)
+
+      do_update_credential(credential, %{"project_credentials" => links}, actor)
+    else
+      {:error, :not_found}
+    end
+  end
+
   # A screen may hand in a struct loaded before the deletion was scheduled, so
   # the policy is asked about the schedule as stored.
   defp with_stored_schedule(%Credential{id: id} = credential) do
