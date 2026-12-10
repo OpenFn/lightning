@@ -335,6 +335,30 @@ defmodule Lightning.Credentials do
   end
 
   @doc """
+  The names of a credential's environments, with when each was set, ordered
+  by name. The encrypted bodies are not loaded.
+  """
+  @spec list_credential_environments(Credential.t()) :: [
+          %{
+            name: String.t(),
+            inserted_at: DateTime.t(),
+            updated_at: DateTime.t()
+          }
+        ]
+  def list_credential_environments(%Credential{id: id}) do
+    Repo.all(
+      from b in CredentialBody,
+        where: b.credential_id == ^id,
+        order_by: b.name,
+        select: %{
+          name: b.name,
+          inserted_at: b.inserted_at,
+          updated_at: b.updated_at
+        }
+    )
+  end
+
+  @doc """
   Links a credential to a project, and through it to the project's sandboxes.
 
   The actor must be able to edit the credential, as for `update_credential/3`.
