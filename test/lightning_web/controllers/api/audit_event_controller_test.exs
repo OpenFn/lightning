@@ -149,12 +149,12 @@ defmodule LightningWeb.API.AuditEventControllerTest do
       assert_problem(conn, 400, :invalid_parameter, [
         %{
           "parameter" => "item_id",
-          "code" => "invalid",
+          "code" => "type",
           "detail" => "is invalid"
         },
         %{
           "parameter" => "inserted_after",
-          "code" => "invalid",
+          "code" => "type",
           "detail" => "is invalid"
         }
       ])
