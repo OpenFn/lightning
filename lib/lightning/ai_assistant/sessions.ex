@@ -157,8 +157,9 @@ defmodule Lightning.AiAssistant.Sessions do
             )
         end
 
-      with {:ok, session} <- result do
-        stamp_first_message(session, message.message_meta)
+      case result do
+        {:ok, session} -> stamp_first_message(session, message.message_meta)
+        error -> vanished(error)
       end
     end
   end
@@ -279,9 +280,12 @@ defmodule Lightning.AiAssistant.Sessions do
       |> AiAssistant.save_message(message_attrs, meta: message.session_meta)
       |> case do
         {:ok, saved} -> {:ok, newest_user_message(saved, user)}
-        error -> error
+        error -> vanished(error)
       end
     end
+  rescue
+    # The session was deleted by another request after it was read.
+    Ecto.StaleEntryError -> {:error, :concurrent_edit}
   end
 
   defp put_job(attrs, %ChatSession{job_id: job_id}) when is_binary(job_id) do
@@ -496,11 +500,26 @@ defmodule Lightning.AiAssistant.Sessions do
     |> Repo.transaction()
     |> case do
       {:ok, %{retry: {message, _job}}} -> {:ok, message}
-      {:error, _step, reason, _changes} -> {:error, reason}
+      {:error, _step, reason, _changes} -> vanished({:error, reason})
     end
+  rescue
+    # The message was deleted by another request after it was read.
+    Ecto.StaleEntryError -> {:error, :concurrent_edit}
   end
 
   def retry(_session, _message), do: {:error, :not_retryable}
+
+  # A row the write points at (the project, session, job or workflow) was
+  # deleted by another request after it was read.
+  defp vanished({:error, %Ecto.Changeset{errors: errors}} = error) do
+    if Enum.any?(errors, fn {_key, {_msg, opts}} ->
+         opts[:constraint] == :foreign
+       end),
+       do: {:error, :concurrent_edit},
+       else: error
+  end
+
+  defp vanished(error), do: error
 
   @doc """
   Writes a reply's suggested code onto the job of a `job_code` session, as a
@@ -524,7 +543,7 @@ defmodule Lightning.AiAssistant.Sessions do
       if application && job.body == message.code do
         {:ok, :unchanged, message}
       else
-        with {:ok, _workflow} <- write_body(job, message.code, user) do
+        with {:ok, _workflow} <- write_body(job, job.body, message.code, user) do
           record_application(message, %{
             "job_id" => job.id,
             "previous_body" => job.body,
@@ -549,7 +568,7 @@ defmodule Lightning.AiAssistant.Sessions do
     with %{"previous_body" => previous} <- (message.meta || %{})["application"],
          {:ok, job} <- session_job(session) do
       if job.body == message.code do
-        with {:ok, _workflow} <- write_body(job, previous, user) do
+        with {:ok, _workflow} <- write_body(job, message.code, previous, user) do
           record_application(message, nil)
         end
       else
@@ -577,14 +596,25 @@ defmodule Lightning.AiAssistant.Sessions do
 
   defp session_job(_session), do: {:error, :not_supported}
 
-  defp write_body(%Job{} = job, body, user) do
-    case Workflows.get_workflow(job.workflow_id,
-           include: [:jobs, :triggers, :edges]
-         ) do
-      nil ->
+  # The job must still hold `expected` when the workflow is read for the save,
+  # and the save's lock on the workflow catches a change after that, so a
+  # write never lands over another request's.
+  defp write_body(%Job{} = job, expected, body, user) do
+    workflow =
+      Workflows.get_workflow(job.workflow_id,
+        include: [:jobs, :triggers, :edges]
+      )
+
+    current = workflow && Enum.find(workflow.jobs, &(&1.id == job.id))
+
+    cond do
+      is_nil(current) ->
         {:error, :not_found}
 
-      workflow ->
+      current.body != expected ->
+        {:error, :concurrent_edit}
+
+      true ->
         jobs =
           Enum.map(workflow.jobs, fn
             %Job{id: id} when id == job.id -> %{"id" => id, "body" => body}
