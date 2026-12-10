@@ -165,6 +165,60 @@ defmodule Lightning.Workflows do
   end
 
   @doc """
+  The attributes of a new workflow that copies `workflow`, which must have its
+  jobs, triggers and edges loaded, under `name`. Every job, trigger and edge
+  gets a new id. The copy's triggers start disabled, so it never runs beside
+  the original until someone turns it on, and carry no custom webhook path,
+  which belongs to the original.
+  """
+  @spec copy_attrs(Workflow.t(), String.t()) :: map()
+  def copy_attrs(%Workflow{} = workflow, name) do
+    ids =
+      Map.new(workflow.jobs ++ workflow.triggers, &{&1.id, Ecto.UUID.generate()})
+
+    %{
+      "name" => name,
+      "concurrency" => workflow.concurrency,
+      "enable_job_logs" => workflow.enable_job_logs,
+      "jobs" =>
+        Enum.map(workflow.jobs, fn job ->
+          %{
+            "id" => ids[job.id],
+            "name" => job.name,
+            "adaptor" => job.adaptor,
+            "body" => job.body,
+            "project_credential_id" => job.project_credential_id,
+            "keychain_credential_id" => job.keychain_credential_id
+          }
+        end),
+      "triggers" =>
+        Enum.map(workflow.triggers, fn trigger ->
+          %{
+            "id" => ids[trigger.id],
+            "type" => trigger.type,
+            "enabled" => false,
+            "cron_expression" => trigger.cron_expression,
+            "cron_cursor_job_id" => ids[trigger.cron_cursor_job_id],
+            "webhook_reply" => trigger.webhook_reply,
+            "comment" => trigger.comment
+          }
+        end),
+      "edges" =>
+        Enum.map(workflow.edges, fn edge ->
+          %{
+            "source_job_id" => ids[edge.source_job_id],
+            "source_trigger_id" => ids[edge.source_trigger_id],
+            "target_job_id" => ids[edge.target_job_id],
+            "condition_type" => edge.condition_type,
+            "condition_expression" => edge.condition_expression,
+            "condition_label" => edge.condition_label,
+            "enabled" => edge.enabled
+          }
+        end)
+    }
+  end
+
+  @doc """
   The id of the project the workflow `id` sits in, or `{:error, :not_found}`
   when no workflow has that id.
 
