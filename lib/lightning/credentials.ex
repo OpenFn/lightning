@@ -788,6 +788,13 @@ defmodule Lightning.Credentials do
       {:error, :credential, %Ecto.Changeset{} = changeset, _changes} ->
         {:error, changeset}
 
+      # A write that changes only a body never touches the credential's row, so
+      # a credential deleted meanwhile shows up as the body's missing parent.
+      {:error, {:credential_body, _index},
+       %Ecto.Changeset{errors: [credential: {_, [constraint: :assoc] ++ _}]},
+       _changes} ->
+        {:error, :concurrent_edit}
+
       {:error, {:credential_body, index}, %Ecto.Changeset{} = failed, _changes} ->
         {:error,
          nest_errors(
@@ -1263,7 +1270,7 @@ defmodule Lightning.Credentials do
       })
 
     Multi.new()
-    |> Multi.update(:credential, changeset)
+    |> Multi.update(:credential, changeset, stale_error_field: :id)
     |> Multi.run(:preloaded, fn repo, %{credential: cred} ->
       {:ok, repo.preload(cred, [:credential_bodies, :oauth_client])}
     end)
@@ -1283,6 +1290,10 @@ defmodule Lightning.Credentials do
     |> case do
       {:ok, %{preloaded: updated_credential}} ->
         {:ok, updated_credential}
+
+      {:error, :credential, %Ecto.Changeset{errors: [id: {_, stale: true}]},
+       _changes} ->
+        {:error, :concurrent_edit}
 
       {:error, _operation, changeset, _changes} ->
         {:error, changeset}
