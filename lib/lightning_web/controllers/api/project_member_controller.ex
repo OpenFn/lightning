@@ -283,7 +283,7 @@ defmodule LightningWeb.API.ProjectMemberController do
     validate_change(changeset, :email, fn :email, email ->
       case Accounts.get_user_by_email(email) do
         nil -> []
-        _user -> [email: {"has already been taken", validation: :unique}]
+        _user -> [email: {"has already been taken", code: :taken}]
       end
     end)
   end
