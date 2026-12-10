@@ -435,7 +435,9 @@ defmodule Lightning.VersionControl do
   """
   def remove_github_connection(repo_connection, user, opts \\ []) do
     Multi.new()
-    |> Multi.delete(:delete_repo_connection, repo_connection)
+    |> Multi.delete(:delete_repo_connection, repo_connection,
+      stale_error_field: :id
+    )
     |> Multi.insert(
       :audit,
       Audit.repo_connection(repo_connection, :removed, user)

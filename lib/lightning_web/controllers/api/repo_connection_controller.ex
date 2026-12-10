@@ -97,12 +97,7 @@ defmodule LightningWeb.API.RepoConnectionController do
   def delete(conn, _params) do
     with {:ok, project} <- project(conn, :write_github_connection),
          {:ok, repo_connection} <- fetch(project),
-         {:ok, _removed} <-
-           VersionControl.remove_github_connection(
-             repo_connection,
-             conn.assigns.scope.actor,
-             delete_files: false
-           ) do
+         {:ok, _removed} <- remove(repo_connection, conn.assigns.scope.actor) do
       send_resp(conn, :no_content, "")
     end
   end
@@ -116,6 +111,19 @@ defmodule LightningWeb.API.RepoConnectionController do
         :ok -> send_resp(conn, :accepted, "")
         error -> github_error(error, [])
       end
+    end
+  end
+
+  # Another request disconnected it since the lookup.
+  defp remove(repo_connection, user) do
+    case VersionControl.remove_github_connection(repo_connection, user,
+           delete_files: false
+         ) do
+      {:ok, removed} ->
+        {:ok, removed}
+
+      {:error, :delete_repo_connection, _changeset, _changes} ->
+        {:error, :concurrent_edit}
     end
   end
 

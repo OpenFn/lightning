@@ -280,6 +280,29 @@ defmodule LightningWeb.API.V3.RepoConnections.ReadingAndSyncingTest do
       refute Repo.get_by(ProjectRepoConnection, project_id: project.id)
     end
 
+    test "a connection another request removes mid-write is 409 concurrent_edit",
+         %{conn: conn, project: project} do
+      stub_github()
+      conn = as(conn, project, :owner)
+
+      Lightning.RaceHelpers.after_first_query(
+        "project_repo_connections",
+        project.id,
+        fn id ->
+          Repo.query!(
+            "DELETE FROM project_repo_connections WHERE project_id = $1",
+            [id]
+          )
+        end
+      )
+
+      conn = delete(conn, repo_connection_url(project.id))
+
+      assert_problem(conn, 409, :concurrent_edit, [])
+      refute Repo.get_by(ProjectRepoConnection, project_id: project.id)
+      assert github_calls() == []
+    end
+
     test "a project with no connection is 404", %{conn: conn} do
       project = insert(:project)
 
