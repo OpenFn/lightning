@@ -236,9 +236,13 @@ lines at the top level.
 
 ### Lightning's web app
 
-| Method | Path                                                               | What it does                  | Token grant  |
-| ------ | ------------------------------------------------------------------ | ----------------------------- | ------------ |
-| `GET`  | `/api/ai_assistant/sessions`                                       | Lists AI assistant sessions   | Session only |
-| `GET`  | `/api/projects/:project_id/workflows/:workflow_id/health/outcomes` | Workflow health: run outcomes | Session only |
-| `GET`  | `/api/projects/:project_id/workflows/:workflow_id/health/failures` | Workflow health: failures     | Session only |
-| `GET`  | `/api/projects/:project_id/workflows/:workflow_id/health/runs`     | Workflow health: runs         | Session only |
+| Method | Path                                                               | What it does                   | Token grant  |
+| ------ | ------------------------------------------------------------------ | ------------------------------ | ------------ |
+| `GET`  | `/api/ai_assistant/sessions`                                       | Lists AI assistant sessions    | Session only |
+| `GET`  | `/api/projects/:project_id/workflows/:workflow_id/health/outcomes` | Workflow health: run outcomes  | Session only |
+| `GET`  | `/api/projects/:project_id/workflows/:workflow_id/health/failures` | Workflow health: failures      | Session only |
+| `GET`  | `/api/projects/:project_id/workflows/:workflow_id/health/runs`     | Workflow health: runs          | Session only |
+| `GET`  | `/api/projects/:project_id/workflows/:workflow_id/health/steps`    | Workflow health: steps per job | Session only |
+| `GET`  | `/api/projects/:project_id/health/outcomes`                        | Project health: outcomes       | Session only |
+| `GET`  | `/api/projects/:project_id/health/failures`                        | Project health: failures       | Session only |
+| `GET`  | `/api/projects/:project_id/health/runs`                            | Project health: runs           | Session only |

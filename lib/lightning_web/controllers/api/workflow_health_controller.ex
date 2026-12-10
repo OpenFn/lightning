@@ -10,6 +10,11 @@ defmodule LightningWeb.API.WorkflowHealthController do
   refused.
 
   One action per chart, so a cheap chart isn't held up by an expensive one.
+
+  The same actions answer a project's routes (`/api/projects/:project_id/health/*`),
+  summed across the project's workflows: the subject is the workflow when the
+  path names one and the project otherwise. `steps` is per workflow only, for
+  the canvas.
   """
   use LightningWeb, :controller
 
@@ -46,6 +51,13 @@ defmodule LightningWeb.API.WorkflowHealthController do
       conn
       |> put_resp_header("vary", "x-timezone")
       |> json(Workflows.Stats.runs(workflow, days_back, timezone))
+    end
+  end
+
+  def steps(conn, params) do
+    with {:ok, workflow} <- authorize(conn, params),
+         {:ok, days_back} <- fetch_days(params) do
+      json(conn, Workflows.Stats.steps(workflow, days_back))
     end
   end
 
@@ -102,13 +114,21 @@ defmodule LightningWeb.API.WorkflowHealthController do
      )}
   end
 
-  defp authorize(conn, _params) do
+  defp authorize(%{path_params: %{"workflow_id" => _}} = conn, _params) do
     Target.in_project(
       conn.assigns.current_user,
       Request.param(conn, "project_id"),
       {:project_users, :access_project},
       Request.param(conn, "workflow_id"),
       &Workflows.get_workflow_for_project/2
+    )
+  end
+
+  defp authorize(conn, _params) do
+    Target.project(
+      conn.assigns.current_user,
+      Request.param(conn, "project_id"),
+      {:project_users, :access_project}
     )
   end
 end
