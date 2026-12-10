@@ -1851,6 +1851,53 @@ defmodule Lightning.Projects do
   end
 
   @doc """
+  Copies a project into a new main project that `actor` owns.
+
+  The copy gets every live workflow, with new ids for the workflows and their
+  jobs, triggers and edges, and every trigger turned off so it runs nothing
+  until someone turns one on. Collaborators, credentials, collections, history
+  and settings are not copied, and jobs lose their credentials. `attrs` takes
+  the copy's `name`, defaulting to the source's with `-copy` added, and its
+  `description`, defaulting to the source's.
+
+  Returns the import's answer, `{:ok, project}` or `{:error, changeset}`.
+  """
+  @spec copy_project(Project.t(), User.t(), map()) ::
+          {:ok, Project.t()} | {:error, term()}
+  def copy_project(%Project{} = source, %User{} = actor, attrs \\ %{}) do
+    target = %Project{
+      id: Ecto.UUID.generate(),
+      name: attrs["name"] || source.name <> "-copy",
+      description: Map.get(attrs, "description", source.description),
+      workflows: [],
+      project_credentials: [],
+      keychain_credentials: []
+    }
+
+    document =
+      source
+      |> Lightning.Projects.MergeProjects.merge_project(target)
+      |> Map.update("workflows", [], fn workflows ->
+        Enum.map(workflows, &copy_workflow_document/1)
+      end)
+
+    Lightning.Projects.Provisioner.import_document(nil, actor, document)
+  end
+
+  defp copy_workflow_document(workflow) do
+    workflow
+    |> Map.update("triggers", [], fn triggers ->
+      Enum.map(triggers, &Map.put(&1, "enabled", false))
+    end)
+    |> Map.update("jobs", [], fn jobs ->
+      Enum.map(
+        jobs,
+        &Map.drop(&1, ["project_credential_id", "keychain_credential_id"])
+      )
+    end)
+  end
+
+  @doc """
   Given a project, this function sets a scheduled deletion
   date based on the PURGE_DELETED_AFTER_DAYS environment variable. If no ENV is
   set, this date defaults to NOW but the automatic project purge cronjob will

@@ -73,6 +73,10 @@ defmodule LightningWeb.API.ProjectController do
        {:project_users, :delete_project}
        when action == :delete
 
+  plug AuthorizeAction,
+       {:project_users, :copy_project}
+       when action == :copy
+
   @accepted [:name, :description, :members]
   @member_types %{email: :string, role: ProjectUser.RolesEnum}
 
@@ -282,6 +286,54 @@ defmodule LightningWeb.API.ProjectController do
         do: delete_now(conn, project),
         else: schedule_deletion(conn, project)
     end
+  end
+
+  @doc """
+  Copies a project into a new main project the caller owns, for the project's
+  owner. Only `/api/v3` routes to it, and only people: the service account is
+  refused 403, since the copy needs an owner.
+
+  The body is optional: `{"data": {"type": "projects", "attributes": {"name",
+  "description"}}}`. `Lightning.Projects.copy_project/3` says what is copied.
+  Answers 201 with the copy, and its URL in `location`.
+  """
+  @spec copy(Plug.Conn.t(), map()) :: Plug.Conn.t() | {:error, term()}
+  def copy(conn, _params) do
+    with {:ok, actor} <- person(conn.assigns.current_resource),
+         {:ok, source} <-
+           Target.project(
+             conn.assigns.scope,
+             Request.param(conn, "id"),
+             {:project_users, :copy_project}
+           ),
+         {:ok, attributes, under} <- copy_body(conn) do
+      case Projects.copy_project(source, actor, attributes) do
+        {:ok, project} ->
+          conn
+          |> put_status(:created)
+          |> put_resp_header("location", ~p"/api/v3/projects/#{project}")
+          |> render_project(project)
+
+        {:error, %Ecto.Changeset{} = changeset} ->
+          {:error, problem(changeset, under)}
+
+        error ->
+          error
+      end
+    end
+  end
+
+  defp person(%Lightning.Accounts.User{} = user), do: {:ok, user}
+  defp person(_service_account), do: {:error, :forbidden}
+
+  defp copy_body(%{body_params: body}) when body == %{},
+    do: {:ok, %{}, [:data, :attributes]}
+
+  defp copy_body(conn) do
+    with {:ok, body} <-
+           Request.document(conn, "projects", attributes: [:name, :description]),
+         :ok <- Errors.refuse(body.entries),
+         do: {:ok, body.attributes, body.attributes_under}
   end
 
   defp delete_now(conn, project) do
