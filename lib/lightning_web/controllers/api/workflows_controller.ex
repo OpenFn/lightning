@@ -86,8 +86,8 @@ defmodule LightningWeb.API.WorkflowsController do
   alias Lightning.Workflows
   alias Lightning.Workflows.GraphRules
   alias Lightning.Workflows.Presence
-  alias Lightning.Workflows.Workflow
   alias Lightning.Workflows.Snapshot
+  alias Lightning.Workflows.Workflow
   alias Lightning.Workflows.WorkflowUsageLimiter
   alias Lightning.Workflows.YamlFormat.V2
   alias Lightning.Workflows.YamlFormat.V2Import
@@ -97,11 +97,11 @@ defmodule LightningWeb.API.WorkflowsController do
   alias LightningWeb.API.Filters
   alias LightningWeb.API.Helpers
   alias LightningWeb.API.Problem
-  alias LightningWeb.API.WorkflowTemplatesJSON
   alias LightningWeb.API.Request
   alias LightningWeb.API.Target
   alias LightningWeb.API.Version
   alias LightningWeb.API.WorkflowsJSON
+  alias LightningWeb.API.WorkflowTemplatesJSON
 
   action_fallback FallbackController
 

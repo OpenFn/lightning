@@ -74,12 +74,8 @@ defmodule Lightning.Workflows.YamlFormat.V2Import do
     {edges, edge_errors} =
       Enum.split_with(edges, &match?(%{}, &1))
 
-    name_errors =
-      if is_binary(doc["name"]) and doc["name"] != "",
-        do: [],
-        else: [{["name"], "can't be blank", :required}]
-
-    errors = name_errors ++ steps_errors ++ step_errors ++ edge_errors
+    errors =
+      name_errors(doc["name"]) ++ steps_errors ++ step_errors ++ edge_errors
 
     if errors == [] do
       {:ok,
@@ -93,6 +89,9 @@ defmodule Lightning.Workflows.YamlFormat.V2Import do
       {:error, errors}
     end
   end
+
+  defp name_errors(name) when is_binary(name) and name != "", do: []
+  defp name_errors(_name), do: [{["name"], "can't be blank", :required}]
 
   defp read_step(%{"id" => id} = step, index) when is_binary(id) and id != "" do
     case step do

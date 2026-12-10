@@ -66,8 +66,8 @@ defmodule LightningWeb.API.WebhookAuthMethodsController do
   def update(conn, _params) do
     body = conn.body_params
 
-    with {:ok, project} <- writable_project(conn),
-         {:ok, user} <- person(conn),
+    with {:ok, user} <- person(conn),
+         {:ok, project} <- writable_project(conn),
          {:ok, id} <- Request.id(Request.param(conn, "id")),
          :ok <- Request.check_object(body),
          :ok <-
@@ -92,8 +92,8 @@ defmodule LightningWeb.API.WebhookAuthMethodsController do
 
   @spec delete(Plug.Conn.t(), map()) :: Plug.Conn.t() | {:error, term()}
   def delete(conn, _params) do
-    with {:ok, _project} <- writable_project(conn),
-         {:ok, user} <- person(conn),
+    with {:ok, user} <- person(conn),
+         {:ok, _project} <- writable_project(conn),
          {:ok, method} <- find(conn, @write),
          {:ok, _deleted} <-
            WebhookAuthMethods.schedule_for_deletion(method, actor: user) do
@@ -111,8 +111,8 @@ defmodule LightningWeb.API.WebhookAuthMethodsController do
   def put_trigger_methods(conn, _params) do
     body = conn.body_params
 
-    with {:ok, project} <- writable_project(conn),
-         {:ok, user} <- person(conn),
+    with {:ok, user} <- person(conn),
+         {:ok, project} <- writable_project(conn),
          {:ok, trigger_id} <- Request.id(Request.param(conn, "id")),
          {:ok, trigger} <-
            WebhookAuthMethods.fetch_trigger_for_project(project.id, trigger_id),

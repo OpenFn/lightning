@@ -184,7 +184,7 @@ defmodule Lightning.WorkflowTemplates do
   The template with this id, or `{:error, :not_found}`.
   """
   @spec fetch_template(Ecto.UUID.t()) ::
-          {:ok, %WorkflowTemplate{}} | {:error, :not_found}
+          {:ok, WorkflowTemplate.t()} | {:error, :not_found}
   def fetch_template(id) do
     case Repo.get(WorkflowTemplate, id) do
       nil -> {:error, :not_found}
@@ -197,7 +197,7 @@ defmodule Lightning.WorkflowTemplates do
   which: `{:ok, :created | :updated, template}`.
   """
   @spec publish(Workflow.t(), map()) ::
-          {:ok, :created | :updated, %WorkflowTemplate{}}
+          {:ok, :created | :updated, WorkflowTemplate.t()}
           | {:error, Ecto.Changeset.t()}
   def publish(%Workflow{} = workflow, attrs) do
     {existing, outcome} =
