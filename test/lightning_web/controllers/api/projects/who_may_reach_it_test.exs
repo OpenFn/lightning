@@ -17,7 +17,6 @@ defmodule LightningWeb.API.Projects.WhoMayReachItTest do
         insert_list(5, :user)
 
       support = insert(:user, support_user: true)
-      superuser = insert(:user, role: :superuser)
 
       project =
         insert(:project,
@@ -52,8 +51,7 @@ defmodule LightningWeb.API.Projects.WhoMayReachItTest do
             verb <- [:get, :put],
             {user, ids} <- [
               {short_of_mfa, three_ids.(mfa_project.id)},
-              {stranger, three_ids.(project.id)},
-              {superuser, [project.id]}
+              {stranger, three_ids.(project.id)}
             ],
             id <- ids,
             do: {user, verb, id}

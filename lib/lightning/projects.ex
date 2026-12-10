@@ -1201,7 +1201,7 @@ defmodule Lightning.Projects do
 
   @doc """
   A page of the live, top-level projects the caller may list
-  (`visible_project_ids/1`), by name.
+  (`visible_project_ids/1`, or every project for a superuser), by name.
 
   `include` names what to load on the projects of the page the caller may
   open: `:workflows`, their live workflows by name, and `:members`, their
@@ -1215,12 +1215,19 @@ defmodule Lightning.Projects do
   def paginate_projects_for(%Scope{} = scope, page, include \\ []) do
     page =
       scope
-      |> visible_project_ids()
+      |> listable_project_ids()
       |> live_top_level()
       |> Repo.paginate(page)
 
     %{page | entries: preload_accessible(scope, page.entries, include)}
   end
+
+  # A superuser lists every project on the instance, as the instance's
+  # projects page does, though they may open only those they reach.
+  defp listable_project_ids(%Scope{instance_role: :superuser}),
+    do: from(p in Project, select: p.id)
+
+  defp listable_project_ids(scope), do: visible_project_ids(scope)
 
   defp preload_accessible(_scope, projects, []), do: projects
 
@@ -1819,9 +1826,10 @@ defmodule Lightning.Projects do
   never run. (Note that subsequent logins will be blocked for projects pending
   deletion.)
   """
-  def schedule_project_deletion(project) do
+  def schedule_project_deletion(project, actor \\ nil) do
     Multi.new()
     |> scheduled_project_deletion_changes(project: project)
+    |> maybe_audit_deletion("deletion_scheduled", project, actor)
     |> Repo.transaction()
     |> case do
       {:ok, %{project: updated_project}} ->
@@ -1906,6 +1914,39 @@ defmodule Lightning.Projects do
   """
   def validate_for_deletion(project, attrs) do
     Project.deletion_changeset(project, attrs)
+  end
+
+  @doc """
+  Cancels a project's scheduled deletion, recording a `deletion_cancelled`
+  audit event for `actor`. A project that isn't scheduled is
+  `{:error, :not_scheduled}`. Triggers disabled when it was scheduled stay
+  disabled, as when the app cancels.
+  """
+  @spec cancel_project_deletion(Project.t(), Lightning.Actor.t()) ::
+          {:ok, Project.t()} | {:error, :not_scheduled | Ecto.Changeset.t()}
+  def cancel_project_deletion(%Project{scheduled_deletion: nil}, _actor),
+    do: {:error, :not_scheduled}
+
+  def cancel_project_deletion(%Project{} = project, actor) do
+    Multi.new()
+    |> Multi.update(
+      :project,
+      Ecto.Changeset.change(project, %{scheduled_deletion: nil})
+    )
+    |> maybe_audit_deletion("deletion_cancelled", project, actor)
+    |> Repo.transaction()
+    |> case do
+      {:ok, %{project: project}} -> {:ok, project}
+      {:error, _op, changeset, _changes} -> {:error, changeset}
+    end
+  end
+
+  defp maybe_audit_deletion(multi, _event, _project, nil), do: multi
+
+  defp maybe_audit_deletion(multi, event, project, actor) do
+    Multi.insert(multi, :audit_deletion, fn %{project: updated} ->
+      Audit.deletion_event(event, project, updated, actor)
+    end)
   end
 
   def cancel_scheduled_deletion(project_id) do

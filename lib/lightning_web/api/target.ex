@@ -15,7 +15,9 @@ defmodule LightningWeb.API.Target do
   alias Lightning.Scope
   alias LightningWeb.API.Request
 
-  @type permission :: {policy :: atom(), action :: atom()}
+  @type permission ::
+          {policy :: atom(), action :: atom()}
+          | [{policy :: atom(), action :: atom()}]
 
   @typedoc """
   What identifies a project: an id the request sent, as a
@@ -49,11 +51,39 @@ defmodule LightningWeb.API.Target do
   """
   @spec project(Scope.t() | Scope.actor(), subject(), permission()) ::
           {:ok, Project.t()} | {:error, term()}
+  def project(scope, subject, permissions) when is_list(permissions) do
+    with {:ok, scope} <- fetch(scope, subject) do
+      permissions
+      |> Enum.map(fn {policy, action} ->
+        Permissions.permit(policy, action, scope, scope.project)
+      end)
+      |> first_answer()
+      |> case do
+        :ok -> {:ok, scope.project}
+        error -> error
+      end
+    end
+  end
+
   def project(scope, subject, {policy, action}) do
     with {:ok, scope} <- fetch(scope, subject),
          :ok <- Permissions.permit(policy, action, scope, scope.project),
          do: {:ok, scope.project}
   end
+
+  # Any one permission is enough. Otherwise the most telling refusal answers:
+  # one that says more than "forbidden", such as a missing grant or a project
+  # being deleted, wins over a plain refusal.
+  defp first_answer(answers) do
+    cond do
+      :ok in answers -> :ok
+      strong = Enum.find(answers, &(not weak?(&1))) -> strong
+      true -> List.last(answers)
+    end
+  end
+
+  defp weak?({:error, reason}), do: reason in [:forbidden, :no_standing]
+  defp weak?(_answer), do: false
 
   @doc """
   The project `subject` names, as `project/3` answers it, or a new, unsaved
@@ -204,6 +234,14 @@ defmodule LightningWeb.API.Target do
       do: {:error, reason},
       else: {:error, :no_standing}
   end
+
+  @doc """
+  The caller's `%Scope{}` on the project `subject` names, before any
+  permission is asked, for a route that must judge the project itself, such
+  as one acting on a project being deleted.
+  """
+  @spec scope(Scope.t(), subject()) :: {:ok, Scope.t()} | {:error, term()}
+  def scope(scope, subject), do: fetch(scope, subject)
 
   defp fetch(scope, {location, id}) do
     case Scope.fetch(scope, id) do

@@ -50,6 +50,7 @@ defmodule Lightning.Policies.ProjectUsers do
   @self_actions [:edit_digest_alerts, :edit_failure_alerts]
 
   @other_actions [
+    :administer_project,
     :access_project,
     :list_project_credentials,
     :delete_project,
@@ -61,7 +62,8 @@ defmodule Lightning.Policies.ProjectUsers do
   @editor_roles [:owner, :admin, :editor]
 
   @type actions ::
-          :access_project
+          :administer_project
+          | :access_project
           | :list_project_credentials
           | :delete_project
           | :publish_template
@@ -162,6 +164,13 @@ defmodule Lightning.Policies.ProjectUsers do
        do: Scope.has_standing?(scope)
 
   defp judge(:delete_project, scope), do: Scope.holds_role?(scope, @owner_roles)
+
+  # What the instance's own settings let a superuser do to any project, member
+  # or not: read, edit and schedule or cancel its deletion. Only the API asks
+  # it, alongside the member's own action, so a superuser's standing in the
+  # app's project pages is unchanged.
+  defp judge(:administer_project, scope),
+    do: scope.instance_role in [:superuser, :operator]
 
   # Support-staff-only: a project owner cannot publish, and staff can publish
   # without holding a membership row. Needs both support fields separately, so

@@ -476,6 +476,7 @@ defmodule Lightning.Policies.ProjectUserPermissionsTest do
       # new action fails here until someone decides whether an operator gets it.
       expected =
         ~w(
+          administer_project
           access_project
           list_project_credentials
           delete_project

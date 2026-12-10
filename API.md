@@ -24,10 +24,10 @@ Two kinds of bearer token work:
   grant each route needs.
 - A personal access token, which you create in Lightning under your profile at
   **Personal Access Tokens**. It acts with your own permissions on your projects
-  and lasts until you revoke it. `/api/users` takes only the service account's
-  token. It answers a personal access token with 403 `forbidden`, and a project
-  repo connection's token with 403 `insufficient_scope` naming `users:read` or
-  `users:write`.
+  and lasts until you revoke it. `/api/users` takes the service account's token
+  and a superuser's personal access token. It answers anyone else's personal
+  access token with 403 `forbidden`, and a project repo connection's token with
+  403 `insufficient_scope` naming `users:read` or `users:write`.
 
 Lightning's own web app calls the API with a session token instead: the session
 cookie that signing in sets, whether through the sign-in page, a single sign-on
@@ -159,37 +159,41 @@ with 403 `forbidden`.
 
 ### Accounts
 
-| Method   | Path                     | What it does                                                   | Token grant                     |
-| -------- | ------------------------ | -------------------------------------------------------------- | ------------------------------- |
-| `POST`   | `/api/oauth/token`       | Exchanges a service account's assertion for a token            | None                            |
-| `POST`   | `/api/session`           | Signs in, or finishes signing in with an MFA code              | None                            |
-| `GET`    | `/api/session`           | Reads the session and its CSRF token                           | Session only                    |
-| `DELETE` | `/api/session`           | Signs out                                                      | Session only                    |
-| `GET`    | `/api/v3/me`             | Reads the signed-in person's account                           | Not open to the service account |
-| `GET`    | `/api/v3/me/memberships` | Lists the signed-in person's project memberships and abilities | Not open to the service account |
-| `GET`    | `/api/v3/me/tokens`      | Lists the signed-in person's personal access tokens, masked    | Not open to the service account |
-| `GET`    | `/api/users`             | Lists users, or finds one by `email`                           | `users:read`                    |
-| `GET`    | `/api/users/:id`         | Reads a user                                                   | `users:read`                    |
-| `POST`   | `/api/users`             | Creates a user                                                 | `users:write`                   |
-| `PATCH`  | `/api/users/:id`         | Changes a user                                                 | `users:write`                   |
-| `POST`   | `/api/users/register`    | Signs up, where the instance offers it                         | None                            |
+| Method   | Path                                | What it does                                                   | Token grant                     |
+| -------- | ----------------------------------- | -------------------------------------------------------------- | ------------------------------- |
+| `POST`   | `/api/oauth/token`                  | Exchanges a service account's assertion for a token            | None                            |
+| `POST`   | `/api/session`                      | Signs in, or finishes signing in with an MFA code              | None                            |
+| `GET`    | `/api/session`                      | Reads the session and its CSRF token                           | Session only                    |
+| `DELETE` | `/api/session`                      | Signs out                                                      | Session only                    |
+| `GET`    | `/api/v3/me`                        | Reads the signed-in person's account                           | Not open to the service account |
+| `GET`    | `/api/v3/me/memberships`            | Lists the signed-in person's project memberships and abilities | Not open to the service account |
+| `GET`    | `/api/v3/me/tokens`                 | Lists the signed-in person's personal access tokens, masked    | Not open to the service account |
+| `GET`    | `/api/users`                        | Lists users, or finds one by `email`                           | `users:read`                    |
+| `GET`    | `/api/users/:id`                    | Reads a user                                                   | `users:read`                    |
+| `POST`   | `/api/users`                        | Creates a user                                                 | `users:write`                   |
+| `PATCH`  | `/api/users/:id`                    | Changes a user                                                 | `users:write`                   |
+| `DELETE` | `/api/users/:id`                    | Schedules a user for deletion                                  | `users:write`                   |
+| `DELETE` | `/api/users/:id/scheduled_deletion` | Cancels a user's scheduled deletion                            | `users:write`                   |
+| `POST`   | `/api/users/register`               | Signs up, where the instance offers it                         | None                            |
 
 ### Projects
 
-| Method | Path                                        | What it does                                                  | Token grant                     |
-| ------ | ------------------------------------------- | ------------------------------------------------------------- | ------------------------------- |
-| `GET`  | `/api/projects`                             | Lists projects                                                | `projects:write`                |
-| `GET`  | `/api/projects/:id`                         | Reads a project                                               | `projects:write`                |
-| `PUT`  | `/api/projects/:id`                         | Creates or replaces a project                                 | `projects:write`                |
-| `GET`  | `/api/v3/projects`                          | Lists projects                                                | `projects:write`                |
-| `POST` | `/api/v3/projects`                          | Creates a project the caller owns                             | Not open to the service account |
-| `GET`  | `/api/v3/projects/:id`                      | Reads a project                                               | `projects:write`                |
-| `PUT`  | `/api/v3/projects/:id`                      | Creates or replaces a project                                 | `projects:write`                |
-| `GET`  | `/api/provision/:id`                        | Reads a project as a [provisioning](PROVISIONING.md) document | `projects:write`                |
-| `GET`  | `/api/provision/yaml`                       | Reads a project, named by `id`, as YAML                       | `projects:write`                |
-| `POST` | `/api/provision`                            | Applies a [provisioning](PROVISIONING.md) document            | Not open to the service account |
-| `GET`  | `/api/projects/:project_id/collections/:id` | Reads a collection                                            | `collections:write`             |
-| `PUT`  | `/api/projects/:project_id/collections/:id` | Creates or replaces a collection                              | `collections:write`             |
+| Method   | Path                                        | What it does                                                  | Token grant                     |
+| -------- | ------------------------------------------- | ------------------------------------------------------------- | ------------------------------- |
+| `GET`    | `/api/projects`                             | Lists projects                                                | `projects:write`                |
+| `GET`    | `/api/projects/:id`                         | Reads a project                                               | `projects:write`                |
+| `PUT`    | `/api/projects/:id`                         | Creates or replaces a project                                 | `projects:write`                |
+| `DELETE` | `/api/projects/:id`                         | Schedules a project for deletion                              | `projects:write`                |
+| `DELETE` | `/api/projects/:id/scheduled_deletion`      | Cancels a project's scheduled deletion                        | `projects:write`                |
+| `GET`    | `/api/v3/projects`                          | Lists projects                                                | `projects:write`                |
+| `POST`   | `/api/v3/projects`                          | Creates a project the caller owns                             | Not open to the service account |
+| `GET`    | `/api/v3/projects/:id`                      | Reads a project                                               | `projects:write`                |
+| `PUT`    | `/api/v3/projects/:id`                      | Creates or replaces a project                                 | `projects:write`                |
+| `GET`    | `/api/provision/:id`                        | Reads a project as a [provisioning](PROVISIONING.md) document | `projects:write`                |
+| `GET`    | `/api/provision/yaml`                       | Reads a project, named by `id`, as YAML                       | `projects:write`                |
+| `POST`   | `/api/provision`                            | Applies a [provisioning](PROVISIONING.md) document            | Not open to the service account |
+| `GET`    | `/api/projects/:project_id/collections/:id` | Reads a collection                                            | `collections:write`             |
+| `PUT`    | `/api/projects/:project_id/collections/:id` | Creates or replaces a collection                              | `collections:write`             |
 
 ### Credentials
 

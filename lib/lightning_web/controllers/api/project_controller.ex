@@ -66,6 +66,10 @@ defmodule LightningWeb.API.ProjectController do
        when action == :update
 
   plug AuthorizeAction,
+       {:project_users, :delete_project}
+       when action in [:delete, :cancel_deletion]
+
+  plug AuthorizeAction,
        {:provisioning, :create_own_project}
        when action == :create
 
@@ -151,7 +155,10 @@ defmodule LightningWeb.API.ProjectController do
            Target.project(
              conn.assigns.scope,
              Request.param(conn, "id"),
-             {:project_users, :access_project}
+             [
+               {:project_users, :access_project},
+               {:project_users, :administer_project}
+             ]
            ) do
       render_project(conn, project)
     end
@@ -215,7 +222,10 @@ defmodule LightningWeb.API.ProjectController do
            Target.project_or_new(
              conn.assigns.scope,
              param,
-             {:project_users, :edit_project},
+             [
+               {:project_users, :edit_project},
+               {:project_users, :administer_project}
+             ],
              {:provisioning, :create_project}
            ),
          {:ok, body} <-
@@ -385,6 +395,62 @@ defmodule LightningWeb.API.ProjectController do
         project_user = %{user_id: user_id, role: get_field(changeset, :role)}
         {[project_user | project_users], entries, Map.put(firsts, user_id, path)}
     end
+  end
+
+  @doc """
+  Schedules a project for deletion, as its owner, a superuser or the service
+  account. Answers 204. A project already scheduled answers 409
+  `scheduled_for_deletion`: there is no immediate purge.
+  """
+  @spec delete(Plug.Conn.t(), map()) :: Plug.Conn.t() | {:error, term()}
+  def delete(conn, _params) do
+    with {:ok, project} <-
+           Target.project(conn.assigns.scope, Request.param(conn, "id"), [
+             {:project_users, :delete_project},
+             {:project_users, :administer_project}
+           ]),
+         {:ok, _project} <-
+           Projects.schedule_project_deletion(
+             project,
+             conn.assigns.current_resource
+           ) do
+      send_resp(conn, :no_content, "")
+    end
+  end
+
+  @doc """
+  Cancels a project's scheduled deletion, as a superuser or the service
+  account. Members lose access once it is scheduled, so its owner can't.
+  Answers 200 with the project, or 404 for one that isn't scheduled.
+  """
+  @spec cancel_deletion(Plug.Conn.t(), map()) ::
+          Plug.Conn.t() | {:error, term()}
+  def cancel_deletion(conn, _params) do
+    scope = conn.assigns.scope
+
+    with {:ok, project_scope} <-
+           Target.scope(scope, Request.param(conn, "id")),
+         :ok <- may_cancel(project_scope) do
+      case Projects.cancel_project_deletion(
+             project_scope.project,
+             conn.assigns.current_resource
+           ) do
+        {:ok, project} -> render_project(conn, project)
+        {:error, :not_scheduled} -> {:error, :not_found}
+        error -> error
+      end
+    end
+  end
+
+  # Cancelling is the one route that acts on a project being deleted, so the
+  # rule is asked of the project as if it were live.
+  defp may_cancel(project_scope) do
+    Permissions.permit(
+      :project_users,
+      :administer_project,
+      %{project_scope | scheduled_for_deletion?: false},
+      project_scope.project
+    )
   end
 
   defp render_project(conn, project) do

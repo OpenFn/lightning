@@ -12,6 +12,8 @@ defmodule Lightning.Projects.Audit do
       "collaborator_role_changed",
       "created",
       "dataclip_retention_period_updated",
+      "deletion_cancelled",
+      "deletion_scheduled",
       "description_updated",
       "history_retention_period_updated",
       "name_updated",
@@ -42,6 +44,18 @@ defmodule Lightning.Projects.Audit do
           Multi.insert(multi, operation(field), audit_changeset)
       end
     end)
+  end
+
+  @doc """
+  The event for a project's deletion being scheduled or cancelled, with the
+  `scheduled_deletion` before and after.
+  """
+  def deletion_event(event, %Project{} = before, %Project{} = after_, actor)
+      when event in ["deletion_scheduled", "deletion_cancelled"] do
+    event(event, before.id, actor, %{
+      before: %{scheduled_deletion: before.scheduled_deletion},
+      after: %{scheduled_deletion: after_.scheduled_deletion}
+    })
   end
 
   @doc """
