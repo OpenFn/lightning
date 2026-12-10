@@ -1,0 +1,337 @@
+[
+  {
+    "story": "PROJECT-01",
+    "line": "story",
+    "test": "PROJECT-01 story a user can create a project under a new id"
+  },
+  {
+    "story": "PROJECT-01",
+    "line": "req:1",
+    "test": "PROJECT-01 req:1 the creator becomes the new project's owner"
+  },
+  {
+    "story": "PROJECT-01",
+    "line": "cross:auth.missing_grant",
+    "test": "PROJECT-01 cross:auth.missing_grant a token without projects:write can't create a project"
+  },
+  {
+    "story": "PROJECT-02",
+    "line": "story",
+    "test": "PROJECT-02 story a viewer lists the projects they belong to, and no others"
+  },
+  {
+    "story": "PROJECT-02",
+    "line": "cross:auth.missing_grant",
+    "test": "PROJECT-02 cross:auth.missing_grant a token without projects:write can't list projects"
+  },
+  {
+    "story": "PROJECT-03",
+    "line": "story",
+    "test": "PROJECT-03 story an admin edits a project's name and description"
+  },
+  {
+    "story": "PROJECT-03",
+    "line": "scen:project.sandbox",
+    "test": "PROJECT-03 scen:project.sandbox changes stay with the sandbox; a merge does not carry them"
+  },
+  {
+    "story": "PROJECT-03",
+    "line": "cross:auth.mfa_missing",
+    "test": "PROJECT-03 cross:auth.mfa_missing an admin without MFA is refused on a project that requires it"
+  },
+  {
+    "story": "PROJECT-03",
+    "line": "cross:auth.missing_grant",
+    "test": "PROJECT-03 cross:auth.missing_grant a token without projects:write can't edit a project"
+  },
+  {
+    "story": "PROJECT-03",
+    "line": "cross:project.scheduled_for_deletion",
+    "test": "PROJECT-03 cross:project.scheduled_for_deletion an admin can't edit a project scheduled for deletion"
+  },
+  {
+    "story": "PROJECT-03",
+    "line": "cross:role.none",
+    "test": "PROJECT-03 cross:role.none a non-collaborator is refused as if the project weren't there"
+  },
+  {
+    "story": "PROJECT-04",
+    "line": "story",
+    "test": "PROJECT-04 story an admin requires MFA for a project"
+  },
+  {
+    "story": "PROJECT-04",
+    "line": "req:1",
+    "test": "PROJECT-04 req:1 collaborators without MFA are kept out until they set it up"
+  },
+  {
+    "story": "PROJECT-04",
+    "line": "scen:project.sandbox",
+    "test": "PROJECT-04 scen:project.sandbox the MFA requirement can't be changed in a sandbox"
+  },
+  {
+    "story": "PROJECT-04",
+    "line": "cross:auth.mfa_missing",
+    "test": "PROJECT-04 cross:auth.mfa_missing an admin without MFA is refused on a project that requires it"
+  },
+  {
+    "story": "PROJECT-04",
+    "line": "cross:auth.missing_grant",
+    "test": "PROJECT-04 cross:auth.missing_grant a token without projects:write can't change MFA"
+  },
+  {
+    "story": "PROJECT-04",
+    "line": "cross:project.scheduled_for_deletion",
+    "test": "PROJECT-04 cross:project.scheduled_for_deletion an admin can't change MFA on a project scheduled for deletion"
+  },
+  {
+    "story": "PROJECT-04",
+    "line": "cross:role.none",
+    "test": "PROJECT-04 cross:role.none a non-collaborator is refused as if the project weren't there"
+  },
+  {
+    "story": "PROJECT-05",
+    "line": "story",
+    "test": "PROJECT-05 story an admin allows, then denies, support-user access"
+  },
+  {
+    "story": "PROJECT-05",
+    "line": "scen:project.sandbox",
+    "test": "PROJECT-05 scen:project.sandbox support access is set separately for each sandbox"
+  },
+  {
+    "story": "PROJECT-05",
+    "line": "cross:auth.mfa_missing",
+    "test": "PROJECT-05 cross:auth.mfa_missing an admin without MFA is refused on a project that requires it"
+  },
+  {
+    "story": "PROJECT-05",
+    "line": "cross:auth.missing_grant",
+    "test": "PROJECT-05 cross:auth.missing_grant a token without projects:write can't change support access"
+  },
+  {
+    "story": "PROJECT-05",
+    "line": "cross:project.scheduled_for_deletion",
+    "test": "PROJECT-05 cross:project.scheduled_for_deletion an admin can't change support access on a project scheduled for deletion"
+  },
+  {
+    "story": "PROJECT-05",
+    "line": "cross:role.none",
+    "test": "PROJECT-05 cross:role.none a non-collaborator is refused as if the project weren't there"
+  },
+  {
+    "story": "PROJECT-06",
+    "line": "story",
+    "test": "PROJECT-06 story an admin sets a project's run concurrency"
+  },
+  {
+    "story": "PROJECT-06",
+    "line": "cross:auth.mfa_missing",
+    "test": "PROJECT-06 cross:auth.mfa_missing an admin without MFA is refused on a project that requires it"
+  },
+  {
+    "story": "PROJECT-06",
+    "line": "cross:auth.missing_grant",
+    "test": "PROJECT-06 cross:auth.missing_grant a token without projects:write can't set concurrency"
+  },
+  {
+    "story": "PROJECT-06",
+    "line": "cross:project.scheduled_for_deletion",
+    "test": "PROJECT-06 cross:project.scheduled_for_deletion an admin can't set concurrency on a project scheduled for deletion"
+  },
+  {
+    "story": "PROJECT-06",
+    "line": "cross:role.none",
+    "test": "PROJECT-06 cross:role.none a non-collaborator is refused as if the project weren't there"
+  },
+  {
+    "story": "PROJECT-07",
+    "line": "story",
+    "test": "PROJECT-07 story an admin sets a project's data retention"
+  },
+  {
+    "story": "PROJECT-07",
+    "line": "req:1",
+    "test": "PROJECT-07 req:1 history and input/output data have separate periods, and keeping no data is possible"
+  },
+  {
+    "story": "PROJECT-07",
+    "line": "cross:auth.mfa_missing",
+    "test": "PROJECT-07 cross:auth.mfa_missing an admin without MFA is refused on a project that requires it"
+  },
+  {
+    "story": "PROJECT-07",
+    "line": "cross:auth.missing_grant",
+    "test": "PROJECT-07 cross:auth.missing_grant a token without projects:write can't set retention"
+  },
+  {
+    "story": "PROJECT-07",
+    "line": "cross:project.scheduled_for_deletion",
+    "test": "PROJECT-07 cross:project.scheduled_for_deletion an admin can't set retention on a project scheduled for deletion"
+  },
+  {
+    "story": "PROJECT-07",
+    "line": "cross:role.none",
+    "test": "PROJECT-07 cross:role.none a non-collaborator is refused as if the project weren't there"
+  },
+  {
+    "story": "PROJECT-08",
+    "line": "story",
+    "test": "PROJECT-08 story a viewer turns failure alerts on, then off, for themselves"
+  },
+  {
+    "story": "PROJECT-08",
+    "line": "req:1",
+    "test": "PROJECT-08 req:1 each collaborator can only change their own failure alert setting"
+  },
+  {
+    "story": "PROJECT-08",
+    "line": "cross:auth.mfa_missing",
+    "test": "PROJECT-08 cross:auth.mfa_missing a viewer without MFA is refused on a project that requires it"
+  },
+  {
+    "story": "PROJECT-08",
+    "line": "cross:project.scheduled_for_deletion",
+    "test": "PROJECT-08 cross:project.scheduled_for_deletion a viewer can't change alerts on a project scheduled for deletion"
+  },
+  {
+    "story": "PROJECT-08",
+    "line": "cross:role.none",
+    "test": "PROJECT-08 cross:role.none a non-collaborator is refused as if the project weren't there"
+  },
+  {
+    "story": "PROJECT-09",
+    "line": "story",
+    "test": "PROJECT-09 story a viewer chooses how often they get the project's digest"
+  },
+  {
+    "story": "PROJECT-09",
+    "line": "req:1",
+    "test": "PROJECT-09 req:1 each collaborator can only change their own digest setting"
+  },
+  {
+    "story": "PROJECT-09",
+    "line": "cross:auth.mfa_missing",
+    "test": "PROJECT-09 cross:auth.mfa_missing a viewer without MFA is refused on a project that requires it"
+  },
+  {
+    "story": "PROJECT-09",
+    "line": "cross:project.scheduled_for_deletion",
+    "test": "PROJECT-09 cross:project.scheduled_for_deletion a viewer can't change their digest on a project scheduled for deletion"
+  },
+  {
+    "story": "PROJECT-09",
+    "line": "cross:role.none",
+    "test": "PROJECT-09 cross:role.none a non-collaborator is refused as if the project weren't there"
+  },
+  {
+    "story": "PROJECT-10",
+    "line": "story",
+    "test": "PROJECT-10 story a viewer downloads a project as YAML"
+  },
+  {
+    "story": "PROJECT-10",
+    "line": "cross:auth.mfa_missing",
+    "test": "PROJECT-10 cross:auth.mfa_missing a viewer without MFA is refused on a project that requires it"
+  },
+  {
+    "story": "PROJECT-10",
+    "line": "cross:auth.missing_grant",
+    "test": "PROJECT-10 cross:auth.missing_grant a token without projects:write can't download a project"
+  },
+  {
+    "story": "PROJECT-10",
+    "line": "cross:project.scheduled_for_deletion",
+    "test": "PROJECT-10 cross:project.scheduled_for_deletion a viewer can't download a project scheduled for deletion"
+  },
+  {
+    "story": "PROJECT-10",
+    "line": "cross:role.none",
+    "test": "PROJECT-10 cross:role.none a non-collaborator is refused as if the project weren't there"
+  },
+  {
+    "story": "PROJECT-11",
+    "line": "story",
+    "test": "PROJECT-11 story an admin updates a project from a provisioning document"
+  },
+  {
+    "story": "PROJECT-11",
+    "line": "req:1",
+    "test": "PROJECT-11 req:1 creating a new project needs a superuser"
+  },
+  {
+    "story": "PROJECT-11",
+    "line": "req:2",
+    "test": "PROJECT-11 req:2 workflows, channels and collections are created or updated, and records are removed only when marked for deletion"
+  },
+  {
+    "story": "PROJECT-11",
+    "line": "scen:actor.service_account",
+    "test": "PROJECT-11 scen:actor.service_account the service account is refused"
+  },
+  {
+    "story": "PROJECT-11",
+    "line": "scen:actor.superuser",
+    "test": "PROJECT-11 scen:actor.superuser a superuser can also create a new project"
+  },
+  {
+    "story": "PROJECT-11",
+    "line": "cross:auth.mfa_missing",
+    "test": "PROJECT-11 cross:auth.mfa_missing an admin without MFA is refused on a project that requires it"
+  },
+  {
+    "story": "PROJECT-11",
+    "line": "cross:auth.missing_grant",
+    "test": "PROJECT-11 cross:auth.missing_grant a token without projects:write can't deploy"
+  },
+  {
+    "story": "PROJECT-11",
+    "line": "cross:project.scheduled_for_deletion",
+    "test": "PROJECT-11 cross:project.scheduled_for_deletion an admin can't deploy to a project scheduled for deletion"
+  },
+  {
+    "story": "PROJECT-11",
+    "line": "cross:role.none",
+    "test": "PROJECT-11 cross:role.none a non-collaborator is refused as if the project weren't there"
+  },
+  {
+    "story": "PROJECT-12",
+    "line": "story",
+    "test": "PROJECT-12 story an owner deletes a project"
+  },
+  {
+    "story": "PROJECT-12",
+    "line": "req:1",
+    "test": "PROJECT-12 req:1 deletion is scheduled; collaborators lose access and triggers stop at once"
+  },
+  {
+    "story": "PROJECT-12",
+    "line": "req:2",
+    "test": "PROJECT-12 req:2 every collaborator is emailed"
+  },
+  {
+    "story": "PROJECT-12",
+    "line": "scen:project.sandbox",
+    "test": "PROJECT-12 scen:project.sandbox deleting a sandbox is immediate and takes its own sandboxes"
+  },
+  {
+    "story": "PROJECT-12",
+    "line": "cross:auth.mfa_missing",
+    "test": "PROJECT-12 cross:auth.mfa_missing an owner without MFA is refused on a project that requires it"
+  },
+  {
+    "story": "PROJECT-12",
+    "line": "cross:auth.missing_grant",
+    "test": "PROJECT-12 cross:auth.missing_grant a token without projects:write can't delete a project"
+  },
+  {
+    "story": "PROJECT-12",
+    "line": "cross:project.scheduled_for_deletion",
+    "test": "PROJECT-12 cross:project.scheduled_for_deletion deleting a project already scheduled answers 409"
+  },
+  {
+    "story": "PROJECT-12",
+    "line": "cross:role.none",
+    "test": "PROJECT-12 cross:role.none a non-collaborator is refused as if the project weren't there"
+  }
+]
