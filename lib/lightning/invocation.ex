@@ -143,6 +143,43 @@ defmodule Lightning.Invocation do
     }
   end
 
+  @doc """
+  The id of the project the dataclip `id` belongs to, or `{:error, :not_found}`.
+  """
+  @spec get_dataclip_project_id(Ecto.UUID.t()) ::
+          {:ok, Ecto.UUID.t()} | {:error, :not_found}
+  def get_dataclip_project_id(id) do
+    from(d in Dataclip, where: d.id == ^id, select: d.project_id)
+    |> Repo.fetch_one()
+  end
+
+  @doc """
+  The dataclip `id` in the project `project_id`, with its body decoded and the
+  values of the credentials and webhook auth methods that touched it masked,
+  as `Lightning.DataclipScrubber.scrub_dataclip_body!/1` masks them. A wiped
+  dataclip has a `nil` body.
+  """
+  @spec get_scrubbed_dataclip_for_project(Ecto.UUID.t(), Ecto.UUID.t()) ::
+          {:ok, map()} | {:error, :not_found}
+  def get_scrubbed_dataclip_for_project(project_id, id) do
+    with {:ok, dataclip} <-
+           from(d in Dataclip,
+             where: d.id == ^id and d.project_id == ^project_id
+           )
+           |> Repo.fetch_one() do
+      %{body_json: body_json, type: type} = get_dataclip_with_body!(id)
+
+      body =
+        Lightning.DataclipScrubber.scrub_dataclip_term!(%{
+          body: body_json && Jason.decode!(body_json),
+          type: type,
+          id: id
+        })
+
+      {:ok, Map.put(dataclip, :body, body)}
+    end
+  end
+
   @spec get_dataclip_for_run(run_id :: Ecto.UUID.t()) ::
           Dataclip.t() | nil
   def get_dataclip_for_run(run_id) do

@@ -145,6 +145,42 @@ defmodule LightningWeb.API.RunController do
     end
   end
 
+  @doc """
+  Lists a run's steps in the order they ran, to a caller who may access its
+  project. `job_id` narrows them to one job's steps.
+
+  Who learns that an id names no run is decided as on `show/2`. A `job_id`
+  that isn't a UUID is 400 `invalid_parameter`, asked only once the caller is
+  permitted.
+
+  ## Examples
+
+      GET /api/runs/a1b2c3d4-5e6f-7a8b-9c0d-1e2f3a4b5c6d/steps
+      GET /api/runs/a1b2c3d4-.../steps?job_id=a1b2c3d4-...
+  """
+  @spec steps(Plug.Conn.t(), map()) :: Plug.Conn.t() | {:error, term()}
+  def steps(conn, params) do
+    with {:ok, run} <-
+           Target.in_project_of(
+             conn.assigns.scope,
+             Request.param(conn, "id"),
+             {:project_users, :access_project},
+             &Runs.get_project_id/1,
+             &Runs.get_for_project/2
+           ),
+         {:ok, job_id} <- job_id(conn, params) do
+      render(conn, "steps.json",
+        steps: Runs.list_steps(run.id, job_id),
+        conn: conn
+      )
+    end
+  end
+
+  defp job_id(_conn, params) when not is_map_key(params, "job_id"),
+    do: {:ok, nil}
+
+  defp job_id(conn, _params), do: Request.id(Request.param(conn, "job_id"))
+
   defp list(project_or_scope, conn, params, filters) do
     page =
       Runs.paginate_runs_for(project_or_scope, filters, Filters.page(params))

@@ -233,6 +233,8 @@ lines at the top level.
 | `GET`   | `/api/runs`                                 | Lists runs across projects                                      | `projects:write` |
 | `GET`   | `/api/runs/:id`                             | Reads a run                                                     | `projects:write` |
 | `GET`   | `/api/log_lines`                            | Lists log lines                                                 | `projects:write` |
+| `GET`   | `/api/runs/:id/steps`                       | Lists a run's steps                                             | `projects:write` |
+| `GET`   | `/api/dataclips/:id`                        | Reads a dataclip, with credential values masked                 | `projects:write` |
 
 ### Lightning's web app
 

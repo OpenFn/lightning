@@ -170,6 +170,9 @@ defmodule LightningWeb.Router do
     resources "/work_orders", API.WorkOrdersController, only: [:index, :show]
     resources "/runs", API.RunController, only: [:index, :show]
     resources "/log_lines", API.LogLinesController, only: [:index]
+
+    get "/runs/:id/steps", API.RunController, :steps
+    get "/dataclips/:id", API.DataclipController, :show
   end
 
   scope "/api", LightningWeb, as: :api do

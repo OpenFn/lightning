@@ -104,6 +104,26 @@ defmodule Lightning.Runs do
   end
 
   @doc """
+  The steps of the run `run_id`, in the order they ran, optionally only those
+  of the job `job_id`.
+  """
+  @spec list_steps(Ecto.UUID.t(), Ecto.UUID.t() | nil) :: [
+          Lightning.Invocation.Step.t()
+        ]
+  def list_steps(run_id, job_id \\ nil) do
+    from(s in Lightning.Invocation.Step,
+      join: rs in Lightning.RunStep,
+      on: rs.step_id == s.id,
+      where: rs.run_id == ^run_id,
+      order_by: [asc: s.started_at, asc: s.inserted_at, asc: s.id]
+    )
+    |> then(fn query ->
+      if job_id, do: where(query, [s], s.job_id == ^job_id), else: query
+    end)
+    |> Repo.all()
+  end
+
+  @doc """
   Get a run by id, preloading the snapshot and its credential.
   """
   @spec get_for_worker(Ecto.UUID.t()) :: Run.t() | nil
