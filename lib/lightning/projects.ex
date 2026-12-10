@@ -1009,6 +1009,68 @@ defmodule Lightning.Projects do
   end
 
   @doc """
+  Creates a project from `document`, a provisioning document of an existing
+  project, owned by `user` and named by `attrs` (`"name"`, `"description"`).
+
+  Every id in the document is replaced, so nothing is shared with the original.
+  Its workflows, jobs, triggers and edges are copied, every trigger disabled.
+  Credentials, collections and channels are not: a job's credential is left
+  unset, since credentials belong to their owners, not to the project.
+  """
+  @spec copy_project(map(), User.t(), map()) ::
+          {:ok, Project.t()} | {:error, term()}
+  def copy_project(document, %User{} = user, attrs) do
+    document =
+      document
+      |> Jason.encode!()
+      |> Jason.decode!()
+      |> Map.drop(["project_credentials", "collections", "channels"])
+      |> Map.update("workflows", [], fn workflows ->
+        Enum.map(workflows, &strip_workflow/1)
+      end)
+      |> Jason.encode!()
+      |> replace_uuids()
+      |> Jason.decode!()
+      |> Map.take(["id", "workflows", "retention_policy", "requires_mfa"])
+      |> Map.merge(Map.take(attrs, ["name", "description"]))
+
+    Lightning.Projects.Provisioner.import_document(%Project{}, user, document)
+  end
+
+  defp strip_workflow(workflow) do
+    workflow
+    |> Map.drop([
+      "lock_version",
+      "deleted_at",
+      "inserted_at",
+      "updated_at",
+      "version_history"
+    ])
+    |> Map.update("jobs", [], fn jobs ->
+      Enum.map(
+        jobs,
+        &Map.drop(&1, ["project_credential_id", "keychain_credential_id"])
+      )
+    end)
+    |> Map.update("triggers", [], fn triggers ->
+      Enum.map(triggers, &Map.put(&1, "enabled", false))
+    end)
+  end
+
+  @uuid ~r/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/
+
+  defp replace_uuids(text) do
+    mapping =
+      @uuid
+      |> Regex.scan(text)
+      |> List.flatten()
+      |> Enum.uniq()
+      |> Map.new(&{&1, Ecto.UUID.generate()})
+
+    Regex.replace(@uuid, text, &Map.fetch!(mapping, &1))
+  end
+
+  @doc """
   The membership `id` names in the project `project_id`, for
   `LightningWeb.API.Target.in_project/5`.
   """

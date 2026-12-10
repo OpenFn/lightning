@@ -4,6 +4,10 @@ defmodule LightningWeb.API.V3.Sandboxes.MergingTest do
   import Lightning.Factories
   import LightningWeb.API.ProblemHelpers
   import LightningWeb.ApiProjectsHelpers
+  import Lightning.GithubHelpers
+  import Mox
+
+  setup :verify_on_exit!
 
   alias Lightning.Projects.Project
   alias Lightning.Projects.Sandboxes
@@ -118,6 +122,23 @@ defmodule LightningWeb.API.V3.Sandboxes.MergingTest do
 
       assert json_response(conn, 200)
       assert Repo.get_by(Workflow, project_id: parent.id, name: "Beta")
+    end
+  end
+
+  describe "merging into a GitHub-connected target" do
+    test "the target is pushed to its repo before and after the merge",
+         %{conn: conn, parent: parent, sandbox: sandbox} do
+      repo_connection = insert(:project_repo_connection, project: parent)
+
+      for _push <- 1..2 do
+        expect_create_installation_token(repo_connection.github_installation_id)
+        expect_get_repo(repo_connection.repo)
+        expect_create_workflow_dispatch(repo_connection.repo, "openfn-pull.yml")
+      end
+
+      conn = merge(conn, sandbox, %{"target_project_id" => parent.id})
+
+      assert json_response(conn, 200)["data"]["id"] == parent.id
     end
   end
 

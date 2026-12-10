@@ -73,6 +73,10 @@ defmodule LightningWeb.API.ProjectController do
        {:project_users, :delete_project}
        when action == :delete
 
+  plug AuthorizeAction,
+       {:project_users, :copy_project}
+       when action == :copy
+
   @accepted [:name, :description, :members]
   @member_types %{email: :string, role: ProjectUser.RolesEnum}
 
@@ -291,6 +295,78 @@ defmodule LightningWeb.API.ProjectController do
       end
     end
   end
+
+  @doc """
+  Copies a project into a new one the caller owns; only the owner of the
+  original may, and only a person. Only `/api/v3` routes to it.
+
+  The body is an optional `projects` resource document whose attributes name
+  the copy (`name`, by default the original's with "-copy") and describe it
+  (`description`, by default the original's). Workflows come across with every
+  trigger disabled; credentials, collections and channels don't. Answers 201
+  with the new project, and its URL in `location`.
+  """
+  @spec copy(Plug.Conn.t(), map()) :: Plug.Conn.t() | {:error, term()}
+  def copy(conn, _params) do
+    with :ok <- refuse_service_account(conn),
+         {:ok, project} <-
+           Target.project(
+             conn.assigns.scope,
+             Request.param(conn, "project_id"),
+             {:project_users, :copy_project}
+           ),
+         {:ok, body} <- copy_body(conn),
+         attrs =
+           Map.merge(
+             %{
+               "name" => project.name <> "-copy",
+               "description" => project.description
+             },
+             body.attributes
+           ),
+         changeset = Project.changeset(%Project{}, attrs),
+         :ok <-
+           Errors.refuse(
+             body.entries ++ from_changeset(changeset, body.attributes_under)
+           ),
+         document =
+           project
+           |> Lightning.Projects.Provisioner.preload_dependencies()
+           |> LightningWeb.API.ProvisioningJSON.as_json(),
+         {:ok, copy} <-
+           Projects.copy_project(document, conn.assigns.current_resource, attrs) do
+      conn
+      |> put_status(:created)
+      |> put_resp_header("location", ~p"/api/v3/projects/#{copy}")
+      |> render_project(copy)
+    else
+      {:error, %Ecto.Changeset{} = changeset} ->
+        {:error, problem(changeset, [:data, :attributes])}
+
+      error ->
+        error
+    end
+  end
+
+  defp refuse_service_account(%{assigns: %{current_resource: %Accounts.User{}}}),
+    do: :ok
+
+  defp refuse_service_account(_conn), do: {:error, :forbidden}
+
+  # The body is optional: with none, the copy takes the original's names.
+  defp copy_body(%{body_params: params}) when params == %{} do
+    {:ok,
+     %Request.Body{
+       attributes: %{},
+       meta: %{},
+       attributes_under: [:data, :attributes],
+       meta_under: [:meta],
+       entries: []
+     }}
+  end
+
+  defp copy_body(conn),
+    do: Request.document(conn, "projects", attributes: [:name, :description])
 
   defp replace(conn, project, fields, entries, under) do
     changeset = Project.changeset(project, fields)
