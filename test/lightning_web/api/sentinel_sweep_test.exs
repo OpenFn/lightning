@@ -104,6 +104,15 @@ defmodule LightningWeb.API.SentinelSweepTest do
     }
   }
 
+  @ai_session_paths [
+    "/api/projects/:project_id/ai_sessions",
+    "/api/ai_sessions/:id",
+    "/api/ai_sessions/:id/messages",
+    "/api/ai_sessions/:id/messages/:message_id/retries",
+    "/api/ai_sessions/:id/messages/:message_id/applied_changes",
+    "/api/ai_sessions/:id/applied_changes/:applied_change_id"
+  ]
+
   # Lightning's own app signs in and out here, reading the session cookie
   # itself. The sweep's requests don't come from Lightning's pages, so a
   # session cookie counts for nothing: signing in is refused, so another site
@@ -303,6 +312,13 @@ defmodule LightningWeb.API.SentinelSweepTest do
   defp expected(%{path: path}, attempt)
        when path in ["/api/users", "/api/users/:id"] and
               attempt in [:planted, :array],
+       do: @forbidden
+
+  # The AI assistant's routes take only Lightning's own session token, so a
+  # member's personal token is refused before the action reads an id or a
+  # body.
+  defp expected(%{path: path}, attempt)
+       when path in @ai_session_paths and attempt in [:planted, :array],
        do: @forbidden
 
   defp expected(%{pipeline: [:session_api], verb: verb, path: path}, _attempt),

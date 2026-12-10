@@ -236,16 +236,16 @@ lines at the top level.
 
 ### Lightning's web app
 
-| Method   | Path                                                               | What it does                         | Token grant        |
-| -------- | ------------------------------------------------------------------ | ------------------------------------ | ------------------ |
-| `GET`    | `/api/ai_assistant/sessions`                                       | Lists AI assistant sessions          | Session only       |
-| `GET`    | `/api/projects/:project_id/workflows/:workflow_id/health/outcomes` | Workflow health: run outcomes        | Session only       |
-| `GET`    | `/api/projects/:project_id/workflows/:workflow_id/health/failures` | Workflow health: failures            | Session only       |
-| `GET`    | `/api/projects/:project_id/workflows/:workflow_id/health/runs`     | Workflow health: runs                | Session only       |
-| `GET`    | `/api/projects/:project_id/ai_sessions`                            | Lists a project's AI sessions        | Session token only |
-| `POST`   | `/api/projects/:project_id/ai_sessions`                            | Starts an AI session                 | Session token only |
-| `GET`    | `/api/ai_sessions/:id`                                             | Reads an AI session and its messages | Session token only |
-| `POST`   | `/api/ai_sessions/:id/messages`                                    | Sends a message to the AI assistant  | Session token only |
-| `POST`   | `/api/ai_sessions/:id/messages/:message_id/retries`                | Retries a failed AI message          | Session token only |
-| `POST`   | `/api/ai_sessions/:id/messages/:message_id/applied_changes`        | Applies an AI suggestion to a job    | Session token only |
-| `DELETE` | `/api/ai_sessions/:id/applied_changes/:applied_change_id`          | Reverts an applied AI suggestion     | Session token only |
+| Method   | Path                                                               | What it does                         | Token grant  |
+| -------- | ------------------------------------------------------------------ | ------------------------------------ | ------------ |
+| `GET`    | `/api/ai_assistant/sessions`                                       | Lists AI assistant sessions          | Session only |
+| `GET`    | `/api/projects/:project_id/workflows/:workflow_id/health/outcomes` | Workflow health: run outcomes        | Session only |
+| `GET`    | `/api/projects/:project_id/workflows/:workflow_id/health/failures` | Workflow health: failures            | Session only |
+| `GET`    | `/api/projects/:project_id/workflows/:workflow_id/health/runs`     | Workflow health: runs                | Session only |
+| `GET`    | `/api/projects/:project_id/ai_sessions`                            | Lists a project's AI sessions        | Session only |
+| `POST`   | `/api/projects/:project_id/ai_sessions`                            | Starts an AI session                 | Session only |
+| `GET`    | `/api/ai_sessions/:id`                                             | Reads an AI session and its messages | Session only |
+| `POST`   | `/api/ai_sessions/:id/messages`                                    | Sends a message to the AI assistant  | Session only |
+| `POST`   | `/api/ai_sessions/:id/messages/:message_id/retries`                | Retries a failed AI message          | Session only |
+| `POST`   | `/api/ai_sessions/:id/messages/:message_id/applied_changes`        | Applies an AI suggestion to a job    | Session only |
+| `DELETE` | `/api/ai_sessions/:id/applied_changes/:applied_change_id`          | Reverts an applied AI suggestion     | Session only |
