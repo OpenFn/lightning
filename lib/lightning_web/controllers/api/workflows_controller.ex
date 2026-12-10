@@ -91,6 +91,7 @@ defmodule LightningWeb.API.WorkflowsController do
   alias LightningWeb.API.Errors
   alias LightningWeb.API.FallbackController
   alias LightningWeb.API.Filters
+  alias LightningWeb.API.Problem
   alias LightningWeb.API.Request
   alias LightningWeb.API.Target
   alias LightningWeb.API.Version
@@ -535,6 +536,134 @@ defmodule LightningWeb.API.WorkflowsController do
       other ->
         other
     end)
+  end
+
+  @doc """
+  Saves a workflow and pushes the project to its connected GitHub repo, for an
+  editor. Only `/api/v3` routes to it.
+
+  Takes `{"data": {"type": "github-syncs", "attributes": {"commit_message":
+  "...", "workflow": {...}}}}`. `commit_message` is required. `workflow` is
+  optional: changes to save first, in the shape v2's `PATCH` on the workflow
+  takes (`name`, `jobs`, `triggers`, `edges`, ...). Without it the workflow as
+  saved is pushed.
+
+  Refusals after permission, in order: a workflow open in the editor, when
+  there are changes to save, is 409 `being_edited`; an instance without GitHub
+  is 501 `not_implemented`; a project with no repo connection is 409
+  `not_connected`; a refused body is 422; a sync the plan refuses is 402; a
+  sync GitHub refuses is 502 `github_sync_failed`, with the changes already
+  saved. Answers 202 with the saved workflow: GitHub commits it from the
+  Action the sync starts.
+
+      POST /api/v3/projects/a1b2c3d4-.../workflows/e5f6a7b8-.../github_syncs
+  """
+  @spec github_sync(Plug.Conn.t(), map()) :: Plug.Conn.t() | {:error, term()}
+  def github_sync(conn, _params) do
+    with {:ok, workflow} <-
+           Target.in_project(
+             conn.assigns.scope,
+             Request.param(conn, "project_id"),
+             {:project_users, :initiate_github_sync},
+             Request.param(conn, "id"),
+             &Workflows.get_workflow_for_project(&1, &2,
+               include: [:edges, :jobs, :triggers]
+             )
+           ),
+         {:ok, body} <-
+           Request.document(conn, "github-syncs",
+             attributes: [:commit_message, :workflow]
+           ),
+         changes = body.attributes["workflow"],
+         :ok <- if(changes, do: refuse_being_edited(workflow), else: :ok),
+         :ok <- github_enabled(),
+         {:ok, repo_connection} <- repo_connection(workflow.project_id),
+         :ok <- Errors.refuse(body.entries ++ sync_body_entries(body)),
+         {:ok, workflow} <- save_changes(workflow, changes, conn, body),
+         :ok <-
+           push_to_github(repo_connection, body.attributes["commit_message"]) do
+      conn
+      |> put_status(:accepted)
+      |> render("show.json", workflow: workflow, conn: conn)
+    end
+  end
+
+  defp github_enabled do
+    if Lightning.VersionControl.github_enabled?(),
+      do: :ok,
+      else: {:error, Problem.new(:not_implemented)}
+  end
+
+  defp repo_connection(project_id) do
+    case Lightning.VersionControl.get_repo_connection_for_project(project_id) do
+      nil -> {:error, Problem.new(:not_connected)}
+      repo_connection -> {:ok, repo_connection}
+    end
+  end
+
+  defp sync_body_entries(%{attributes: attributes}) do
+    message_entries =
+      case attributes["commit_message"] do
+        message when is_binary(message) and message != "" ->
+          []
+
+        nil ->
+          [
+            Errors.entry(
+              [:data, :attributes, :commit_message],
+              {"can't be blank", code: :required}
+            )
+          ]
+
+        _other ->
+          [
+            Errors.entry(
+              [:data, :attributes, :commit_message],
+              {"is invalid", code: :type}
+            )
+          ]
+      end
+
+    workflow_entries =
+      case attributes["workflow"] do
+        nil ->
+          []
+
+        changes when is_map(changes) ->
+          []
+
+        _other ->
+          [
+            Errors.entry(
+              [:data, :attributes, :workflow],
+              {"is invalid", code: :type}
+            )
+          ]
+      end
+
+    message_entries ++ workflow_entries
+  end
+
+  defp save_changes(workflow, nil, _conn, _body), do: {:ok, workflow}
+
+  defp save_changes(workflow, changes, conn, body) do
+    workflow
+    |> Workflows.change_workflow(changes)
+    |> save(conn.assigns.current_resource)
+    |> under_attributes(body.attributes_under ++ [:workflow])
+  end
+
+  defp push_to_github(repo_connection, message) do
+    case Lightning.VersionControl.initiate_sync(repo_connection, message) do
+      :ok ->
+        :ok
+
+      {:error, %Lightning.Extensions.Message{} = message} ->
+        {:error, :github_sync, message}
+
+      {:error, _github} ->
+        {:error, Problem.new(:github_sync_failed)}
+    end
   end
 
   defp render_created(conn, workflow) do

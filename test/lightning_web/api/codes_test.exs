@@ -61,6 +61,7 @@ defmodule LightningWeb.API.CodesTest do
       in_use: {409, "This has been used by runs and cannot be deleted."},
       protected_member: {409, "This member cannot be removed."},
       not_a_sandbox: {409, "Only a sandbox can do this."},
+      not_connected: {409, "This project is not connected to GitHub."},
       target_diverged:
         {409,
          "The target changed since the sandbox was made. Send meta.allow_diverged to merge anyway."},
@@ -77,6 +78,7 @@ defmodule LightningWeb.API.CodesTest do
       internal: {500, "Something went wrong."},
       not_implemented: {501, "This is not available on this instance."},
       bad_gateway: {502, "The channel could not reach its destination."},
+      github_sync_failed: {502, "GitHub did not accept the sync."},
       service_unavailable: {503, "Try again shortly."},
       not_ready: {503, "This is not ready yet. Try again shortly."},
       timeout: {504, "The workflow did not finish in time."}

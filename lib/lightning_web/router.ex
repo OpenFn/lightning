@@ -232,6 +232,10 @@ defmodule LightningWeb.Router do
          API.WorkflowsController,
          :copy
 
+    post "/projects/:project_id/workflows/:id/github_syncs",
+         API.WorkflowsController,
+         :github_sync
+
     get "/projects/:project_id/collections/:id", API.CollectionController, :show
 
     put "/projects/:project_id/collections/:id",
