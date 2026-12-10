@@ -105,7 +105,11 @@ defmodule LightningWeb.API.V3.WorkflowJSON do
           :custom_path,
           :webhook_reply,
           :webhook_response_config
-        ]),
+        ])
+        |> Map.put(
+          :webhook_url,
+          LightningWeb.API.WorkflowsJSON.webhook_url(trigger, trigger.project_id)
+        ),
       relationships: %{
         cron_cursor_job: to_one("jobs", trigger.cron_cursor_job_id)
       }

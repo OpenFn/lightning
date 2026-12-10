@@ -77,6 +77,42 @@ defmodule Lightning.Workflows.WebhookAuthMethod do
     |> validate_required([:name])
   end
 
+  @doc """
+  A replace through the API: `name` changes, and a `basic` method's
+  `password`; `auth_type` and `username` must stay as they are.
+  """
+  def replace_changeset(struct, params) do
+    fields =
+      if struct.auth_type == :basic, do: [:name, :password], else: [:name]
+
+    struct
+    |> cast(params, fields)
+    |> validate_required([:name])
+    |> validate_length(:password, min: 8, max: 72)
+    |> validate_unchanged(
+      params,
+      "auth_type",
+      :auth_type,
+      to_string(struct.auth_type)
+    )
+    |> validate_unchanged(params, "username", :username, struct.username)
+    |> unique_constraint(
+      :name,
+      name: "webhook_auth_methods_name_project_id_index",
+      message: "must be unique within the project"
+    )
+  end
+
+  defp validate_unchanged(changeset, params, key, field, current) do
+    case Map.fetch(params, key) do
+      {:ok, value} when value != current ->
+        add_error(changeset, field, "can't be changed", code: :not_allowed)
+
+      _same_or_absent ->
+        changeset
+    end
+  end
+
   defp validate_auth_fields(changeset) do
     case get_field(changeset, :auth_type) do
       :basic ->

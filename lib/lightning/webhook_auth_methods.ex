@@ -472,6 +472,141 @@ defmodule Lightning.WebhookAuthMethods do
   end
 
   @doc """
+  A page of the project's auth methods by name, those scheduled for deletion
+  left out, each with its triggers.
+  """
+  @spec paginate_for_project(Ecto.UUID.t(), keyword()) :: Scrivener.Page.t()
+  def paginate_for_project(project_id, page) do
+    WebhookAuthMethod
+    |> where(project_id: ^project_id)
+    |> where([wam], is_nil(wam.scheduled_deletion))
+    |> order_by([wam], asc: wam.name, asc: wam.id)
+    |> preload(:triggers)
+    |> Repo.paginate(page)
+  end
+
+  @doc """
+  The project's auth method with this id, with its triggers, or
+  `{:error, :not_found}`. One scheduled for deletion is
+  `{:error, :scheduled_for_deletion}`.
+  """
+  @spec fetch_for_project(Ecto.UUID.t(), Ecto.UUID.t()) ::
+          {:ok, WebhookAuthMethod.t()}
+          | {:error, :not_found | :scheduled_for_deletion}
+  def fetch_for_project(project_id, id) do
+    case Repo.get_by(WebhookAuthMethod, id: id, project_id: project_id) do
+      nil -> {:error, :not_found}
+      %{scheduled_deletion: %DateTime{}} -> {:error, :scheduled_for_deletion}
+      method -> {:ok, Repo.preload(method, :triggers)}
+    end
+  end
+
+  @doc """
+  Creates the auth method under `id` in the project, or replaces the one there.
+
+  On create, `attrs` may carry `name`, `auth_type`, `username` and `password`;
+  the project comes from `project_id` and Lightning generates an `api` key. On
+  replace, `name` and a `basic` method's `password` change; `auth_type` and
+  `username` can't, and a `password` left out is kept. An id another project's
+  method holds is `{:error, :id_taken}`.
+  """
+  @spec put_auth_method(Ecto.UUID.t(), Ecto.UUID.t(), map(), actor: User.t()) ::
+          {:ok, :created | :updated, WebhookAuthMethod.t()}
+          | {:error, Ecto.Changeset.t() | :id_taken | :scheduled_for_deletion}
+  def put_auth_method(project_id, id, attrs, actor: %User{} = user) do
+    case Repo.get(WebhookAuthMethod, id) do
+      nil ->
+        attrs =
+          attrs
+          |> Map.take(["name", "auth_type", "username", "password"])
+          |> Map.put("project_id", project_id)
+
+        changeset =
+          WebhookAuthMethod.changeset(%WebhookAuthMethod{id: id}, attrs)
+
+        Multi.new()
+        |> Multi.insert(:auth_method, changeset)
+        |> Multi.insert(:audit, fn %{auth_method: auth_method} ->
+          WebhookAuthMethodAudit.event(
+            "created",
+            auth_method.id,
+            user,
+            changeset
+          )
+        end)
+        |> run(:created)
+
+      %WebhookAuthMethod{project_id: ^project_id, scheduled_deletion: nil} =
+          method ->
+        changeset = WebhookAuthMethod.replace_changeset(method, attrs)
+
+        if changeset.changes == %{} and changeset.valid? do
+          {:ok, :updated, Repo.preload(method, :triggers)}
+        else
+          Multi.new()
+          |> Multi.update(:auth_method, changeset)
+          |> Multi.insert(:audit, fn %{auth_method: auth_method} ->
+            WebhookAuthMethodAudit.event(
+              "updated",
+              auth_method.id,
+              user,
+              changeset
+            )
+          end)
+          |> run(:updated)
+        end
+
+      %WebhookAuthMethod{project_id: ^project_id} ->
+        {:error, :scheduled_for_deletion}
+
+      _elsewhere ->
+        {:error, :id_taken}
+    end
+  end
+
+  @doc """
+  The webhook trigger with this id in the project, its workflow not deleted,
+  or `{:error, :not_found}`.
+  """
+  @spec fetch_trigger_for_project(Ecto.UUID.t(), Ecto.UUID.t()) ::
+          {:ok, Trigger.t()} | {:error, :not_found}
+  def fetch_trigger_for_project(project_id, trigger_id) do
+    from(t in Trigger,
+      join: w in assoc(t, :workflow),
+      where:
+        t.id == ^trigger_id and w.project_id == ^project_id and
+          is_nil(w.deleted_at) and t.type == :webhook
+    )
+    |> Repo.one()
+    |> case do
+      nil -> {:error, :not_found}
+      trigger -> {:ok, trigger}
+    end
+  end
+
+  @doc """
+  The project's auth methods among `ids`, those scheduled for deletion left
+  out.
+  """
+  @spec list_by_ids(Ecto.UUID.t(), [Ecto.UUID.t()]) :: [WebhookAuthMethod.t()]
+  def list_by_ids(project_id, ids) do
+    WebhookAuthMethod
+    |> where([wam], wam.project_id == ^project_id and wam.id in ^ids)
+    |> where([wam], is_nil(wam.scheduled_deletion))
+    |> Repo.all()
+  end
+
+  defp run(multi, outcome) do
+    case Repo.transaction(multi) do
+      {:ok, %{auth_method: auth_method}} ->
+        {:ok, outcome, Repo.preload(auth_method, :triggers, force: true)}
+
+      {:error, :auth_method, changeset, _changes} ->
+        {:error, changeset}
+    end
+  end
+
+  @doc """
   Retrieves a list of `WebhookAuthMethod`s associated with the specified `Trigger`.
 
   This function filters out `WebhookAuthMethod`s that are scheduled for deletion, ensuring that only active methods are returned.

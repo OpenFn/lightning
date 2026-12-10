@@ -226,6 +226,33 @@ defmodule Lightning.Workflows.Snapshot do
   end
 
   @doc """
+  A page of a workflow's snapshots, newest first. `page` is Scrivener's
+  `page` and `page_size`.
+  """
+  @spec paginate_for(Ecto.UUID.t(), keyword()) :: Scrivener.Page.t()
+  def paginate_for(workflow_id, page) do
+    from(s in __MODULE__,
+      where: s.workflow_id == ^workflow_id,
+      order_by: [desc: s.lock_version, desc: s.inserted_at]
+    )
+    |> Repo.paginate(page)
+  end
+
+  @doc """
+  The snapshot with this id, if it is one of the workflow's.
+  """
+  @spec get_for_workflow(Ecto.UUID.t(), Ecto.UUID.t()) ::
+          {:ok, t()} | {:error, :not_found}
+  def get_for_workflow(workflow_id, id) do
+    from(s in __MODULE__, where: s.workflow_id == ^workflow_id and s.id == ^id)
+    |> Repo.one()
+    |> case do
+      nil -> {:error, :not_found}
+      snapshot -> {:ok, snapshot}
+    end
+  end
+
+  @doc """
   Gets snapshots by id, scoped to a project via each snapshot's workflow.
 
   Only snapshots whose workflow belongs to `project_id` are returned, so this

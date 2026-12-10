@@ -145,7 +145,21 @@ defmodule LightningWeb.Router do
       resources "/credentials", API.CredentialController, only: [:index]
 
       resources "/workflows", API.WorkflowsController,
-        only: [:index, :show, :create, :update]
+        only: [:index, :show, :create, :update, :delete]
+
+      post "/workflows/:id/copies", API.WorkflowsController, :copy
+      get "/workflows/:id/yaml", API.WorkflowsController, :export_yaml
+
+      resources "/webhook_auth_methods", API.WebhookAuthMethodsController,
+        only: [:index, :show, :delete]
+
+      put "/webhook_auth_methods/:id",
+          API.WebhookAuthMethodsController,
+          :update
+
+      put "/triggers/:id/webhook_auth_methods",
+          API.WebhookAuthMethodsController,
+          :put_trigger_methods
 
       resources "/jobs", API.JobController, only: [:index, :show]
       resources "/work_orders", API.WorkOrdersController, only: [:index, :show]
@@ -166,6 +180,14 @@ defmodule LightningWeb.Router do
         :update
 
     resources "/workflows", API.WorkflowsController, only: [:index, :show]
+    get "/workflows/:id/snapshots", API.WorkflowsController, :snapshots
+
+    get "/workflows/:id/snapshots/:snapshot_id",
+        API.WorkflowsController,
+        :snapshot
+
+    put "/workflows/:id/template", API.WorkflowsController, :publish_template
+    get "/workflow_templates", API.WorkflowTemplatesController, :index
     resources "/jobs", API.JobController, only: [:index, :show]
     resources "/work_orders", API.WorkOrdersController, only: [:index, :show]
     resources "/runs", API.RunController, only: [:index, :show]

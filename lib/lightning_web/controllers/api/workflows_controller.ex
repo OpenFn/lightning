@@ -87,10 +87,17 @@ defmodule LightningWeb.API.WorkflowsController do
   alias Lightning.Workflows.GraphRules
   alias Lightning.Workflows.Presence
   alias Lightning.Workflows.Workflow
+  alias Lightning.Workflows.Snapshot
   alias Lightning.Workflows.WorkflowUsageLimiter
+  alias Lightning.Workflows.YamlFormat.V2
+  alias Lightning.Workflows.YamlFormat.V2Import
+  alias Lightning.WorkflowTemplates
   alias LightningWeb.API.Errors
   alias LightningWeb.API.FallbackController
   alias LightningWeb.API.Filters
+  alias LightningWeb.API.Helpers
+  alias LightningWeb.API.Problem
+  alias LightningWeb.API.WorkflowTemplatesJSON
   alias LightningWeb.API.Request
   alias LightningWeb.API.Target
   alias LightningWeb.API.Version
@@ -198,10 +205,11 @@ defmodule LightningWeb.API.WorkflowsController do
              {:project_users, :create_workflow}
            ),
          :ok <- Request.check_object(body),
+         {:ok, attrs} <- expand_source(body, project.id),
          {:ok, workflow} <-
            %Workflow{}
            |> Workflow.changeset(
-             body
+             attrs
              |> remap_client_ids()
              |> Map.put("project_id", project.id)
            )
@@ -212,6 +220,372 @@ defmodule LightningWeb.API.WorkflowsController do
       |> json(%{workflow: WorkflowsJSON.workflow(workflow)})
     end
   end
+
+  @doc """
+  Marks a workflow deleted. Its triggers are disabled and unbound at once; its
+  history stays. A workflow open in the editor answers 409 `being_edited`.
+
+  ## Examples
+
+      DELETE /api/projects/a1b2c3d4-.../workflows/e5f6a7b8-...
+  """
+  @spec delete(Plug.Conn.t(), map()) :: Plug.Conn.t() | {:error, term()}
+  def delete(conn, _params) do
+    with {:ok, workflow} <-
+           Target.in_project(
+             conn.assigns.scope,
+             Request.param(conn, "project_id"),
+             {:project_users, :delete_workflow},
+             Request.param(conn, "id"),
+             &Workflows.get_workflow_for_project/2
+           ),
+         :ok <- refuse_being_edited(workflow),
+         {:ok, _changes} <-
+           Workflows.mark_for_deletion(
+             workflow,
+             conn.assigns.current_resource
+           ) do
+      send_resp(conn, :no_content, "")
+    end
+  end
+
+  @doc """
+  Copies a workflow into a new one in the same project: the same jobs,
+  triggers and edges under new ids, every trigger off and without a custom
+  path. `name` is optional; without it the copy is named after the original.
+
+  ## Examples
+
+      POST /api/projects/a1b2c3d4-.../workflows/e5f6a7b8-.../copies
+      {"name": "Pipeline v2"}
+  """
+  @spec copy(Plug.Conn.t(), map()) :: Plug.Conn.t() | {:error, term()}
+  def copy(conn, _params) do
+    body = conn.body_params
+
+    with {:ok, original} <-
+           Target.in_project(
+             conn.assigns.scope,
+             Request.param(conn, "project_id"),
+             {:project_users, :create_workflow},
+             Request.param(conn, "id"),
+             &Workflows.get_workflow_for_project(&1, &2,
+               include: [:edges, :jobs, :triggers]
+             )
+           ),
+         :ok <- Request.check_object(body),
+         :ok <- refuse_unknown_keys(body, ["name"]),
+         {:ok, workflow} <-
+           %Workflow{}
+           |> Workflow.changeset(
+             original
+             |> copy_attrs(body["name"])
+             |> remap_client_ids()
+           )
+           |> save(conn.assigns.current_resource) do
+      conn
+      |> put_status(:created)
+      |> json(%{workflow: WorkflowsJSON.workflow(workflow)})
+    end
+  end
+
+  @doc """
+  Exports a workflow as v2 YAML, the format `POST` takes as `yaml`.
+
+  ## Examples
+
+      GET /api/projects/a1b2c3d4-.../workflows/e5f6a7b8-.../yaml
+  """
+  @spec export_yaml(Plug.Conn.t(), map()) :: Plug.Conn.t() | {:error, term()}
+  def export_yaml(conn, _params) do
+    with {:ok, workflow} <-
+           Target.in_project(
+             conn.assigns.scope,
+             Request.param(conn, "project_id"),
+             @access_project,
+             Request.param(conn, "id"),
+             &Workflows.get_workflow_for_project(&1, &2,
+               include: [:edges, :jobs, :triggers]
+             )
+           ),
+         {:ok, yaml} <- serialize(workflow) do
+      conn
+      |> put_resp_content_type("text/yaml")
+      |> send_resp(200, yaml)
+    end
+  end
+
+  @doc """
+  Lists a workflow's snapshots, newest first, paged.
+
+  ## Examples
+
+      GET /api/workflows/e5f6a7b8-.../snapshots?page=2
+  """
+  @spec snapshots(Plug.Conn.t(), map()) :: Plug.Conn.t() | {:error, term()}
+  def snapshots(conn, params) do
+    with {:ok, workflow} <- top_level_workflow(conn, @access_project) do
+      page = Snapshot.paginate_for(workflow.id, Filters.page(params))
+
+      json(conn, %{
+        data:
+          Enum.map(page.entries, fn snapshot ->
+            %{
+              id: snapshot.id,
+              lock_version: snapshot.lock_version,
+              inserted_at: snapshot.inserted_at,
+              latest: snapshot.lock_version == workflow.lock_version
+            }
+          end),
+        links: Helpers.pagination_links(conn, page, %{})
+      })
+    end
+  end
+
+  @doc """
+  Shows one of a workflow's snapshots: the workflow as it was. A snapshot
+  can't be changed.
+
+  ## Examples
+
+      GET /api/workflows/e5f6a7b8-.../snapshots/c9d0e1f2-...
+  """
+  @spec snapshot(Plug.Conn.t(), map()) :: Plug.Conn.t() | {:error, term()}
+  def snapshot(conn, _params) do
+    with {:ok, workflow} <- top_level_workflow(conn, @access_project),
+         {:ok, snapshot_id} <- Request.id(Request.param(conn, "snapshot_id")),
+         {:ok, snapshot} <- Snapshot.get_for_workflow(workflow.id, snapshot_id) do
+      json(conn, %{snapshot: WorkflowsJSON.snapshot(snapshot, workflow)})
+    end
+  end
+
+  @doc """
+  Publishes a workflow as a template, as it is now. Only a support user who
+  can open the workflow's project may, project owners refused. Answers 201
+  when the template is new, 200 when it replaced the workflow's template.
+
+  ## Examples
+
+      PUT /api/workflows/e5f6a7b8-.../template
+      {"name": "DHIS2 to FHIR", "description": "...", "tags": ["dhis2"]}
+  """
+  @spec publish_template(Plug.Conn.t(), map()) ::
+          Plug.Conn.t() | {:error, term()}
+  def publish_template(conn, _params) do
+    body = conn.body_params
+
+    with {:ok, workflow} <-
+           top_level_workflow(conn, {:project_users, :publish_template}),
+         :ok <- Request.check_object(body),
+         :ok <- refuse_unknown_keys(body, ["name", "description", "tags"]),
+         {:ok, code} <- serialize(workflow),
+         {:ok, outcome, template} <-
+           WorkflowTemplates.publish(
+             workflow,
+             body
+             |> Map.take(["name", "description", "tags"])
+             |> Map.put("code", code)
+             |> Map.put("positions", workflow.positions)
+           ) do
+      conn
+      |> put_status(if outcome == :created, do: :created, else: :ok)
+      |> json(%{template: WorkflowTemplatesJSON.template(template)})
+    end
+  end
+
+  defp top_level_workflow(conn, permission) do
+    Target.in_project_of(
+      conn.assigns.scope,
+      Request.param(conn, "id"),
+      permission,
+      &Workflows.get_project_id/1,
+      &Workflows.get_workflow_for_project(&1, &2,
+        include: [:edges, :jobs, :triggers]
+      )
+    )
+  end
+
+  defp serialize(workflow) do
+    case V2.serialize_workflow(workflow) do
+      {:ok, yaml} -> {:ok, yaml}
+      {:error, _reason} -> {:error, Problem.new(:internal)}
+    end
+  end
+
+  defp refuse_unknown_keys(body, accepted) do
+    body
+    |> Map.keys()
+    |> Enum.reject(&(&1 in accepted))
+    |> Enum.map(
+      &Errors.entry(
+        [&1],
+        {"is not a key this route accepts", code: :unknown_key}
+      )
+    )
+    |> Errors.refuse()
+  end
+
+  # A create body describes its workflow in one of three ways: `jobs`,
+  # `triggers` and `edges` as JSON, `yaml` (v2 YAML), or `template_id`. A
+  # body's `name` overrides the YAML's or the template's.
+  @graph_keys ["jobs", "triggers", "edges"]
+
+  defp expand_source(body, project_id) do
+    sources =
+      Enum.filter(["yaml", "template_id"], &Map.has_key?(body, &1))
+
+    graph? = Enum.any?(@graph_keys, &Map.has_key?(body, &1))
+
+    case {sources, graph?} do
+      {[], _graph?} ->
+        {:ok, body}
+
+      {[source], false} ->
+        with {:ok, attrs} <- read_source(source, body[source], project_id) do
+          {:ok,
+           body
+           |> Map.drop(["yaml", "template_id"])
+           |> then(&Map.merge(attrs, &1))}
+        end
+
+      {sources, _graph?} ->
+        sources
+        |> Enum.map(
+          &Errors.entry(
+            [&1],
+            {"can't be sent with jobs, triggers, edges, yaml or template_id",
+             code: :exclusive}
+          )
+        )
+        |> Errors.refuse()
+    end
+  end
+
+  defp read_source("yaml", yaml, _project_id) when is_binary(yaml) do
+    case V2Import.to_workflow_attrs(yaml) do
+      {:ok, attrs} ->
+        {:ok, attrs}
+
+      {:error, problems} ->
+        problems
+        |> Enum.map(fn {location, message, code} ->
+          detail =
+            case location do
+              [] -> message
+              _ -> Enum.join(location, ".") <> " " <> message
+            end
+
+          Errors.entry(["yaml"], {detail, code: code})
+        end)
+        |> Errors.refuse()
+    end
+  end
+
+  defp read_source("yaml", _yaml, _project_id),
+    do:
+      Errors.refuse([Errors.entry(["yaml"], {"must be a string", code: :type})])
+
+  defp read_source("template_id", id, project_id) do
+    with {:ok, template} <- fetch_template(id),
+         {:ok, attrs} <- read_source("yaml", template.code, project_id) do
+      {:ok,
+       Map.put(
+         attrs,
+         "name",
+         Workflows.unique_workflow_name(template.name, project_id)
+       )}
+    else
+      {:error, :not_found} ->
+        Errors.refuse([Errors.entry(["template_id"], Errors.not_visible())])
+
+      refused ->
+        refused
+    end
+  end
+
+  defp fetch_template(id) when is_binary(id) do
+    if Lightning.Validators.valid_uuid?(id),
+      do: WorkflowTemplates.fetch_template(id),
+      else: {:error, :not_found}
+  end
+
+  defp fetch_template(_id), do: {:error, :not_found}
+
+  defp copy_attrs(original, name) do
+    %{
+      "name" =>
+        name ||
+          Workflows.unique_workflow_name(
+            original.name <> " (copy)",
+            original.project_id
+          ),
+      "project_id" => original.project_id,
+      "concurrency" => original.concurrency,
+      "enable_job_logs" => original.enable_job_logs,
+      "jobs" =>
+        Enum.map(
+          original.jobs,
+          &stringify(
+            Map.take(&1, [
+              :id,
+              :name,
+              :body,
+              :adaptor,
+              :project_credential_id,
+              :keychain_credential_id
+            ])
+          )
+        ),
+      "triggers" =>
+        Enum.map(original.triggers, fn trigger ->
+          trigger
+          |> Map.take([
+            :id,
+            :type,
+            :comment,
+            :cron_expression,
+            :cron_cursor_job_id,
+            :webhook_reply
+          ])
+          |> Map.put(:enabled, false)
+          |> Map.put(
+            :webhook_response_config,
+            trigger.webhook_response_config &&
+              Map.take(trigger.webhook_response_config, [
+                :success_code,
+                :error_code
+              ])
+          )
+          |> stringify()
+        end),
+      "edges" =>
+        Enum.map(
+          original.edges,
+          &stringify(
+            Map.take(&1, [
+              :source_job_id,
+              :source_trigger_id,
+              :target_job_id,
+              :condition_type,
+              :condition_expression,
+              :condition_label,
+              :enabled
+            ])
+          )
+        )
+    }
+  end
+
+  defp stringify(map),
+    do:
+      Map.new(map, fn
+        {key, value}
+        when is_atom(value) and not is_boolean(value) and not is_nil(value) ->
+          {Atom.to_string(key), Atom.to_string(value)}
+
+        {key, value} ->
+          {Atom.to_string(key), value}
+      end)
 
   @doc """
   Shows a workflow, with its jobs, triggers and edges.
@@ -326,6 +700,15 @@ defmodule LightningWeb.API.WorkflowsController do
     {body, ids} = remap_ids(body, "jobs", %{})
     {body, ids} = remap_ids(body, "triggers", ids)
 
+    body =
+      case body do
+        %{"triggers" => triggers} when is_list(triggers) ->
+          Map.put(body, "triggers", Enum.map(triggers, &remap_cursor(&1, ids)))
+
+        _no_triggers ->
+          body
+      end
+
     case body do
       %{"edges" => edges} when is_list(edges) ->
         Map.put(body, "edges", Enum.map(edges, &remap_edge(&1, ids)))
@@ -334,6 +717,12 @@ defmodule LightningWeb.API.WorkflowsController do
         body
     end
   end
+
+  defp remap_cursor(%{"cron_cursor_job_id" => job_id} = trigger, ids)
+       when is_map_key(ids, job_id),
+       do: Map.put(trigger, "cron_cursor_job_id", Map.fetch!(ids, job_id))
+
+  defp remap_cursor(trigger, _ids), do: trigger
 
   defp remap_ids(body, key, ids) do
     case body do

@@ -150,6 +150,72 @@ defmodule Lightning.WorkflowTemplates do
   end
 
   @doc """
+  A page of templates by name. `filters` may carry `:q`, matched without
+  case against the name and description, and `:tags`, a list every template
+  returned carries all of.
+  """
+  @spec paginate_templates(map(), keyword()) :: Scrivener.Page.t()
+  def paginate_templates(filters, page) do
+    WorkflowTemplate
+    |> filter_q(filters[:q])
+    |> filter_tags(filters[:tags])
+    |> order_by([t], asc: t.name, asc: t.id)
+    |> Repo.paginate(page)
+  end
+
+  defp filter_q(query, q) when is_binary(q) and q != "" do
+    pattern = "%" <> String.replace(q, ~r/[\\%_]/, "\\\\\\0") <> "%"
+
+    where(
+      query,
+      [t],
+      ilike(t.name, ^pattern) or ilike(coalesce(t.description, ""), ^pattern)
+    )
+  end
+
+  defp filter_q(query, _q), do: query
+
+  defp filter_tags(query, [_ | _] = tags),
+    do: where(query, [t], fragment("? @> ?", t.tags, ^tags))
+
+  defp filter_tags(query, _tags), do: query
+
+  @doc """
+  The template with this id, or `{:error, :not_found}`.
+  """
+  @spec fetch_template(Ecto.UUID.t()) ::
+          {:ok, %WorkflowTemplate{}} | {:error, :not_found}
+  def fetch_template(id) do
+    case Repo.get(WorkflowTemplate, id) do
+      nil -> {:error, :not_found}
+      template -> {:ok, template}
+    end
+  end
+
+  @doc """
+  Publishes `workflow` as its template, creating or replacing it, and says
+  which: `{:ok, :created | :updated, template}`.
+  """
+  @spec publish(Workflow.t(), map()) ::
+          {:ok, :created | :updated, %WorkflowTemplate{}}
+          | {:error, Ecto.Changeset.t()}
+  def publish(%Workflow{} = workflow, attrs) do
+    {existing, outcome} =
+      case get_template_by_workflow_id(workflow.id) do
+        nil -> {%WorkflowTemplate{}, :created}
+        template -> {template, :updated}
+      end
+
+    existing
+    |> WorkflowTemplate.changeset(Map.put(attrs, "workflow_id", workflow.id))
+    |> Repo.insert_or_update()
+    |> case do
+      {:ok, template} -> {:ok, outcome, template}
+      error -> error
+    end
+  end
+
+  @doc """
   Lists workflow templates for a specific workflow.
 
   ## Examples
