@@ -14,14 +14,13 @@ defmodule LightningWeb.API.Users.WhoMayReachItTest do
   end
 
   describe "who may reach it" do
-    test "a person's token, a superuser's included, gets the same 403 on every users route for an existing user, an unknown id and a malformed one, and nothing is written",
+    test "a person's token that isn't a superuser's gets the same 403 on every users route for an existing user, an unknown id and a malformed one, and nothing is written",
          %{conn: conn} do
       existing = insert(:user, first_name: "Ada")
       person = insert(:user)
-      superuser = insert(:user, role: :superuser)
       before = users()
 
-      for caller <- [person, superuser],
+      for caller <- [person],
           {verb, id} <- [
             {:list, nil},
             {:get, existing.id},

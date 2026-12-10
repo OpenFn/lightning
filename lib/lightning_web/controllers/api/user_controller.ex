@@ -18,8 +18,21 @@ defmodule LightningWeb.API.UserController do
   Either answers 400 `malformed` to a body that isn't a JSON object.
 
   `GET /api/users` is paginated, at most 100 a page, and filters by `?email=`
-  without regard to case. An `email` that isn't a string answers 400
-  `invalid_parameter`.
+  without regard to case, and by `?q=`, matching any part of a first name,
+  last name, email or role in any case. An `email` or `q` that isn't a string
+  answers 400 `invalid_parameter`.
+
+  `PATCH` also takes `support_user`.
+
+  `DELETE /api/users/:id` schedules the user for deletion: they are disabled,
+  signed out, their tokens revoked and they are emailed at once. It answers
+  204. A superuser answers 422 with a `not_allowed` entry at `path` `id`, and a
+  user already scheduled 409 `scheduled_for_deletion`.
+  `DELETE /api/users/:id/scheduled_deletion` cancels it, answering 200 with
+  the user, or 404 for a user who isn't scheduled.
+
+  The service account (with `users:read` or `users:write`) and superusers'
+  personal access tokens may call every route here.
   """
   use LightningWeb, :controller
 
@@ -33,7 +46,7 @@ defmodule LightningWeb.API.UserController do
   action_fallback FallbackController
 
   @create_fields ~w(email password first_name last_name role confirmed)a
-  @update_fields ~w(first_name last_name role password confirmed)a
+  @update_fields ~w(first_name last_name role password confirmed support_user)a
   @create_keys Enum.map(@create_fields, &Atom.to_string/1)
   @update_keys Enum.map(@update_fields, &Atom.to_string/1)
 
@@ -43,7 +56,7 @@ defmodule LightningWeb.API.UserController do
 
   plug AuthorizeAction,
        {:users, :write_users}
-       when action in [:create, :update]
+       when action in [:create, :update, :delete, :cancel_deletion]
 
   def index(conn, params) do
     with {:ok, page} <-
@@ -95,6 +108,43 @@ defmodule LightningWeb.API.UserController do
     end
   end
 
+  def delete(conn, _params) do
+    with {:ok, user} <- fetch_user(Request.param(conn, "id")),
+         :ok <- deletable(user),
+         {:ok, _user} <-
+           Accounts.schedule_user_deletion(
+             user,
+             user.email,
+             conn.assigns.current_resource
+           ) do
+      send_resp(conn, :no_content, "")
+    end
+  end
+
+  def cancel_deletion(conn, _params) do
+    with {:ok, user} <- fetch_user(Request.param(conn, "id")) do
+      case Accounts.cancel_user_deletion(user, conn.assigns.current_resource) do
+        {:ok, user} -> render(conn, "show.json", user: user, conn: conn)
+        {:error, :not_scheduled} -> {:error, :not_found}
+        error -> error
+      end
+    end
+  end
+
+  defp deletable(%User{role: :superuser}),
+    do:
+      Errors.refuse([
+        Errors.entry(
+          {:path, "id"},
+          {"a superuser can't be deleted", code: :not_allowed}
+        )
+      ])
+
+  defp deletable(%User{scheduled_deletion: %DateTime{}}),
+    do: {:error, :scheduled_for_deletion}
+
+  defp deletable(%User{}), do: :ok
+
   # An unknown key refuses the body together with every error its changeset
   # holds.
   defp refuse_unknown_keys(body, accepted, build_changeset) do
@@ -108,8 +158,12 @@ defmodule LightningWeb.API.UserController do
   end
 
   # Reached only once `paginate_users` has accepted the email as a string.
-  defp applied_filters(%{"email" => email}), do: %{email: email}
-  defp applied_filters(_params), do: %{}
+  defp applied_filters(params) do
+    for key <- ["email", "q"],
+        is_binary(params[key]) and params[key] != "",
+        into: %{},
+        do: {String.to_existing_atom(key), params[key]}
+  end
 
   defp fetch_user(id) do
     with {:ok, id} <- Request.id(id),

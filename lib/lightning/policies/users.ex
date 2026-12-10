@@ -22,11 +22,18 @@ defmodule Lightning.Policies.Users do
   @spec authorize(actions(), User.t() | Scope.t(), any()) ::
           boolean() | {:error, Decision.insufficient_scope()}
 
-  # `operator?` is a fact about the caller alone, so the check made before any
-  # target decides it.
+  # Managing users is open to the service account and to superusers. Both are
+  # facts about the caller alone, so the check made before any target decides
+  # it.
   def authorize(action, %Scope{} = scope, _subject)
       when action in [:read_users, :write_users],
-      do: Decision.instance(scope, nil, grant(action), Scope.operator?(scope))
+      do:
+        Decision.instance(
+          scope,
+          nil,
+          grant(action),
+          Scope.operator?(scope) or scope.instance_role == :superuser
+        )
 
   # Only a person has an account of their own, so anyone else is refused
   # whatever its token carries. No grant is named: a person holds every grant,

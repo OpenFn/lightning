@@ -273,15 +273,35 @@ defmodule Lightning.Accounts do
           {:ok, Scrivener.Page.t()} | {:error, Changeset.t()}
   def paginate_users(params) do
     with {:ok, filters} <-
-           {%{}, %{email: :string}}
-           |> Changeset.cast(params, [:email], empty_values: [])
+           {%{}, %{email: :string, q: :string}}
+           |> Changeset.cast(params, [:email, :q], empty_values: [])
            |> Changeset.apply_action(:validate) do
+      {q, filters} = Map.pop(filters, :q)
+
       User
       |> where(^Map.to_list(filters))
+      |> search_users(q)
       |> order_by([:inserted_at, :id])
       |> Repo.paginate(Map.take(params, ["page", "page_size"]))
       |> then(&{:ok, &1})
     end
+  end
+
+  # `q` matches any part of a first name, last name, email or role, in any
+  # case. LIKE wildcards in it are matched literally.
+  defp search_users(query, nil), do: query
+  defp search_users(query, ""), do: query
+
+  defp search_users(query, q) do
+    pattern = "%" <> String.replace(q, ~r/([\\%_])/, "\\\\\\1") <> "%"
+
+    where(
+      query,
+      [u],
+      ilike(u.first_name, ^pattern) or ilike(u.last_name, ^pattern) or
+        ilike(u.email, ^pattern) or
+        ilike(fragment("?::text", u.role), ^pattern)
+    )
   end
 
   @doc """
@@ -670,6 +690,22 @@ defmodule Lightning.Accounts do
     User.scheduled_deletion_changeset(user, attrs)
   end
 
+  @doc """
+  Cancels a user's scheduled deletion and re-enables them, recording an audit
+  event for `actor`. A user who isn't scheduled is `{:error, :not_scheduled}`.
+  """
+  @spec cancel_user_deletion(User.t(), User.t() | ServiceAccount.t()) ::
+          {:ok, User.t()}
+          | {:error, :not_scheduled | :concurrent_edit | Changeset.t()}
+  def cancel_user_deletion(%User{scheduled_deletion: nil}, _actor),
+    do: {:error, :not_scheduled}
+
+  def cancel_user_deletion(%User{} = user, actor) do
+    user
+    |> User.details_changeset(%{scheduled_deletion: nil, disabled: false})
+    |> write_user(actor)
+  end
+
   def cancel_scheduled_deletion(user_id) do
     user_id
     |> get_user!()
@@ -951,7 +987,7 @@ defmodule Lightning.Accounts do
   set, this date defaults to NOW but the automatic user purge cronjob will never
   run. (Note that subsequent logins will be blocked for users pending deletion.)
   """
-  def schedule_user_deletion(user, email) do
+  def schedule_user_deletion(user, email, actor \\ nil) do
     date =
       case Lightning.Config.purge_deleted_after_days() do
         nil -> DateTime.utc_now()
@@ -967,6 +1003,7 @@ defmodule Lightning.Accounts do
 
     Ecto.Multi.new()
     |> Ecto.Multi.update(:user, changeset)
+    |> maybe_audit_update(changeset, actor)
     |> Ecto.Multi.delete_all(
       :tokens,
       UserToken.user_and_contexts_query(user, :all)
