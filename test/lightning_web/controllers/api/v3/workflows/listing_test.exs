@@ -61,7 +61,8 @@ defmodule LightningWeb.API.V3.Workflows.ListingTest do
             "comment" => nil,
             "custom_path" => nil,
             "webhook_reply" => nil,
-            "webhook_response_config" => nil
+            "webhook_response_config" => nil,
+            "webhook_url" => LightningWeb.Endpoint.url() <> "/i/#{trigger.id}"
           },
           "relationships" => %{"cron_cursor_job" => %{"data" => nil}}
         }

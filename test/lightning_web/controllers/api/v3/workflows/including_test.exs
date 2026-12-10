@@ -178,7 +178,8 @@ defmodule LightningWeb.API.V3.Workflows.IncludingTest do
                      "comment" => "hourly",
                      "custom_path" => nil,
                      "webhook_reply" => nil,
-                     "webhook_response_config" => nil
+                     "webhook_response_config" => nil,
+                     "webhook_url" => nil
                    },
                    "relationships" => %{
                      "cron_cursor_job" => to_one("jobs", extract)
@@ -197,7 +198,10 @@ defmodule LightningWeb.API.V3.Workflows.IncludingTest do
                      "webhook_response_config" => %{
                        "success_code" => 202,
                        "error_code" => 500
-                     }
+                     },
+                     "webhook_url" =>
+                       LightningWeb.Endpoint.url() <>
+                         "/i/#{workflow.project_id}/intake"
                    },
                    "relationships" => %{"cron_cursor_job" => %{"data" => nil}}
                  },
