@@ -634,6 +634,15 @@ defmodule Lightning.Accounts do
   @spec update_own_info(User.t(), map()) ::
           {:ok, User.t()} | {:error, Ecto.Changeset.t() | :concurrent_edit}
   def update_own_info(%User{} = user, attrs) do
+    # Read afresh: the caller's copy was loaded when the request was
+    # authenticated, and the account may have changed or gone since.
+    case Repo.get(User, user.id) do
+      nil -> {:error, :concurrent_edit}
+      fresh -> write_own_info(fresh, attrs)
+    end
+  end
+
+  defp write_own_info(user, attrs) do
     changeset =
       user
       |> User.info_changeset(Map.drop(attrs, ["experimental_features"]))

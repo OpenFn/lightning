@@ -42,8 +42,10 @@ defmodule LightningWeb.API.SessionController do
 
   alias Lightning.Accounts
   alias Lightning.Accounts.SignInAttempts
+  alias LightningWeb.API.Errors
   alias LightningWeb.API.FallbackController
   alias LightningWeb.API.Problem
+  alias LightningWeb.API.Request
   alias LightningWeb.API.SessionParams
   alias LightningWeb.API.StepUp
   alias LightningWeb.Auth
@@ -186,7 +188,7 @@ defmodule LightningWeb.API.SessionController do
   # A step-up takes the password or a six-digit MFA code, never a backup
   # code, and counts against the same attempt limit as signing in.
   defp check_step_up(user, body) do
-    with :ok <- LightningWeb.API.Request.check_object(body),
+    with :ok <- Request.check_object(body),
          {:ok, proof} <- step_up_proof(body) do
       case proof do
         {:password, password} ->
@@ -206,11 +208,11 @@ defmodule LightningWeb.API.SessionController do
 
   defp step_up_proof(body) do
     entries =
-      LightningWeb.API.Request.unknown_keys(body, [], [:password, :mfa_code])
+      Request.unknown_keys(body, [], [:password, :mfa_code])
 
     case {entries, body} do
       {[_ | _], _} ->
-        LightningWeb.API.Errors.refuse(entries)
+        Errors.refuse(entries)
 
       {[], %{"password" => p}}
       when is_binary(p) and not is_map_key(body, "mfa_code") ->
@@ -221,8 +223,8 @@ defmodule LightningWeb.API.SessionController do
         {:ok, {:mfa_code, c}}
 
       _ ->
-        LightningWeb.API.Errors.refuse([
-          LightningWeb.API.Errors.entry(
+        Errors.refuse([
+          Errors.entry(
             {:pointer, "#/password"},
             {"send password or mfa_code", code: :required}
           )

@@ -93,6 +93,23 @@ defmodule LightningWeb.API.Me.NamesAndPreferencesTest do
     end
   end
 
+  describe "stale writes" do
+    test "an account another request deletes mid-update answers 409 concurrent_edit",
+         %{conn: conn, user: user} do
+      conn = session_conn(conn, user)
+
+      Lightning.RaceHelpers.after_first_query("users", user.id, fn id ->
+        Lightning.Repo.query!("DELETE FROM users WHERE id = $1", [id])
+      end)
+
+      conn
+      |> patch(~p"/api/users/#{user.id}", %{first_name: "Grace"})
+      |> assert_problem(409, :concurrent_edit, [])
+
+      refute Lightning.Repo.reload(user)
+    end
+  end
+
   describe "experimental features" do
     test "turning them on is read back on GET /api/me", %{conn: conn, user: user} do
       conn = session_conn(conn, user)

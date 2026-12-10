@@ -186,35 +186,11 @@ defmodule LightningWeb.API.AccountController do
   end
 
   defp read_mfa_body(body) do
-    unknown = Request.unknown_keys(body, [], [:secret, :code])
+    entries =
+      Request.unknown_keys(body, [], [:secret, :code]) ++
+        secret_entries(body["secret"]) ++ code_entries(body["code"])
 
-    secret_entries =
-      case body["secret"] do
-        nil ->
-          [Errors.entry(["secret"], {"can't be blank", code: :required})]
-
-        s when is_binary(s) ->
-          if decode_secret(s) == :error,
-            do: [
-              Errors.entry(
-                ["secret"],
-                {"is not a secret from POST /api/me/mfa", code: :format}
-              )
-            ],
-            else: []
-
-        _ ->
-          [Errors.entry(["secret"], {"is invalid", code: :type})]
-      end
-
-    code_entries =
-      case body["code"] do
-        nil -> [Errors.entry(["code"], {"can't be blank", code: :required})]
-        c when is_binary(c) -> []
-        _ -> [Errors.entry(["code"], {"is invalid", code: :type})]
-      end
-
-    case unknown ++ secret_entries ++ code_entries do
+    case entries do
       [] ->
         {:ok, secret} = decode_secret(body["secret"])
         {:ok, secret, body["code"]}
@@ -223,6 +199,35 @@ defmodule LightningWeb.API.AccountController do
         Errors.refuse(entries)
     end
   end
+
+  defp secret_entries(nil),
+    do: [Errors.entry(["secret"], {"can't be blank", code: :required})]
+
+  defp secret_entries(secret) when is_binary(secret) do
+    case decode_secret(secret) do
+      {:ok, _secret} ->
+        []
+
+      :error ->
+        [
+          Errors.entry(
+            ["secret"],
+            {"is not a secret from POST /api/me/mfa", code: :format}
+          )
+        ]
+    end
+  end
+
+  defp secret_entries(_other),
+    do: [Errors.entry(["secret"], {"is invalid", code: :type})]
+
+  defp code_entries(nil),
+    do: [Errors.entry(["code"], {"can't be blank", code: :required})]
+
+  defp code_entries(code) when is_binary(code), do: []
+
+  defp code_entries(_other),
+    do: [Errors.entry(["code"], {"is invalid", code: :type})]
 
   defp encode_secret(secret), do: Base.encode32(secret, padding: false)
 

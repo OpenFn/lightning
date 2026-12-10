@@ -29,8 +29,8 @@ defmodule LightningWeb.API.UserController do
   alias LightningWeb.API.FallbackController
   alias LightningWeb.API.Request
   alias LightningWeb.API.StepUp
-  alias LightningWeb.UserAuth
   alias LightningWeb.Plugs.AuthorizeAction
+  alias LightningWeb.UserAuth
 
   action_fallback FallbackController
 
@@ -159,82 +159,62 @@ defmodule LightningWeb.API.UserController do
   end
 
   defp validate_own(me, body) do
-    unknown = Request.unknown_keys(body, [], @own_keys)
-
     info =
       User.info_changeset(
         me,
         Map.take(body, ~w(first_name last_name contact_preference))
       )
 
-    experimental =
-      case Map.fetch(body, "experimental_features") do
-        {:ok, value} when is_boolean(value) ->
-          []
-
-        {:ok, _other} ->
-          [Errors.entry(["experimental_features"], {"is invalid", code: :type})]
-
-        :error ->
-          []
-      end
-
-    password =
-      case Map.fetch(body, "password") do
-        {:ok, _} ->
-          changeset =
-            User.password_changeset(me, Map.take(body, ["password"]),
-              hash_password: false
-            )
-
-          current =
-            cond do
-              is_nil(me.hashed_password) ->
-                []
-
-              not is_binary(body["current_password"]) ->
-                [
-                  Errors.entry(
-                    ["current_password"],
-                    {"can't be blank", code: :required}
-                  )
-                ]
-
-              not User.valid_password?(me, body["current_password"]) ->
-                [
-                  Errors.entry(
-                    ["current_password"],
-                    {"does not match password", code: :mismatch}
-                  )
-                ]
-
-              true ->
-                []
-            end
-
-          Errors.from_changeset(changeset) ++ current
-
-        :error ->
-          if is_map_key(body, "current_password"),
-            do: [Errors.entry(["password"], {"can't be blank", code: :required})],
-            else: []
-      end
-
-    email =
-      case Map.fetch(body, "email") do
-        {:ok, _} ->
-          Errors.from_changeset(
-            User.email_changeset(me, Map.take(body, ["email"]))
-          )
-
-        :error ->
-          []
-      end
-
     Errors.refuse(
-      unknown ++ Errors.from_changeset(info) ++ experimental ++ password ++ email
+      Request.unknown_keys(body, [], @own_keys) ++
+        Errors.from_changeset(info) ++
+        experimental_entries(body) ++
+        password_entries(me, body) ++ email_entries(me, body)
     )
   end
+
+  defp experimental_entries(%{"experimental_features" => value})
+       when not is_boolean(value),
+       do: [Errors.entry(["experimental_features"], {"is invalid", code: :type})]
+
+  defp experimental_entries(_body), do: []
+
+  defp password_entries(me, %{"password" => _} = body) do
+    me
+    |> User.password_changeset(Map.take(body, ["password"]),
+      hash_password: false
+    )
+    |> Errors.from_changeset()
+    |> Kernel.++(current_password_entries(me, body["current_password"]))
+  end
+
+  defp password_entries(_me, %{"current_password" => _}),
+    do: [Errors.entry(["password"], {"can't be blank", code: :required})]
+
+  defp password_entries(_me, _body), do: []
+
+  # An account that only signs in through a provider has no password to give.
+  defp current_password_entries(%User{hashed_password: nil}, _current), do: []
+
+  defp current_password_entries(_me, current) when not is_binary(current),
+    do: [Errors.entry(["current_password"], {"can't be blank", code: :required})]
+
+  defp current_password_entries(me, current) do
+    if User.valid_password?(me, current),
+      do: [],
+      else: [
+        Errors.entry(
+          ["current_password"],
+          {"does not match password", code: :mismatch}
+        )
+      ]
+  end
+
+  defp email_entries(me, %{"email" => _} = body),
+    do:
+      Errors.from_changeset(User.email_changeset(me, Map.take(body, ["email"])))
+
+  defp email_entries(_me, _body), do: []
 
   defp apply_info(me, body) do
     attrs =
