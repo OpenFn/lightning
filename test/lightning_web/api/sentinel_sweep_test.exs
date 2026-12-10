@@ -52,6 +52,12 @@ defmodule LightningWeb.API.SentinelSweepTest do
       planted: :by_parent,
       array: %{real_ids: @malformed, other_ids: :by_parent}
     },
+    [:person_service_account_or_visitor_api] => %{
+      none: @unauthenticated,
+      garbage: @invalid_token,
+      planted: :by_parent,
+      array: %{real_ids: @malformed, other_ids: :by_parent}
+    },
     [:authenticated_api] => %{
       none: @unauthenticated,
       garbage: @invalid_token,
@@ -108,11 +114,54 @@ defmodule LightningWeb.API.SentinelSweepTest do
   # itself. The sweep's requests don't come from Lightning's pages, so a
   # session cookie counts for nothing: signing in is refused, so another site
   # can't sign a browser in, and the rest answer as for no session at all.
+  #
+  # The routes that take an email with no session read the planted body as
+  # one with unknown keys and no email, and a JSON array as malformed. The
+  # routes with an emailed token find no such token before they read a body.
   @session_api %{
     {:post, "/api/session"} => @forbidden,
     {:get, "/api/session"} => @session,
-    {:delete, "/api/session"} => {204, nil, []}
+    {:delete, "/api/session"} => {204, nil, []},
+    {:get, "/api/instance"} => {200, nil, []},
+    {:post, "/api/password_resets"} => :by_email,
+    {:put, "/api/password_resets/:token"} => @not_found,
+    {:post, "/api/confirmations"} => :by_email,
+    {:put, "/api/confirmations/:token"} => @session
   }
+
+  @without_email {422, :invalid, [],
+                  [
+                    %{
+                      "pointer" => "#/id",
+                      "code" => "unknown_key",
+                      "detail" => "is not accepted"
+                    },
+                    %{
+                      "pointer" => "#/items",
+                      "code" => "unknown_key",
+                      "detail" => "is not accepted"
+                    },
+                    %{
+                      "pointer" => "#/name",
+                      "code" => "unknown_key",
+                      "detail" => "is not accepted"
+                    },
+                    %{
+                      "pointer" => "#/project_id",
+                      "code" => "unknown_key",
+                      "detail" => "is not accepted"
+                    },
+                    %{
+                      "pointer" => "#/value",
+                      "code" => "unknown_key",
+                      "detail" => "is not accepted"
+                    },
+                    %{
+                      "pointer" => "#/email",
+                      "code" => "required",
+                      "detail" => "can't be blank"
+                    }
+                  ]}
 
   setup do
     user = insert(:user)
@@ -305,8 +354,13 @@ defmodule LightningWeb.API.SentinelSweepTest do
               attempt in [:planted, :array],
        do: @forbidden
 
-  defp expected(%{pipeline: [:session_api], verb: verb, path: path}, _attempt),
-    do: Map.fetch!(@session_api, {verb, path})
+  defp expected(%{pipeline: [:session_api], verb: verb, path: path}, attempt) do
+    case {Map.fetch!(@session_api, {verb, path}), attempt} do
+      {:by_email, :array} -> @malformed
+      {:by_email, _attempt} -> @without_email
+      {answer, _attempt} -> answer
+    end
+  end
 
   defp expected(%{pipeline: pipeline} = route, attempt) do
     row =
@@ -374,10 +428,19 @@ defmodule LightningWeb.API.SentinelSweepTest do
   end
 
   defp assert_answer(conn, route, attempt) do
-    {status, code, challenges} = expected(route, attempt)
+    {status, code, challenges, entries} =
+      case expected(route, attempt) do
+        {status, code, challenges, entries} ->
+          {status, code, challenges, entries}
 
-    entries =
-      if code == :invalid_parameter, do: planted_ids(route, attempt), else: []
+        {status, code, challenges} ->
+          entries =
+            if code == :invalid_parameter,
+              do: planted_ids(route, attempt),
+              else: []
+
+          {status, code, challenges, entries}
+      end
 
     with_route(route, attempt, fn ->
       if code,

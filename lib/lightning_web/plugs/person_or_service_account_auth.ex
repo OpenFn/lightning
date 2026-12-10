@@ -17,6 +17,12 @@ defmodule LightningWeb.Plugs.PersonOrServiceAccountAuth do
   it sent nothing. A write without the CSRF token is 400 `invalid_header`.
   It then acts as the person, as a personal access token does.
 
+  With `visitors: true`, a request from Lightning's own pages that carries
+  neither an `Authorization` header nor a signed-in session is let through as
+  a visitor: `:current_resource` is `nil` and `:visitor` is `true`. Only
+  signing up (`POST /api/users`) takes visitors. Anywhere else, and for a
+  request from outside Lightning's pages, no token is refused as before.
+
   It only authenticates. The policies decide what the caller may do, including
   whether its token holds the grant an action needs.
   """
@@ -30,14 +36,14 @@ defmodule LightningWeb.Plugs.PersonOrServiceAccountAuth do
 
   def init(opts), do: opts
 
-  def call(conn, _opts) do
+  def call(conn, opts) do
     with {:ok, token} <- Auth.bearer_token(conn),
          true <- AccessToken.access_token?(token) do
       authenticate_service_account(conn, token)
     else
       {:error, :missing} ->
         if get_req_header(conn, "authorization") == [],
-          do: authenticate_session(conn),
+          do: authenticate_session(conn, Keyword.get(opts, :visitors, false)),
           else: authenticate_person(conn)
 
       _person ->
@@ -59,7 +65,7 @@ defmodule LightningWeb.Plugs.PersonOrServiceAccountAuth do
     |> UserAuth.require_authenticated_api_resource([])
   end
 
-  defp authenticate_session(conn) do
+  defp authenticate_session(conn, visitors?) do
     case SessionToken.read(conn) do
       {%{state: :signed_in, user: user}, conn} ->
         case SessionToken.check_csrf(conn) do
@@ -68,7 +74,9 @@ defmodule LightningWeb.Plugs.PersonOrServiceAccountAuth do
         end
 
       {_no_session, conn} ->
-        Auth.refuse(conn, :bearer)
+        if visitors? and SessionToken.from_own_page?(conn),
+          do: conn |> assign(:current_resource, nil) |> assign(:visitor, true),
+          else: Auth.refuse(conn, :bearer)
     end
   end
 end

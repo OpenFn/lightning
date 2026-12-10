@@ -1363,6 +1363,30 @@ defmodule Lightning.Accounts do
   end
 
   @doc """
+  Whether the instance is waiting for its first superuser: first setup is
+  allowed (it is off when a service account is configured) and no superuser
+  exists yet. While it is, the first account signed up becomes the superuser.
+  """
+  @spec needs_setup?() :: boolean()
+  def needs_setup? do
+    Lightning.Config.check_flag?(:allow_first_setup) and not has_one_superuser?()
+  end
+
+  @doc """
+  What a visitor signing up gets on this instance: the first superuser while
+  the instance `needs_setup?/0`, otherwise an ordinary account where sign-up is
+  allowed, otherwise nothing.
+  """
+  @spec sign_up_kind() :: :first_superuser | :user | :closed
+  def sign_up_kind do
+    cond do
+      needs_setup?() -> :first_superuser
+      Lightning.Config.check_flag?(:allow_signup) -> :user
+      true -> :closed
+    end
+  end
+
+  @doc """
   Gets all users to alert of workflow failure for a project
   """
   def get_users_to_alert_for_project(%{id: project_id}) do
