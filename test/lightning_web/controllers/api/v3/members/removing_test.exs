@@ -22,8 +22,7 @@ defmodule LightningWeb.API.V3.Members.RemovingTest do
 
     project =
       insert(:project,
-        project_users:
-          Enum.zip_with(users, roles, &%{user_id: &1.id, role: &2})
+        project_users: Enum.zip_with(users, roles, &%{user_id: &1.id, role: &2})
       )
 
     {project, users}
@@ -135,7 +134,10 @@ defmodule LightningWeb.API.V3.Members.RemovingTest do
       end
 
       conn = conn |> with_pat(admin) |> remove(project.id, "not-a-uuid")
-      assert_problem(conn, 400, :invalid_parameter, [not_a_uuid_entry(%{"path" => "id"})])
+
+      assert_problem(conn, 400, :invalid_parameter, [
+        not_a_uuid_entry(%{"path" => "id"})
+      ])
     end
 
     test "a project scheduled for deletion is refused", %{conn: conn} do

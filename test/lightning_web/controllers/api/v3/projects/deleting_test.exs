@@ -4,7 +4,6 @@ defmodule LightningWeb.API.V3.Projects.DeletingTest do
   import LightningWeb.API.ProblemHelpers
   import LightningWeb.ApiProjectsHelpers
   import Lightning.Factories
-  import Swoosh.TestAssertions
 
   alias Lightning.Projects.Project
   alias Lightning.Repo
@@ -37,7 +36,9 @@ defmodule LightningWeb.API.V3.Projects.DeletingTest do
          %{conn: conn} do
       {project, [owner, editor]} = project_with([:owner, :editor])
       workflow = insert(:workflow, project: project)
-      trigger = insert(:trigger, workflow: workflow, type: :webhook, enabled: true)
+
+      trigger =
+        insert(:trigger, workflow: workflow, type: :webhook, enabled: true)
 
       conn =
         conn |> with_pat(owner) |> delete(~p"/api/v3/projects/#{project.id}")
@@ -49,15 +50,20 @@ defmodule LightningWeb.API.V3.Projects.DeletingTest do
       assert Repo.get!(Project, project.id).scheduled_deletion
       refute Repo.get!(Trigger, trigger.id).enabled
 
-      for user <- [owner, editor] do
-        assert_email_sent(
-          to: [{"", user.email}],
-          subject: "Project scheduled for deletion"
-        )
-      end
+      recipients =
+        for _ <- 1..2 do
+          assert_received {:email,
+                           %{subject: "Project scheduled for deletion"} = email}
+
+          [{_name, address}] = email.to
+          address
+        end
+
+      assert Enum.sort(recipients) == Enum.sort([owner.email, editor.email])
     end
 
-    test "collaborators lose access at once", %{conn: conn} do
+    test "collaborators lose access at once: the project answers 409 scheduled_for_deletion",
+         %{conn: conn} do
       {project, [owner, editor]} = project_with([:owner, :editor])
 
       conn
@@ -71,7 +77,7 @@ defmodule LightningWeb.API.V3.Projects.DeletingTest do
         |> with_pat(editor)
         |> get(~p"/api/v3/projects/#{project.id}")
 
-      assert_problem(conn, 403, :forbidden, [])
+      assert_problem(conn, 409, :scheduled_for_deletion, [])
     end
   end
 
@@ -80,7 +86,10 @@ defmodule LightningWeb.API.V3.Projects.DeletingTest do
       {parent, [owner]} = project_with([:owner])
 
       {sandbox, _} =
-        project_with([], parent: parent, project_users: [%{user_id: owner.id, role: :owner}])
+        project_with([],
+          parent: parent,
+          project_users: [%{user_id: owner.id, role: :owner}]
+        )
 
       child = insert(:project, parent: sandbox)
 
