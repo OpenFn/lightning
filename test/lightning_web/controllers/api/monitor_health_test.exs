@@ -11,6 +11,8 @@ defmodule LightningWeb.API.MonitorHealthTest do
   import LightningWeb.API.ProblemHelpers
   import Lightning.ServiceAccountHelpers
 
+  alias Lightning.Workflows.Snapshot
+
   setup %{conn: conn} do
     viewer = insert(:user)
     project = insert(:project, project_users: [%{user: viewer, role: :viewer}])
@@ -50,12 +52,12 @@ defmodule LightningWeb.API.MonitorHealthTest do
       )
 
     snapshot =
-      case Lightning.Workflows.Snapshot.get_all_for(workflow) do
+      case Snapshot.get_all_for(workflow) do
         [snapshot | _] ->
           snapshot
 
         [] ->
-          {:ok, snapshot} = Lightning.Workflows.Snapshot.create(workflow)
+          {:ok, snapshot} = Snapshot.create(workflow)
           snapshot
       end
 

@@ -24,6 +24,7 @@ defmodule Lightning.Workflows.Stats do
   alias Lightning.Repo
   alias Lightning.Run
   alias Lightning.RunStep
+  alias Lightning.Workflows.Job
   alias Lightning.Workflows.Snapshot
   alias Lightning.Workflows.Workflow
   alias Lightning.WorkOrder
@@ -396,7 +397,7 @@ defmodule Lightning.Workflows.Stats do
       |> Repo.all()
 
     current_jobs =
-      from(j in Lightning.Workflows.Job,
+      from(j in Job,
         where: j.workflow_id == ^workflow_id,
         select: j.id
       )
@@ -444,7 +445,7 @@ defmodule Lightning.Workflows.Stats do
       signatures |> Enum.map(& &1.job_id) |> Enum.reject(&is_nil/1)
 
     workflows =
-      from(j in Lightning.Workflows.Job,
+      from(j in Job,
         where: j.id in ^job_ids,
         select: {j.id, j.workflow_id}
       )
