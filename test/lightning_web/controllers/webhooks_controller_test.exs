@@ -31,7 +31,8 @@ defmodule LightningWeb.WebhooksControllerTest do
       assert_problem(conn, 404, :not_found, [])
     end
 
-    test "returns 413 with a body exceeding the limit", %{conn: conn} do
+    test "returns 413 with a body exceeding the limit, creating no work order",
+         %{conn: conn} do
       %{triggers: [trigger]} =
         insert(:simple_workflow)
         |> Repo.preload(:triggers)
@@ -47,6 +48,8 @@ defmodule LightningWeb.WebhooksControllerTest do
       exceeding_body =
         %{"data" => %{a: String.duplicate("a", 2_000_000)}}
 
+      work_orders = Repo.aggregate(Lightning.WorkOrder, :count)
+
       assert {:ok,
               %Tesla.Env{
                 status: 413,
@@ -61,6 +64,8 @@ defmodule LightningWeb.WebhooksControllerTest do
                  "/i/#{trigger.id}",
                  exceeding_body
                )
+
+      assert Repo.aggregate(Lightning.WorkOrder, :count) == work_orders
     end
 
     test "returns a 200 and the trigger-found message when a valid GET is sent",
@@ -221,14 +226,17 @@ defmodule LightningWeb.WebhooksControllerTest do
       [conn: conn, trigger_id: trigger.id, message: %{"foo" => "bar"}]
     end
 
-    test "return 403 on a disabled message", %{
-      conn: conn,
-      trigger_id: trigger_id,
-      message: message
-    } do
+    test "return 403 on a disabled message, and create no work order or run",
+         %{
+           conn: conn,
+           trigger_id: trigger_id,
+           message: message
+         } do
       conn = post(conn, "/i/#{trigger_id}", message)
 
       assert_problem(conn, 403, :trigger_disabled, [])
+      assert Repo.aggregate(Lightning.WorkOrder, :count) == 0
+      assert Repo.aggregate(Lightning.Run, :count) == 0
     end
   end
 
@@ -357,7 +365,27 @@ defmodule LightningWeb.WebhooksControllerTest do
         conn = post(conn, "/i/#{trigger.id}", %{"foo" => "bar"})
 
         assert_unauthenticated(conn, :unauthenticated, unquote(challenges))
+        assert Repo.aggregate(Lightning.WorkOrder, :count) == 0
       end
+    end
+
+    test "wrong credentials are 404 and create no work order or run", %{
+      conn: conn
+    } do
+      %{triggers: [trigger]} =
+        insert(:simple_workflow) |> Repo.preload(:triggers)
+
+      method = insert(:webhook_auth_method, auth_type: :api, api_key: "right")
+      associate_auth_methods(trigger, [method])
+
+      conn =
+        conn
+        |> put_req_header("x-api-key", "wrong")
+        |> post("/i/#{trigger.id}", %{"foo" => "bar"})
+
+      assert_problem(conn, 404, :not_found, [])
+      assert Repo.aggregate(Lightning.WorkOrder, :count) == 0
+      assert Repo.aggregate(Lightning.Run, :count) == 0
     end
   end
 
