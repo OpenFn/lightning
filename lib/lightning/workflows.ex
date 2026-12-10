@@ -917,15 +917,6 @@ defmodule Lightning.Workflows do
   credential and OAuth client, and `:"jobs.keychain_credential"`, loading its
   keychain credential with its default credential and OAuth client. A
   credential's bodies are never loaded.
-
-  It also takes, each one query for the whole page:
-
-    * `:stats`: sets `stats` to the workflow dashboard's work order counts
-      (`Lightning.Workflows.Stats.list_work_order_counts/2`), a map of
-      `work_orders_count`, `failed_work_orders_count` and `since`, the start of
-      the window they were counted over.
-    * `:last_work_order`: sets `last_work_order` to the workflow's work order
-      with the latest `last_activity` ever, then by `id`, or `nil`.
   """
   @spec paginate_project_workflows(Ecto.UUID.t(), keyword() | :all, keyword()) ::
           Scrivener.Page.t()
@@ -937,49 +928,58 @@ defmodule Lightning.Workflows do
       )
       |> paginate(page)
 
-    include = Keyword.get(opts, :include, [])
-
     %{
       page
       | entries:
-          page.entries
-          |> Repo.preload(workflow_preloads(include))
-          |> put_activity(include)
+          Repo.preload(
+            page.entries,
+            workflow_preloads(Keyword.get(opts, :include, []))
+          )
     }
   end
 
-  # Each costs one query for the whole page, scoped to its workflow ids.
-  defp put_activity([], _include), do: []
+  @doc """
+  What `include` asks for about each of `workflows`' activity, kept beside them
+  rather than on them, by name and then by workflow id. Each name costs one
+  query for all of `workflows`; names it doesn't know are ignored.
 
-  defp put_activity(workflows, include) do
+    * `:stats`: the workflow list's work order counts
+      (`Lightning.Workflows.Stats.list_work_order_counts/2`) for every
+      workflow, a map of `work_orders_count`, `failed_work_orders_count` and
+      `since`, the start of the window they were counted over.
+    * `:last_work_order`: the workflow's work order with the latest
+      `last_activity` ever, then by `id`. A workflow with none is left out.
+  """
+  @spec workflow_activity([Workflow.t()], [atom()]) :: %{
+          optional(:stats) => %{Ecto.UUID.t() => map()},
+          optional(:last_work_order) => %{Ecto.UUID.t() => WorkOrder.t()}
+        }
+  def workflow_activity(workflows, include) do
     ids = Enum.map(workflows, & &1.id)
 
-    loaded =
-      for name <- [:stats, :last_work_order],
-          name in include,
-          do: {name, activity(name, ids)}
-
-    Enum.map(workflows, fn workflow ->
-      Enum.reduce(loaded, workflow, fn {name, by_workflow}, workflow ->
-        Map.put(workflow, name, by_workflow.(workflow.id))
-      end)
-    end)
+    for name <- [:stats, :last_work_order],
+        name in include,
+        into: %{},
+        do: {name, activity(name, ids)}
   end
+
+  defp activity(_name, []), do: %{}
 
   # The same counts the workflow dashboard shows, over the same window.
   defp activity(:stats, ids) do
     since = Stats.list_window_start()
     counts = Stats.list_work_order_counts(ids, since)
 
-    fn id ->
+    Map.new(ids, fn id ->
       by_outcome = Map.get(counts, id, %{})
 
-      %{
-        work_orders_count: by_outcome |> Map.values() |> Enum.sum(),
-        failed_work_orders_count: Map.get(by_outcome, :failed, 0),
-        since: since
-      }
-    end
+      {id,
+       %{
+         work_orders_count: by_outcome |> Map.values() |> Enum.sum(),
+         failed_work_orders_count: Map.get(by_outcome, :failed, 0),
+         since: since
+       }}
+    end)
   end
 
   # One index lookup per workflow, on `work_orders (workflow_id,
@@ -999,12 +999,8 @@ defmodule Lightning.Workflows do
       on: true,
       select: {w.id, wo}
     )
-    |> latest_by_workflow()
-  end
-
-  defp latest_by_workflow(query) do
-    latest = query |> Repo.all() |> Map.new()
-    &Map.get(latest, &1)
+    |> Repo.all()
+    |> Map.new()
   end
 
   defp paginate(query, :all) do

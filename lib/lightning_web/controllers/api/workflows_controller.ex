@@ -140,11 +140,12 @@ defmodule LightningWeb.API.WorkflowsController do
            conn
            |> Filters.workflows()
            |> Errors.refuse_parameters() do
+      page =
+        Workflows.paginate_project_workflows(project.id, page, include: include)
+
       render(conn, "index.json",
-        page:
-          Workflows.paginate_project_workflows(project.id, page,
-            include: include
-          ),
+        page: page,
+        activity: Workflows.workflow_activity(page.entries, include),
         include: include,
         filters: filters,
         conn: conn

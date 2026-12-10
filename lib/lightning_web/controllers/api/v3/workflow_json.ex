@@ -38,17 +38,18 @@ defmodule LightningWeb.API.V3.WorkflowJSON do
 
   def render("index.json", %{
         page: page,
+        activity: activity,
         include: include,
         filters: filters,
         conn: conn
       }) do
     %{
-      data: Enum.map(page.entries, &workflow(&1, include)),
+      data: Enum.map(page.entries, &workflow(&1, include, activity)),
       included:
         included(
           for workflow <- page.entries,
               name <- include,
-              records <- [related(workflow, name)],
+              records <- [related(workflow, name, activity)],
               records != :not_loaded,
               do: records
         ),
@@ -61,9 +62,11 @@ defmodule LightningWeb.API.V3.WorkflowJSON do
   A `workflows` resource object, the one shape every response gives a
   workflow, the projects routes' `include=workflows` too. It always carries its
   `project`, and a relationship for each of `include`'s `:triggers`, `:jobs`
-  and `:edges` that is loaded.
+  and `:edges` that is loaded, and each of `:stats` and `:last_work_order` in
+  `activity` (`Lightning.Workflows.workflow_activity/2`), which only the
+  workflow list passes.
   """
-  def workflow(workflow, include) do
+  def workflow(workflow, include, activity \\ %{}) do
     %{
       type: "workflows",
       id: workflow.id,
@@ -71,7 +74,7 @@ defmodule LightningWeb.API.V3.WorkflowJSON do
       relationships:
         include
         |> Kernel.--(@nested)
-        |> relationships(&related(workflow, &1))
+        |> relationships(&related(workflow, &1, activity))
         |> Map.put(:project, to_one("projects", workflow.project_id))
     }
   end
@@ -91,14 +94,22 @@ defmodule LightningWeb.API.V3.WorkflowJSON do
   defp related(workflow, :"jobs.keychain_credential"),
     do: jobs_related(workflow, & &1.keychain_credential, &keychain_credential/1)
 
-  defp related(%{stats: stats} = workflow, :stats) when is_map(stats),
-    do: workflow_stats(workflow.id, stats)
-
-  defp related(%{last_work_order: work_order}, :last_work_order)
-       when work_order != :not_loaded,
-       do: work_order && work_order(work_order)
-
   defp related(_workflow, _name), do: :not_loaded
+
+  # Activity sits beside the workflows, by workflow id; a name it lacks wasn't
+  # loaded.
+  defp related(workflow, name, activity) when is_map_key(activity, name),
+    do: activity_related(name, workflow.id, activity[name][workflow.id])
+
+  defp related(workflow, name, _activity), do: related(workflow, name)
+
+  defp activity_related(:stats, workflow_id, stats),
+    do: workflow_stats(workflow_id, stats)
+
+  defp activity_related(:last_work_order, _workflow_id, nil), do: nil
+
+  defp activity_related(:last_work_order, _workflow_id, work_order),
+    do: work_order(work_order)
 
   defp jobs_related(%{jobs: jobs}, _get, _render) when not is_list(jobs),
     do: :not_loaded
