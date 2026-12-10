@@ -9,13 +9,12 @@ defmodule LightningWeb.API.Access.SigningUpTest do
   import LightningWeb.API.SessionHelpers
   import Lightning.Factories
   import Swoosh.TestAssertions
+  import Ecto.Query
 
   alias Lightning.Accounts
   alias Lightning.Accounts.User
   alias Lightning.Config.API, as: ConfigAPI
   alias Lightning.Repo
-
-  import Ecto.Query
 
   @password "a long enough password"
 

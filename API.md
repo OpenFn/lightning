@@ -168,14 +168,14 @@ with 403 `forbidden`.
 | `GET`    | `/api/instance`               | What the app needs before signing in: setup, sign-up, providers          | None                            |
 | `POST`   | `/api/password_resets`        | Emails a password reset link                                             | None                            |
 | `PUT`    | `/api/password_resets/:token` | Sets a new password from a reset link                                    | None                            |
-| `POST`   | `/api/confirmations`          | Sends the account confirmation email again                               | None, or session                |
+| `POST`   | `/api/confirmations`          | Sends the account confirmation email again                               | None                            |
 | `PUT`    | `/api/confirmations/:token`   | Confirms an account, a new email or a credential transfer                | Session only                    |
 | `GET`    | `/api/v3/me`                  | Reads the signed-in person's account                                     | Not open to the service account |
 | `GET`    | `/api/v3/me/memberships`      | Lists the signed-in person's project memberships and abilities           | Not open to the service account |
 | `GET`    | `/api/v3/me/tokens`           | Lists the signed-in person's personal access tokens, masked              | Not open to the service account |
 | `GET`    | `/api/users`                  | Lists users, or finds one by `email`                                     | `users:read`                    |
 | `GET`    | `/api/users/:id`              | Reads a user                                                             | `users:read`                    |
-| `POST`   | `/api/users`                  | Creates a user; without a token, signs up or sets up the first superuser | `users:write`, or none          |
+| `POST`   | `/api/users`                  | Creates a user; without a token, signs up or sets up the first superuser | `users:write`                   |
 | `PATCH`  | `/api/users/:id`              | Changes a user                                                           | `users:write`                   |
 | `POST`   | `/api/users/register`         | Signs up, where the instance offers it                                   | None                            |
 

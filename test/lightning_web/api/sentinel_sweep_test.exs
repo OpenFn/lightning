@@ -52,6 +52,14 @@ defmodule LightningWeb.API.SentinelSweepTest do
       planted: :by_parent,
       array: %{real_ids: @malformed, other_ids: :by_parent}
     },
+    # As the row above: the sweep's requests don't come from Lightning's own
+    # pages, so a request without credentials isn't someone signing up.
+    [:person_service_account_or_anonymous_api] => %{
+      none: @unauthenticated,
+      garbage: @invalid_token,
+      planted: :by_parent,
+      array: %{real_ids: @malformed, other_ids: :by_parent}
+    },
     [:authenticated_api] => %{
       none: @unauthenticated,
       garbage: @invalid_token,
@@ -111,7 +119,25 @@ defmodule LightningWeb.API.SentinelSweepTest do
   @session_api %{
     {:post, "/api/session"} => @forbidden,
     {:get, "/api/session"} => @session,
-    {:delete, "/api/session"} => {204, nil, []}
+    {:delete, "/api/session"} => {204, nil, []},
+    {:get, "/api/instance"} => {200, nil, []},
+    # Always 202 so it can't find accounts; a JSON array is still malformed.
+    {:post, "/api/password_resets"} => %{
+      none: {202, nil, []},
+      garbage: {202, nil, []},
+      planted: {202, nil, []},
+      array: @malformed
+    },
+    # The planted token names no reset link.
+    {:put, "/api/password_resets/:token"} => @not_found,
+    # Without an email, resending needs a session; a JSON array is malformed.
+    {:post, "/api/confirmations"} => %{
+      none: @session,
+      garbage: @session,
+      planted: @session,
+      array: @malformed
+    },
+    {:put, "/api/confirmations/:token"} => @session
   }
 
   setup do
@@ -305,8 +331,12 @@ defmodule LightningWeb.API.SentinelSweepTest do
               attempt in [:planted, :array],
        do: @forbidden
 
-  defp expected(%{pipeline: [:session_api], verb: verb, path: path}, _attempt),
-    do: Map.fetch!(@session_api, {verb, path})
+  defp expected(%{pipeline: [:session_api], verb: verb, path: path}, attempt) do
+    case Map.fetch!(@session_api, {verb, path}) do
+      %{} = by_attempt -> Map.fetch!(by_attempt, attempt)
+      answer -> answer
+    end
+  end
 
   defp expected(%{pipeline: pipeline} = route, attempt) do
     row =
