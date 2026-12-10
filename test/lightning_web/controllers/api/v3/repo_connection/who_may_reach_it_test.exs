@@ -95,6 +95,23 @@ defmodule LightningWeb.API.V3.RepoConnection.WhoMayReachItTest do
       end
     end
 
+    test "a token without projects:write is refused naming the grant", %{
+      conn: conn
+    } do
+      project = connected_project()
+      {conn, _account} = with_service_account(conn, ["credentials:write"])
+
+      for {method, suffix, _admitted} <- @routes do
+        conn = request(conn, method, project.id, suffix)
+
+        assert_problem(conn, 403, :insufficient_scope, [])
+
+        assert get_resp_header(conn, "www-authenticate") == [
+                 ~s(Bearer error="insufficient_scope", scope="projects:write")
+               ]
+      end
+    end
+
     test "a superuser who isn't a member is refused a project, and told which don't exist",
          %{conn: conn} do
       project = connected_project()
