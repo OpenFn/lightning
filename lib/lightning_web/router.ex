@@ -145,6 +145,7 @@ defmodule LightningWeb.Router do
       resources "/credentials", API.CredentialController, only: [:index]
 
       put "/credentials/:id", API.ProjectCredentialController, :update
+      get "/oauth_clients", API.OauthClientController, :index
       delete "/credentials/:id", API.ProjectCredentialController, :delete
 
       resources "/workflows", API.WorkflowsController,
@@ -181,6 +182,10 @@ defmodule LightningWeb.Router do
     delete "/credentials/:id/environments/:name",
            API.CredentialLifecycleController,
            :delete_environment
+
+    get "/oauth_clients", API.OauthClientController, :index
+    put "/oauth_clients/:id", API.OauthClientController, :update
+    delete "/oauth_clients/:id", API.OauthClientController, :delete
 
     put "/credentials/:id/transfer",
         API.CredentialLifecycleController,

@@ -210,6 +210,10 @@ defmodule LightningWeb.API.SentinelSweepTest do
   defp refused_to_a_stranger?(%{verb: :put, path: "/api/credentials/:id"}),
     do: false
 
+  # Likewise anyone who may own a credential may register an OAuth client.
+  defp refused_to_a_stranger?(%{verb: :put, path: "/api/oauth_clients/:id"}),
+    do: false
+
   defp refused_to_a_stranger?(%{pipeline: pipeline}),
     do: Map.has_key?(@pipelines, pipeline)
 
@@ -362,7 +366,8 @@ defmodule LightningWeb.API.SentinelSweepTest do
   defp unseen_credential?(%{verb: verb, path: path}),
     do:
       (path == "/api/credentials/:id" and verb in [:get, :delete]) or
-        String.starts_with?(path, "/api/credentials/:id/")
+        String.starts_with?(path, "/api/credentials/:id/") or
+        (path == "/api/oauth_clients/:id" and verb == :delete)
 
   # Provisioning takes the project to replace from an `id` in the query, which
   # the sweep plants, so its path has no real id to find either.

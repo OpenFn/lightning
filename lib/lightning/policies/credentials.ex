@@ -211,10 +211,9 @@ defmodule Lightning.Policies.Credentials do
 
   defp owns?(:list_credentials, scope, nil), do: scope.can_own_credentials?
 
-  # OAuth clients belong to a person. Anyone who can own a credential may
-  # register one (nil), and only its owner may change or delete it.
-  defp owns?(:write_oauth_client, scope, nil), do: scope.can_own_credentials?
-
+  # OAuth clients belong to a person, and only its owner may change or delete
+  # one. Nobody may act on every client (nil). Registering one is asked as
+  # `:list_credentials`: anyone who can own a credential.
   defp owns?(:write_oauth_client, scope, %OauthClient{user_id: owner_id}),
     do: scope.can_own_credentials? and scope.actor.id == owner_id
 
