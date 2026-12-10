@@ -56,6 +56,26 @@ defmodule LightningWeb.API.Target do
   end
 
   @doc """
+  The project `subject` identifies, as `project/3` answers it, but with the
+  permission chosen from the project itself by `choose`. For a route whose
+  rule depends on what kind of project it is, such as `DELETE
+  /api/projects/:id`, which follows the sandbox rules for a sandbox.
+  """
+  @spec project_by(
+          Scope.t() | Scope.actor(),
+          subject(),
+          (Project.t() -> permission())
+        ) :: {:ok, Project.t()} | {:error, term()}
+  def project_by(scope, subject, choose) do
+    with {:ok, scope} <- fetch(scope, subject) do
+      {policy, action} = choose.(scope.project)
+
+      with :ok <- Permissions.permit(policy, action, scope, scope.project),
+           do: {:ok, scope.project}
+    end
+  end
+
+  @doc """
   The project `subject` names, as `project/3` answers it, or a new, unsaved
   `%Project{}` when no project has that id, or `subject` carries no id, and the
   caller holds `create_permission`.

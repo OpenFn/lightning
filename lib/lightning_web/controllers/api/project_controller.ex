@@ -69,6 +69,14 @@ defmodule LightningWeb.API.ProjectController do
        {:provisioning, :create_own_project}
        when action == :create
 
+  plug AuthorizeAction,
+       {:project_users, :delete_project}
+       when action == :delete
+
+  plug AuthorizeAction,
+       {:sandboxes, :cancel_scheduled_deletion}
+       when action == :cancel_deletion
+
   @accepted [:name, :description, :members]
   @member_types %{email: :string, role: ProjectUser.RolesEnum}
 
@@ -252,6 +260,76 @@ defmodule LightningWeb.API.ProjectController do
         project ->
           replace(conn, project, fields, entries, under)
       end
+    end
+  end
+
+  @doc """
+  Schedules the project for deletion. A sandbox follows the sandbox rules: its
+  own owners and admins, and the owners and admins of the project at the top
+  of its tree, may delete it, and its own sandboxes go with it. Answers 204.
+  """
+  @spec delete(Plug.Conn.t(), map()) :: Plug.Conn.t() | {:error, term()}
+  def delete(conn, _params) do
+    scope = conn.assigns.scope
+
+    with {:ok, project} <-
+           Target.project_by(scope, Request.param(conn, "id"), &delete_rule/1),
+         {:ok, _project} <- schedule_deletion(project, scope.actor) do
+      send_resp(conn, :no_content, "")
+    end
+  end
+
+  defp delete_rule(%Project{parent_id: nil}),
+    do: {:project_users, :delete_project}
+
+  defp delete_rule(%Project{}), do: {:sandboxes, :delete_sandbox}
+
+  defp schedule_deletion(%Project{parent_id: nil} = project, _actor),
+    do: Projects.schedule_project_deletion(project)
+
+  defp schedule_deletion(%Project{} = sandbox, actor) do
+    case Lightning.Projects.Sandboxes.schedule_sandbox_deletion(sandbox, actor) do
+      {:error, :unauthorized} -> {:error, :forbidden}
+      result -> result
+    end
+  end
+
+  @doc """
+  Restores a sandbox scheduled for deletion, with its own sandboxes. Its
+  owners and admins, and the owners and admins of the project at the top of
+  its tree, may restore it. A sandbox that isn't scheduled answers 404.
+  Answers 200 with the sandbox.
+
+  Restoring a top-level project isn't routed through here yet: the policy
+  refuses it, so it answers 403.
+  """
+  @spec cancel_deletion(Plug.Conn.t(), map()) :: Plug.Conn.t() | {:error, term()}
+  def cancel_deletion(conn, _params) do
+    scope = conn.assigns.scope
+
+    with {:ok, sandbox} <-
+           Target.project(
+             scope,
+             Request.param(conn, "id"),
+             {:sandboxes, :cancel_scheduled_deletion}
+           ),
+         :ok <- scheduled(sandbox),
+         {:ok, sandbox} <-
+           restore(sandbox, scope.actor) do
+      render_project(conn, sandbox)
+    end
+  end
+
+  defp scheduled(%Project{scheduled_deletion: nil}), do: {:error, :not_found}
+  defp scheduled(%Project{}), do: :ok
+
+  defp restore(sandbox, actor) do
+    case Lightning.Projects.Sandboxes.cancel_scheduled_sandbox_deletion(
+           sandbox,
+           actor
+         ) do
+      {:error, :unauthorized} -> {:error, :forbidden}
+      result -> result
     end
   end
 

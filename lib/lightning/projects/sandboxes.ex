@@ -92,6 +92,7 @@ defmodule Lightning.Projects.Sandboxes do
   """
   @type provision_attrs :: %{
           required(:name) => String.t(),
+          optional(:id) => Ecto.UUID.t(),
           optional(:color) => String.t() | nil,
           optional(:env) => String.t() | nil,
           optional(:dataclip_ids) => [Ecto.UUID.t()],
@@ -1030,9 +1031,8 @@ defmodule Lightning.Projects.Sandboxes do
         build_sandbox_project_attributes(
           parent_with_data,
           actor,
-          sandbox_name,
-          sandbox_color,
-          sandbox_env
+          attrs,
+          {sandbox_name, sandbox_color, sandbox_env}
         )
 
       case Lightning.Projects.create_sandbox(
@@ -1074,7 +1074,7 @@ defmodule Lightning.Projects.Sandboxes do
     )
   end
 
-  defp build_sandbox_project_attributes(parent, actor, name, color, env) do
+  defp build_sandbox_project_attributes(parent, actor, attrs, {name, color, env}) do
     owner_membership = %{user_id: actor.id, role: :owner}
 
     additional_memberships =
@@ -1087,6 +1087,7 @@ defmodule Lightning.Projects.Sandboxes do
 
     parent
     |> Map.take(@cloned_project_fields)
+    |> Map.merge(Map.take(attrs, [:id]))
     |> Map.merge(%{
       name: name,
       color: color,
@@ -1696,6 +1697,153 @@ defmodule Lightning.Projects.Sandboxes do
     |> case do
       empty_map when map_size(empty_map) == 0 -> nil
       positions_map -> positions_map
+    end
+  end
+
+  @doc """
+  Whether `target` may receive a merge of `sandbox`: it isn't the sandbox
+  itself, one of the sandbox's own sandboxes, or scheduled for deletion, and it
+  is in the same workspace.
+  """
+  @spec mergeable_target?(Project.t(), Project.t()) :: boolean()
+  def mergeable_target?(%Project{} = sandbox, %Project{} = target) do
+    is_nil(target.scheduled_deletion) and target.id != sandbox.id and
+      target.id not in Lightning.Projects.descendant_ids([sandbox.id]) and
+      Lightning.Projects.root_of(target).id ==
+        Lightning.Projects.root_of(sandbox).id
+  end
+
+  @doc """
+  What merging `sandbox` into `target` would do, without writing anything.
+
+  Workflows are paired by name. Each entry has `name`, `source_workflow_id`,
+  `target_workflow_id`, `change` (`:new`, `:changed`, `:unchanged` or
+  `:deleted`) and `diverged`, whether the target's workflow changed since the
+  sandbox was made. A `:deleted` entry is a workflow the target has, created
+  before the sandbox, that the sandbox no longer has. `credentials` are the
+  sandbox's project credentials whose credential the target lacks, and
+  `collections` the names a merge would create in the target.
+  """
+  @spec merge_preview(Project.t(), Project.t()) :: %{
+          workflows: [map()],
+          credentials: [map()],
+          collections: [String.t()]
+        }
+  def merge_preview(%Project{} = sandbox, %Project{} = target) do
+    sandbox =
+      Repo.preload(sandbox, [:workflows, project_credentials: [:credential]],
+        force: true
+      )
+
+    target =
+      Repo.preload(target, [:workflows, :project_credentials], force: true)
+
+    diverged = MapSet.new(MergeProjects.diverged_workflows(sandbox, target))
+    changed = MapSet.new(MergeProjects.diverged_workflows(target, sandbox))
+    target_by_name = Map.new(target.workflows, &{&1.name, &1})
+    source_names = MapSet.new(sandbox.workflows, & &1.name)
+
+    source_entries =
+      Enum.map(sandbox.workflows, fn wf ->
+        target_wf = Map.get(target_by_name, wf.name)
+
+        change =
+          cond do
+            is_nil(target_wf) -> :new
+            MapSet.member?(changed, wf.name) -> :changed
+            true -> :unchanged
+          end
+
+        %{
+          name: wf.name,
+          source_workflow_id: wf.id,
+          target_workflow_id: target_wf && target_wf.id,
+          change: change,
+          diverged: MapSet.member?(diverged, wf.name)
+        }
+      end)
+
+    deleted_entries =
+      target.workflows
+      |> Enum.reject(fn wf ->
+        MapSet.member?(source_names, wf.name) or
+          DateTime.compare(wf.inserted_at, sandbox.inserted_at) == :gt
+      end)
+      |> Enum.map(fn wf ->
+        %{
+          name: wf.name,
+          source_workflow_id: nil,
+          target_workflow_id: wf.id,
+          change: :deleted,
+          diverged: false
+        }
+      end)
+
+    target_credential_ids =
+      MapSet.new(target.project_credentials, & &1.credential_id)
+
+    credentials =
+      sandbox.project_credentials
+      |> Enum.reject(&MapSet.member?(target_credential_ids, &1.credential_id))
+      |> Enum.map(fn pc ->
+        %{
+          project_credential_id: pc.id,
+          credential_id: pc.credential_id,
+          name: pc.credential && pc.credential.name
+        }
+      end)
+      |> Enum.sort_by(& &1.name)
+
+    %{
+      workflows: Enum.sort_by(source_entries ++ deleted_entries, & &1.name),
+      credentials: credentials,
+      collections: preview_collections(sandbox, target).to_create
+    }
+  end
+
+  @doc """
+  Merges `sandbox` into `target` as the sandbox list in the app does: syncs a
+  GitHub-connected target to its repo before and after, merges, and schedules
+  the sandbox for deletion.
+
+  Returns `{:ok, target, deletion}` where `deletion` is `:scheduled` or
+  `:not_scheduled` when the merge worked but the sandbox couldn't be scheduled
+  for deletion (the actor may merge but not delete it).
+  """
+  @spec merge_and_retire(Project.t(), Project.t(), User.t(), map()) ::
+          {:ok, Project.t(), :scheduled | :not_scheduled}
+          | {:error, merge_error()}
+          | {:error, atom(), Lightning.Extensions.Message.t()}
+  def merge_and_retire(
+        %Project{} = sandbox,
+        %Project{} = target,
+        %User{} = actor,
+        opts
+      ) do
+    sync_to_repo(target, "pre-merge commit")
+
+    case merge(sandbox, target, actor, opts) do
+      {:ok, merged} ->
+        sync_to_repo(target, "Merged sandbox #{sandbox.name}")
+        SandboxPromExPlugin.fire_sandbox_merged_event()
+
+        deletion =
+          case schedule_sandbox_deletion(sandbox, actor) do
+            {:ok, _} -> :scheduled
+            _error -> :not_scheduled
+          end
+
+        {:ok, merged, deletion}
+
+      error ->
+        error
+    end
+  end
+
+  defp sync_to_repo(project, message) do
+    with %{} = repo_connection <-
+           Lightning.VersionControl.get_repo_connection_for_project(project.id) do
+      Lightning.VersionControl.initiate_sync(repo_connection, message)
     end
   end
 end

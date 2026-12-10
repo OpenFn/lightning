@@ -1307,6 +1307,29 @@ defmodule Lightning.Projects do
       role: :support
     }
 
+  @doc """
+  A page of `parent_id`'s direct sandboxes that aren't scheduled for deletion,
+  by name. A person sees only the sandboxes they are a member of, whatever
+  their role on the parent or instance; the service account sees them all.
+  """
+  @spec paginate_sandboxes_for(Scope.t(), Ecto.UUID.t(), keyword()) ::
+          Scrivener.Page.t()
+  def paginate_sandboxes_for(%Scope{} = scope, parent_id, page) do
+    ids =
+      case scope do
+        %Scope{instance_role: :operator} -> from(p in Project, select: p.id)
+        %Scope{actor: %User{} = user} -> member_project_ids_query(user)
+      end
+
+    from(p in Project,
+      where:
+        p.id in subquery(ids) and p.parent_id == ^parent_id and
+          is_nil(p.scheduled_deletion),
+      order_by: [p.name, p.id]
+    )
+    |> Repo.paginate(page)
+  end
+
   defp live_top_level(project_ids) do
     from(p in Project,
       where:

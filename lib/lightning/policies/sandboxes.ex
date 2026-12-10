@@ -27,6 +27,7 @@ defmodule Lightning.Policies.Sandboxes do
   @behaviour Bodyguard.Policy
 
   alias Lightning.Accounts.User
+  alias Lightning.Policies.Decision
   alias Lightning.Projects
   alias Lightning.Projects.Project
   alias Lightning.Scope
@@ -80,7 +81,40 @@ defmodule Lightning.Policies.Sandboxes do
   - `project` - The sandbox project (for delete/update), parent project (for provision),
     or target project (for merge)
   """
-  @spec authorize(actions(), User.t(), Project.t()) :: boolean
+  @spec authorize(actions(), Scope.t() | User.t(), Project.t() | :before_target) ::
+          Decision.answer()
+
+  # The API's entry point. Every sandbox action needs `projects:write`. The
+  # rules below take a `User`, because `Lightning.Projects.Sandboxes` takes
+  # one as its actor, so any other actor (the service account) is refused.
+  #
+  # Restoring is decided without `Decision.project/4`, which refuses a project
+  # scheduled for deletion: that is the only project restoring can act on.
+  def authorize(:cancel_scheduled_deletion, %Scope{} = scope, subject) do
+    cond do
+      not Scope.allows?(scope, "projects:write") ->
+        {:error, {:insufficient_scope, "projects:write"}}
+
+      subject == :before_target ->
+        true
+
+      not Scope.describes?(scope, subject) ->
+        false
+
+      true ->
+        user_rule(:cancel_scheduled_deletion, scope, subject) or
+          {:error, :no_standing}
+    end
+  end
+
+  def authorize(action, %Scope{} = scope, subject),
+    do:
+      Decision.project(
+        scope,
+        subject,
+        "projects:write",
+        user_rule(action, scope, subject)
+      )
 
   # Answered here rather than in each clause below, so no sandbox action can
   # forget it. A workspace root is not a sandbox, however the caller reached it.
@@ -131,6 +165,30 @@ defmodule Lightning.Policies.Sandboxes do
   end
 
   def authorize(_action, _user, _project), do: false
+
+  defp user_rule(_action, _scope, :before_target), do: true
+
+  # Judged on the Scope's own facts, so `Decision.project/4` answers MFA and a
+  # project scheduled for deletion (409) as it does for every project action.
+  defp user_rule(action, %Scope{actor: %User{}} = scope, %Project{})
+       when action in @parent_subject_actions,
+       do: Scope.holds_role?(scope, [:owner, :admin, :editor])
+
+  defp user_rule(
+         action,
+         %Scope{actor: %User{} = user} = scope,
+         %Project{} = sandbox
+       )
+       when action in [:delete_sandbox, :update_sandbox] do
+    not is_nil(sandbox.parent_id) and
+      (Scope.holds_role?(scope, [:owner, :admin]) or
+         has_root_project_permission?(sandbox, user))
+  end
+
+  defp user_rule(action, %Scope{actor: %User{} = user}, %Project{} = subject),
+    do: authorize(action, user, subject)
+
+  defp user_rule(_action, _scope, _subject), do: false
 
   @doc """
   Bulk manage check for multiple sandboxes, avoiding N+1 queries.
