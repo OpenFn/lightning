@@ -8,8 +8,6 @@ defmodule Lightning.VersionControl do
 
   import Ecto.Query, warn: false
 
-  require Logger
-
   alias Ecto.Multi
   alias Lightning.Accounts.User
   alias Lightning.Extensions.UsageLimiting

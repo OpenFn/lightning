@@ -78,8 +78,17 @@ defmodule Lightning.Projects.SandboxMerges do
          {:ok, _scheduled} <- Sandboxes.schedule_sandbox_deletion(sandbox, actor) do
       push(target, "Merged sandbox #{sandbox.name}")
       {:ok, merged}
+    else
+      error -> normalize(error)
     end
   end
+
+  # A merge refused by the plan's limit is `:exceeds_limit`; anything else
+  # that stopped it, already logged by `Sandboxes.merge/4`, is `:merge_failed`.
+  defp normalize({:error, %Lightning.Extensions.Message{}}),
+    do: {:error, :exceeds_limit}
+
+  defp normalize({:error, _reason}), do: {:error, :merge_failed}
 
   defp push(project, message) do
     if VersionControl.get_repo_connection_for_project(project.id),
@@ -126,11 +135,16 @@ defmodule Lightning.Projects.SandboxMerges do
           not MapSet.member?(sandbox_names, w.name),
           do: w.id
 
-    Sandboxes.merge(sandbox, parent, actor, %{
+    sandbox
+    |> Sandboxes.merge(parent, actor, %{
       selected_workflow_ids: Enum.map(sandbox_workflows, & &1.id),
       deleted_target_workflow_ids: removed_ids,
       record_release: :promote
     })
+    |> case do
+      {:ok, _parent} = merged -> merged
+      error -> normalize(error)
+    end
   end
 
   defp workflows(sandbox, parent) do

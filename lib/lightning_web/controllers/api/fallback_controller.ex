@@ -91,6 +91,10 @@ defmodule LightningWeb.API.FallbackController do
     Problem.respond(conn, Problem.new(:internal))
   end
 
+  # `Lightning.Projects.Sandboxes.merge/4` has logged why.
+  def call(conn, {:error, :merge_failed}),
+    do: Problem.respond(conn, Problem.new(:internal))
+
   def call(conn, {:error, :snapshot_failed}) do
     Logger.error("An API action could not save a workflow snapshot")
     Problem.respond(conn, Problem.new(:internal))
