@@ -320,6 +320,17 @@ defmodule LightningWeb.AuthTest do
       )
     end
 
+    test "session_token_api takes no bearer token, only Lightning's own session token",
+         %{conn: conn, tokens: tokens, project: project} do
+      assert_each_kind(conn, tokens, ~p"/api/projects/#{project.id}/ai_sessions",
+        service_account: :forbidden,
+        expired_service_account: :expired_token,
+        personal: :forbidden,
+        repo_connection: :forbidden,
+        run: :invalid_token
+      )
+    end
+
     test "authenticated_json takes no bearer token of any kind", %{
       conn: conn,
       tokens: tokens
