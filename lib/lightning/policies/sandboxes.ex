@@ -35,6 +35,7 @@ defmodule Lightning.Policies.Sandboxes do
   @type actions ::
           :delete
           | :restore
+          | :choose_environment
           | :delete_sandbox
           | :update_sandbox
           | :provision_sandbox
@@ -181,6 +182,13 @@ defmodule Lightning.Policies.Sandboxes do
       :restore -> Scope.instance_wide?(scope)
     end
   end
+
+  # A root always runs in "main"; only a sandbox's environment is a choice.
+  defp judge(:choose_environment, %Scope{project: %Project{parent_id: nil}}),
+    do: false
+
+  defp judge(:choose_environment, scope),
+    do: person?(scope) and Scope.holds_role?(scope, @editor_roles)
 
   defp judge(:delete, scope), do: judge(:delete_sandbox, scope)
   defp judge(:restore, scope), do: sandbox_admin?(scope)

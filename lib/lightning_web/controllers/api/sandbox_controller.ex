@@ -62,6 +62,10 @@ defmodule LightningWeb.API.SandboxController do
   plug AuthorizeAction, {:sandboxes, :delete} when action == :delete
   plug AuthorizeAction, {:sandboxes, :restore} when action == :restore
 
+  plug AuthorizeAction,
+       {:sandboxes, :choose_environment}
+       when action == :set_environment
+
   @color ~r/\A#[0-9a-fA-F]{6}\z/
 
   @create_types %{
@@ -290,6 +294,47 @@ defmodule LightningWeb.API.SandboxController do
         {:ok, project} -> render_project(conn, project)
         {:error, :unauthorized} -> {:error, :forbidden}
         {:error, _reason, _message} = limited -> limited
+      end
+    end
+  end
+
+  @doc """
+  Sets the environment a sandbox's runs resolve credentials in. Takes
+  `{"env": "staging"}`. Open to the sandbox's editors and above; a root
+  project always runs in `main`, so it is refused here.
+  """
+  def set_environment(conn, _params) do
+    scope = conn.assigns.scope
+
+    with {:ok, sandbox} <-
+           Target.project(
+             scope,
+             Request.param(conn, "id"),
+             {:sandboxes, :choose_environment}
+           ),
+         {:ok, body} <-
+           Request.document(conn, "projects", id: sandbox.id, attributes: [:env]),
+         changeset =
+           {%{}, %{env: :string}}
+           |> cast(body.attributes, [:env])
+           |> validate_required([:env]),
+         :ok <-
+           Errors.refuse(
+             body.entries ++
+               Errors.from_changeset(changeset, %{},
+                 under: body.attributes_under
+               )
+           ) do
+      case Sandboxes.set_environment(
+             sandbox,
+             scope.actor,
+             get_field(changeset, :env)
+           ) do
+        {:ok, sandbox} ->
+          render_project(conn, sandbox)
+
+        {:error, %Ecto.Changeset{} = changeset} ->
+          {:error, Errors.problem(changeset, %{}, under: body.attributes_under)}
       end
     end
   end

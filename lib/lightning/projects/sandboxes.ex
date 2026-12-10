@@ -752,6 +752,22 @@ defmodule Lightning.Projects.Sandboxes do
   end
 
   @doc """
+  Sets the environment `sandbox`'s runs resolve credentials in, such as
+  `staging`. Callers must authorise `:choose_environment` first. A root
+  project always runs in `main`, so only a sandbox's can be set here.
+  """
+  @spec set_environment(Project.t(), User.t(), String.t() | nil) ::
+          {:ok, Project.t()} | {:error, Ecto.Changeset.t()}
+  def set_environment(
+        %Project{parent_id: parent_id} = sandbox,
+        %User{} = actor,
+        env
+      )
+      when not is_nil(parent_id) do
+    Lightning.Projects.update_project(sandbox, %{env: env}, actor)
+  end
+
+  @doc """
   Updates a sandbox project's basic attributes.
 
   ## Parameters

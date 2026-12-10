@@ -143,6 +143,8 @@ defmodule LightningWeb.Router do
            API.SandboxController,
            :restore
 
+    put "/projects/:id/environment", API.SandboxController, :set_environment
+
     get "/projects/:project_id/sandboxes", API.SandboxController, :index
     put "/projects/:project_id/sandboxes/:id", API.SandboxController, :create
     patch "/projects/:project_id/sandboxes/:id", API.SandboxController, :update
