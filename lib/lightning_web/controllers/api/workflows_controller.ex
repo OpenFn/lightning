@@ -299,6 +299,250 @@ defmodule LightningWeb.API.WorkflowsController do
     end
   end
 
+  @doc """
+  Creates a workflow from YAML, for an editor. Only `/api/v3` routes to it.
+
+  Takes `{"data": {"type": "workflows", "attributes": {"yaml": "..."}}}`, the
+  YAML in the format `export_yaml/2` answers
+  (`Lightning.Workflows.YamlFormat.Import` reads it). YAML that can't be read,
+  or doesn't describe a workflow, is 422 `invalid` with one entry at
+  `#/data/attributes/yaml` per reason, each saying where in the YAML. A
+  workflow the YAML describes but the graph rules refuse is a 422 too, its
+  entries pointing at the workflow's fields as `POST` on v2 does. Answers 201
+  with the workflow and its triggers, jobs and edges.
+
+      POST /api/v3/projects/a1b2c3d4-.../workflows/import
+  """
+  @spec import_yaml(Plug.Conn.t(), map()) :: Plug.Conn.t() | {:error, term()}
+  def import_yaml(conn, _params) do
+    with {:ok, project} <-
+           Target.project(
+             conn.assigns.scope,
+             Request.param(conn, "project_id"),
+             {:project_users, :create_workflow}
+           ),
+         {:ok, body} <-
+           Request.document(conn, "workflows", attributes: [:yaml]),
+         :ok <- Errors.refuse(body.entries ++ yaml_type_entries(body)),
+         {:ok, params} <- read_yaml(body.attributes["yaml"]),
+         {:ok, workflow} <-
+           %Workflow{}
+           |> Workflow.changeset(
+             params
+             |> remap_client_ids()
+             |> Map.put("project_id", project.id)
+           )
+           |> save(conn.assigns.current_resource) do
+      render_created(conn, workflow)
+    end
+  end
+
+  defp yaml_type_entries(%{attributes: %{"yaml" => yaml}}) when is_binary(yaml),
+    do: []
+
+  defp yaml_type_entries(%{attributes: %{"yaml" => _other}}),
+    do: [Errors.entry([:data, :attributes, :yaml], {"is invalid", code: :type})]
+
+  defp yaml_type_entries(_body),
+    do: [
+      Errors.entry(
+        [:data, :attributes, :yaml],
+        {"can't be blank", code: :required}
+      )
+    ]
+
+  defp read_yaml(yaml) do
+    case Lightning.Workflows.YamlFormat.Import.parse(yaml) do
+      {:ok, params} ->
+        {:ok, params}
+
+      {:error, reasons} ->
+        Errors.refuse(
+          for {path, message} <- reasons,
+              do:
+                Errors.entry(
+                  [:data, :attributes, :yaml],
+                  {yaml_location(path) <> String.replace(message, "%{", "% {"),
+                   code: :invalid}
+                )
+        )
+    end
+  end
+
+  defp yaml_location([]), do: ""
+
+  defp yaml_location(path),
+    do:
+      Enum.map_join(path, fn
+        index when is_integer(index) -> "[#{index}]"
+        key -> ".#{key}"
+      end)
+      |> String.trim_leading(".")
+      |> Kernel.<>(": ")
+
+  @doc """
+  Answers a workflow as YAML, for anyone who may see its project, a viewer
+  included. Only `/api/v3` routes to it.
+
+  Answers `{"data": {"type": "workflow-yaml", "id": <workflow id>,
+  "attributes": {"yaml": "..."}}}`, in the format `import_yaml/2` takes.
+
+      GET /api/v3/projects/a1b2c3d4-.../workflows/e5f6a7b8-.../yaml
+  """
+  @spec export_yaml(Plug.Conn.t(), map()) :: Plug.Conn.t() | {:error, term()}
+  def export_yaml(conn, _params) do
+    with {:ok, workflow} <-
+           Target.in_project(
+             conn.assigns.scope,
+             Request.param(conn, "project_id"),
+             @access_project,
+             Request.param(conn, "id"),
+             &Workflows.get_workflow_for_project(&1, &2,
+               include: [:edges, :jobs, :triggers]
+             )
+           ),
+         {:ok, yaml} <-
+           Lightning.Workflows.YamlFormat.V2.serialize_workflow(workflow) do
+      render(conn, "yaml.json", workflow: workflow, yaml: yaml)
+    end
+  end
+
+  @doc """
+  Copies a workflow within its project, for an editor. Only `/api/v3` routes
+  to it.
+
+  The copy gets new ids for itself and every job, trigger and edge, the same
+  jobs, edges and layout, and its triggers turned off, so it runs nothing until
+  someone turns one on. Each webhook trigger gets its own new URL. The body is
+  optional: `{"data": {"type": "workflows", "attributes": {"name": "..."}}}`;
+  without a name the copy is named after the original with ` (copy)` added.
+  Answers 201 with the copy.
+
+      POST /api/v3/projects/a1b2c3d4-.../workflows/e5f6a7b8-.../copies
+  """
+  @spec copy(Plug.Conn.t(), map()) :: Plug.Conn.t() | {:error, term()}
+  def copy(conn, _params) do
+    with {:ok, workflow} <-
+           Target.in_project(
+             conn.assigns.scope,
+             Request.param(conn, "project_id"),
+             {:project_users, :create_workflow},
+             Request.param(conn, "id"),
+             &Workflows.get_workflow_for_project(&1, &2,
+               include: [:edges, :jobs, :triggers]
+             )
+           ),
+         {:ok, attributes, under} <- copy_body(conn),
+         name = attributes["name"] || workflow.name <> " (copy)",
+         {:ok, copy} <-
+           %Workflow{}
+           |> Workflow.changeset(
+             workflow
+             |> copy_params()
+             |> Map.merge(%{"name" => name, "project_id" => workflow.project_id})
+           )
+           |> save(conn.assigns.current_resource)
+           |> under_attributes(under) do
+      render_created(conn, copy)
+    end
+  end
+
+  # The body is optional; when one is sent it is a document.
+  defp copy_body(%{body_params: body}) when body == %{}, do: {:ok, %{}, []}
+
+  defp copy_body(conn) do
+    with {:ok, body} <- Request.document(conn, "workflows", attributes: [:name]),
+         :ok <- Errors.refuse(body.entries),
+         do: {:ok, body.attributes, body.attributes_under}
+  end
+
+  defp under_attributes({:error, %Changeset{} = changeset}, under),
+    do: {:error, Errors.problem(changeset, %{}, under: under)}
+
+  defp under_attributes(result, _under), do: result
+
+  # The stored workflow as create params: every job, trigger and edge with a
+  # new id, triggers off and without a custom path, and positions moved onto
+  # the new ids.
+  defp copy_params(workflow) do
+    params =
+      workflow
+      |> WorkflowsJSON.workflow()
+      |> Jason.encode!()
+      |> Jason.decode!()
+      |> Map.take([
+        "concurrency",
+        "enable_job_logs",
+        "positions",
+        "jobs",
+        "triggers",
+        "edges"
+      ])
+
+    params =
+      Map.update(params, "triggers", [], fn triggers ->
+        Enum.map(triggers, fn trigger ->
+          trigger
+          |> Map.take(
+            ~w(id type cron_expression cron_cursor_job_id webhook_reply comment kafka_configuration)
+          )
+          |> Map.put("enabled", false)
+        end)
+      end)
+      |> Map.update("jobs", [], fn jobs ->
+        Enum.map(jobs, &Map.take(&1, ~w(id name body adaptor)))
+      end)
+      |> Map.update("edges", [], fn edges ->
+        Enum.map(edges, fn edge ->
+          edge
+          |> Map.take(
+            ~w(source_job_id source_trigger_id target_job_id condition_type condition_expression condition_label enabled)
+          )
+          |> Map.put("id", Ecto.UUID.generate())
+        end)
+      end)
+
+    ids =
+      for key <- ["jobs", "triggers"],
+          item <- params[key],
+          into: %{},
+          do: {item["id"], Ecto.UUID.generate()}
+
+    params
+    |> Map.update(
+      "jobs",
+      [],
+      &Enum.map(&1, fn job -> %{job | "id" => ids[job["id"]]} end)
+    )
+    |> Map.update("triggers", [], fn triggers ->
+      Enum.map(triggers, fn trigger ->
+        trigger
+        |> Map.put("id", ids[trigger["id"]])
+        |> Map.update("cron_cursor_job_id", nil, &Map.get(ids, &1, &1))
+      end)
+    end)
+    |> Map.update(
+      "edges",
+      [],
+      &Enum.map(&1, fn edge -> remap_edge(edge, ids) end)
+    )
+    |> Map.update("positions", nil, fn
+      positions when is_map(positions) ->
+        Map.new(positions, fn {id, position} ->
+          {Map.get(ids, id, id), position}
+        end)
+
+      other ->
+        other
+    end)
+  end
+
+  defp render_created(conn, workflow) do
+    conn
+    |> put_status(:created)
+    |> render("show.json", workflow: workflow, conn: conn)
+  end
+
   defp refuse_being_edited(workflow) do
     if Presence.has_any_presence?(workflow),
       do: {:error, :being_edited},
