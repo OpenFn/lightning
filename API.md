@@ -210,35 +210,48 @@ The service account must send `project_id` to list credentials at
 The service account must send `project_id` to list work orders, runs or log
 lines at the top level.
 
-| Method  | Path                                        | What it does                                                    | Token grant      |
-| ------- | ------------------------------------------- | --------------------------------------------------------------- | ---------------- |
-| `GET`   | `/api/projects/:project_id/workflows`       | Lists a project's workflows                                     | `projects:write` |
-| `GET`   | `/api/projects/:project_id/workflows/:id`   | Reads a workflow                                                | `projects:write` |
-| `POST`  | `/api/projects/:project_id/workflows`       | Creates a workflow                                              | `projects:write` |
-| `PATCH` | `/api/projects/:project_id/workflows/:id`   | Changes a workflow                                              | `projects:write` |
-| `PUT`   | `/api/projects/:project_id/workflows/:id`   | Changes a workflow                                              | `projects:write` |
-| `GET`   | `/api/v3/projects/:project_id/workflows`    | Lists a project's workflows, paged, with live and paused counts | `projects:write` |
-| `GET`   | `/api/projects/:project_id/jobs`            | Lists a project's jobs                                          | `projects:write` |
-| `GET`   | `/api/projects/:project_id/jobs/:id`        | Reads a job                                                     | `projects:write` |
-| `GET`   | `/api/projects/:project_id/work_orders`     | Lists a project's work orders                                   | `projects:write` |
-| `GET`   | `/api/projects/:project_id/work_orders/:id` | Reads a work order                                              | `projects:write` |
-| `GET`   | `/api/projects/:project_id/runs`            | Lists a project's runs                                          | `projects:write` |
-| `GET`   | `/api/projects/:project_id/runs/:id`        | Reads a run                                                     | `projects:write` |
-| `GET`   | `/api/workflows`                            | Lists workflows across projects                                 | `projects:write` |
-| `GET`   | `/api/workflows/:id`                        | Reads a workflow                                                | `projects:write` |
-| `GET`   | `/api/jobs`                                 | Lists jobs across projects                                      | `projects:write` |
-| `GET`   | `/api/jobs/:id`                             | Reads a job                                                     | `projects:write` |
-| `GET`   | `/api/work_orders`                          | Lists work orders across projects                               | `projects:write` |
-| `GET`   | `/api/work_orders/:id`                      | Reads a work order                                              | `projects:write` |
-| `GET`   | `/api/runs`                                 | Lists runs across projects                                      | `projects:write` |
-| `GET`   | `/api/runs/:id`                             | Reads a run                                                     | `projects:write` |
-| `GET`   | `/api/log_lines`                            | Lists log lines                                                 | `projects:write` |
+| Method  | Path                                                                  | What it does                                                           | Token grant      |
+| ------- | --------------------------------------------------------------------- | ---------------------------------------------------------------------- | ---------------- |
+| `GET`   | `/api/projects/:project_id/workflows`                                 | Lists a project's workflows                                            | `projects:write` |
+| `GET`   | `/api/projects/:project_id/workflows/:id`                             | Reads a workflow                                                       | `projects:write` |
+| `POST`  | `/api/projects/:project_id/workflows`                                 | Creates a workflow                                                     | `projects:write` |
+| `PATCH` | `/api/projects/:project_id/workflows/:id`                             | Changes a workflow                                                     | `projects:write` |
+| `PUT`   | `/api/projects/:project_id/workflows/:id`                             | Changes a workflow                                                     | `projects:write` |
+| `GET`   | `/api/v3/projects/:project_id/workflows`                              | Lists a project's workflows, paged, with live and paused counts        | `projects:write` |
+| `GET`   | `/api/v3/projects/:project_id/workflows/:workflow_id/health/outcomes` | Workflow health: work order outcomes                                   | `projects:write` |
+| `GET`   | `/api/v3/projects/:project_id/workflows/:workflow_id/health/failures` | Workflow health: failures                                              | `projects:write` |
+| `GET`   | `/api/v3/projects/:project_id/workflows/:workflow_id/health/runs`     | Workflow health: runs over time                                        | `projects:write` |
+| `GET`   | `/api/v3/projects/:project_id/workflows/:workflow_id/health/steps`    | Workflow health: step counts per job                                   | `projects:write` |
+| `GET`   | `/api/v3/projects/:project_id/health/workflows`                       | Project health: each workflow's last 30 days, and the project's totals | `projects:write` |
+| `GET`   | `/api/v3/projects/:project_id/health/outcomes`                        | Project health: work order outcomes                                    | `projects:write` |
+| `GET`   | `/api/v3/projects/:project_id/health/failures`                        | Project health: failures                                               | `projects:write` |
+| `GET`   | `/api/v3/projects/:project_id/health/runs`                            | Project health: runs over time                                         | `projects:write` |
+| `GET`   | `/api/projects/:project_id/jobs`                                      | Lists a project's jobs                                                 | `projects:write` |
+| `GET`   | `/api/projects/:project_id/jobs/:id`                                  | Reads a job                                                            | `projects:write` |
+| `GET`   | `/api/projects/:project_id/work_orders`                               | Lists a project's work orders                                          | `projects:write` |
+| `GET`   | `/api/projects/:project_id/work_orders/:id`                           | Reads a work order                                                     | `projects:write` |
+| `GET`   | `/api/projects/:project_id/runs`                                      | Lists a project's runs                                                 | `projects:write` |
+| `GET`   | `/api/projects/:project_id/runs/:id`                                  | Reads a run                                                            | `projects:write` |
+| `GET`   | `/api/workflows`                                                      | Lists workflows across projects                                        | `projects:write` |
+| `GET`   | `/api/workflows/:id`                                                  | Reads a workflow                                                       | `projects:write` |
+| `GET`   | `/api/jobs`                                                           | Lists jobs across projects                                             | `projects:write` |
+| `GET`   | `/api/jobs/:id`                                                       | Reads a job                                                            | `projects:write` |
+| `GET`   | `/api/work_orders`                                                    | Lists work orders across projects                                      | `projects:write` |
+| `GET`   | `/api/work_orders/:id`                                                | Reads a work order                                                     | `projects:write` |
+| `GET`   | `/api/runs`                                                           | Lists runs across projects                                             | `projects:write` |
+| `GET`   | `/api/runs/:id`                                                       | Reads a run                                                            | `projects:write` |
+| `GET`   | `/api/log_lines`                                                      | Lists log lines                                                        | `projects:write` |
 
 ### Lightning's web app
 
-| Method | Path                                                               | What it does                  | Token grant  |
-| ------ | ------------------------------------------------------------------ | ----------------------------- | ------------ |
-| `GET`  | `/api/ai_assistant/sessions`                                       | Lists AI assistant sessions   | Session only |
-| `GET`  | `/api/projects/:project_id/workflows/:workflow_id/health/outcomes` | Workflow health: run outcomes | Session only |
-| `GET`  | `/api/projects/:project_id/workflows/:workflow_id/health/failures` | Workflow health: failures     | Session only |
-| `GET`  | `/api/projects/:project_id/workflows/:workflow_id/health/runs`     | Workflow health: runs         | Session only |
+| Method | Path                                                               | What it does                                                           | Token grant  |
+| ------ | ------------------------------------------------------------------ | ---------------------------------------------------------------------- | ------------ |
+| `GET`  | `/api/ai_assistant/sessions`                                       | Lists AI assistant sessions                                            | Session only |
+| `GET`  | `/api/projects/:project_id/workflows/:workflow_id/health/outcomes` | Workflow health: run outcomes                                          | Session only |
+| `GET`  | `/api/projects/:project_id/workflows/:workflow_id/health/failures` | Workflow health: failures                                              | Session only |
+| `GET`  | `/api/projects/:project_id/workflows/:workflow_id/health/runs`     | Workflow health: runs                                                  | Session only |
+| `GET`  | `/api/projects/:project_id/workflows/:workflow_id/health/steps`    | Workflow health: step counts per job                                   | Session only |
+| `GET`  | `/api/projects/:project_id/health/workflows`                       | Project health: each workflow's last 30 days, and the project's totals | Session only |
+| `GET`  | `/api/projects/:project_id/health/outcomes`                        | Project health: work order outcomes                                    | Session only |
+| `GET`  | `/api/projects/:project_id/health/failures`                        | Project health: failures                                               | Session only |
+| `GET`  | `/api/projects/:project_id/health/runs`                            | Project health: runs over time                                         | Session only |

@@ -17,8 +17,10 @@ defmodule Lightning.Workflows.Stats do
   """
   import Ecto.Query
 
+  alias Lightning.DashboardStats
   alias Lightning.Invocation.Query
   alias Lightning.Invocation.Step
+  alias Lightning.Projects.Project
   alias Lightning.Repo
   alias Lightning.Run
   alias Lightning.RunStep
@@ -46,7 +48,11 @@ defmodule Lightning.Workflows.Stats do
       when days_back > 0 do
     cached({:outcomes, workflow_id, days_back}, fn ->
       window = window(days_back)
-      %{window: window, counts: count_work_orders(workflow_id, window.from)}
+
+      %{
+        window: window,
+        counts: count_work_orders(for_workflow(workflow_id), window.from)
+      }
     end)
   end
 
@@ -54,11 +60,11 @@ defmodule Lightning.Workflows.Stats do
   # aggregate two ways without a second round trip. The window is anchored on
   # `last_activity`, not `inserted_at`: an old work order retried today is
   # counted as the work it currently is.
-  defp count_work_orders(workflow_id, since) do
+  defp count_work_orders(owner, since) do
     from(wo in WorkOrder,
-      where:
-        wo.workflow_id == ^workflow_id and wo.last_activity > ^since and
-          wo.state in ^@final_states,
+      as: :wo,
+      where: ^owner,
+      where: wo.last_activity > ^since and wo.state in ^@final_states,
       group_by: wo.state,
       select: {wo.state, count(wo.id)}
     )
@@ -87,7 +93,7 @@ defmodule Lightning.Workflows.Stats do
 
       %{
         window: window,
-        signatures: group_by_signature(workflow_id, window.from)
+        signatures: group_by_signature(for_workflow(workflow_id), window.from)
       }
     end)
   end
@@ -164,7 +170,7 @@ defmodule Lightning.Workflows.Stats do
     # timezone for the TTL.
     cached_until_ttl(
       {:runs, workflow_id, days_back, timezone},
-      fn -> bucket_window(workflow_id, days_back, timezone) end,
+      fn -> bucket_window(for_workflow(workflow_id), days_back, timezone) end,
       @runs_ttl
     )
   end
@@ -191,7 +197,7 @@ defmodule Lightning.Workflows.Stats do
     |> Enum.map(&resolve(&1, timezone))
   end
 
-  defp bucket_window(workflow_id, days_back, timezone) do
+  defp bucket_window(owner, days_back, timezone) do
     {hours, _count} = Map.fetch!(@buckets, days_back)
     to = DateTime.utc_now()
     starts = boundaries(to, days_back, timezone)
@@ -200,7 +206,7 @@ defmodule Lightning.Workflows.Stats do
       window: %{from: hd(starts), to: to},
       timezone: timezone,
       bucket_hours: hours,
-      buckets: bucket_runs(workflow_id, starts)
+      buckets: bucket_runs(owner, starts)
     }
   end
 
@@ -235,8 +241,8 @@ defmodule Lightning.Workflows.Stats do
     |> DateTime.shift_zone!("Etc/UTC")
   end
 
-  defp bucket_runs(workflow_id, starts) do
-    tallies = tally_runs(workflow_id, starts)
+  defp bucket_runs(owner, starts) do
+    tallies = tally_runs(owner, starts)
 
     starts
     |> Enum.with_index(1)
@@ -260,15 +266,17 @@ defmodule Lightning.Workflows.Stats do
   # 1-based slot it falls in — lower edge inclusive. Slot 0 is below the oldest
   # boundary, which the `>= from` filter has already excluded; the highest slot
   # is the bar `now` is in, still filling.
-  defp tally_runs(workflow_id, [from | _] = starts) do
+  defp tally_runs(owner, [from | _] = starts) do
     edges = Enum.map(starts, &DateTime.to_naive/1)
 
     from(r in Run,
       join: wo in WorkOrder,
+      as: :wo,
       on: wo.id == r.work_order_id,
+      where: ^owner,
       where:
-        wo.workflow_id == ^workflow_id and wo.last_activity >= ^from and
-          r.inserted_at >= ^from and r.state in ^Run.final_states(),
+        wo.last_activity >= ^from and r.inserted_at >= ^from and
+          r.state in ^Run.final_states(),
       group_by: [selected_as(:bucket), r.state],
       select: {
         selected_as(
@@ -288,6 +296,216 @@ defmodule Lightning.Workflows.Stats do
       fn {bucket, _, _} -> bucket end,
       fn {_, state, count} -> {state, count} end
     )
+  end
+
+  @doc """
+  Work order counts by final state across every workflow of a project, as
+  `outcomes/2` counts them for one. Workflows marked deleted still count: their
+  work orders happened.
+
+  Cached on the TTL alone, since the change marker is per workflow.
+  """
+  def project_outcomes(%Project{id: project_id}, days_back)
+      when days_back > 0 do
+    cached_until_ttl({:project_outcomes, project_id, days_back}, fn ->
+      window = window(days_back)
+
+      %{
+        window: window,
+        counts: count_work_orders(for_project(project_id), window.from)
+      }
+    end)
+  end
+
+  @doc """
+  Failed work orders across a project grouped by error signature, as
+  `error_signatures/2` groups them for one workflow. Each signature also
+  carries the `workflow_id` it failed in.
+  """
+  def project_error_signatures(%Project{id: project_id}, days_back)
+      when days_back > 0 do
+    cached_until_ttl({:project_failures, project_id, days_back}, fn ->
+      window = window(days_back)
+
+      %{
+        window: window,
+        signatures:
+          for_project(project_id)
+          |> group_by_signature(window.from)
+          |> put_workflow_ids()
+      }
+    end)
+  end
+
+  @doc """
+  Final run counts per state across a project, bucketed as `runs/3` buckets
+  them for one workflow.
+  """
+  def project_runs(%Project{id: project_id}, days_back, timezone)
+      when is_map_key(@buckets, days_back) do
+    cached_until_ttl(
+      {:project_runs, project_id, days_back, timezone},
+      fn -> bucket_window(for_project(project_id), days_back, timezone) end,
+      @runs_ttl
+    )
+  end
+
+  @step_outcomes [:success, :fail, :crash, :cancel, :kill, :exception, :lost]
+  @zero_step_counts Map.new(@step_outcomes, &{&1, 0})
+
+  @doc """
+  Finished steps per job of one workflow over the last `days_back` days, for
+  the canvas to draw on each job: counts by `exit_reason`, the total, and the
+  mean duration of the finished steps in milliseconds.
+
+  A step counts when it started in the window, on any run of the workflow.
+  Every job in the workflow now is listed, zero-filled; a job since deleted that
+  ran in the window is listed too, so the counts add up to the workflow's.
+  """
+  def steps(%Workflow{id: workflow_id}, days_back) when days_back > 0 do
+    cached_until_ttl({:steps, workflow_id, days_back}, fn ->
+      window = window(days_back)
+      %{window: window, jobs: count_steps(workflow_id, window.from)}
+    end)
+  end
+
+  defp count_steps(workflow_id, since) do
+    rows =
+      from(s in Step,
+        join: rs in RunStep,
+        on: rs.step_id == s.id,
+        join: r in Run,
+        on: r.id == rs.run_id,
+        join: wo in WorkOrder,
+        on: wo.id == r.work_order_id,
+        where:
+          wo.workflow_id == ^workflow_id and wo.last_activity >= ^since and
+            s.inserted_at >= ^since and not is_nil(s.exit_reason),
+        group_by: [s.job_id, s.exit_reason],
+        select: {
+          s.job_id,
+          s.exit_reason,
+          count(s.id, :distinct),
+          fragment(
+            "avg(extract(epoch from (? - ?)) * 1000)",
+            s.finished_at,
+            s.started_at
+          )
+        }
+      )
+      |> Repo.all()
+
+    current_jobs =
+      from(j in Lightning.Workflows.Job,
+        where: j.workflow_id == ^workflow_id,
+        select: j.id
+      )
+      |> Repo.all()
+
+    by_job = Enum.group_by(rows, &elem(&1, 0))
+
+    (current_jobs ++ Map.keys(by_job))
+    |> Enum.uniq()
+    |> Enum.map(&job_steps(&1, Map.get(by_job, &1, [])))
+    |> Enum.sort_by(&{-&1.total, &1.job_id})
+  end
+
+  defp job_steps(job_id, rows) do
+    counts =
+      Enum.reduce(rows, @zero_step_counts, fn {_, reason, count, _}, acc ->
+        Map.update(acc, step_outcome(reason), count, &(&1 + count))
+      end)
+
+    total = Enum.sum_by(rows, &elem(&1, 2))
+
+    weighted =
+      Enum.sum_by(rows, fn {_, _, count, avg} -> count * to_float(avg) end)
+
+    %{
+      job_id: job_id,
+      total: total,
+      counts: counts,
+      mean_duration_ms: if(total > 0, do: round(weighted / total), else: nil)
+    }
+  end
+
+  @known_reasons Map.new(@step_outcomes, &{Atom.to_string(&1), &1})
+
+  # A worker could report a reason Lightning doesn't name; it is a failure all
+  # the same.
+  defp step_outcome(reason), do: Map.get(@known_reasons, reason, :fail)
+
+  defp to_float(nil), do: 0.0
+  defp to_float(%Decimal{} = d), do: Decimal.to_float(d)
+  defp to_float(n), do: n * 1.0
+
+  defp put_workflow_ids(signatures) do
+    job_ids =
+      signatures |> Enum.map(& &1.job_id) |> Enum.reject(&is_nil/1)
+
+    workflows =
+      from(j in Lightning.Workflows.Job,
+        where: j.id in ^job_ids,
+        select: {j.id, j.workflow_id}
+      )
+      |> Repo.all()
+      |> Map.new()
+
+    Enum.map(signatures, &Map.put(&1, :workflow_id, workflows[&1.job_id]))
+  end
+
+  @doc """
+  The workflow list's stats, over `Lightning.DashboardStats`' 30-day window:
+  `workflows`, one entry per workflow of the project not marked deleted, by
+  name, and `project`, their totals, the summary the list draws above it.
+
+  Not cached: `Lightning.DashboardStats` batches across the workflows, and the
+  workflow list's LiveView reads it the same way.
+  """
+  def workflow_list(%Project{id: project_id}) do
+    stats =
+      from(w in Workflow,
+        where: w.project_id == ^project_id and is_nil(w.deleted_at),
+        order_by: [asc: w.name, asc: w.id]
+      )
+      |> Repo.all()
+      |> DashboardStats.get_workflows_stats()
+
+    metrics = DashboardStats.aggregate_project_metrics(stats)
+
+    %{
+      window: %{from: DashboardStats.window_start(), to: DateTime.utc_now()},
+      project: %{
+        work_orders: metrics.work_order_metrics,
+        runs: metrics.run_metrics
+      },
+      workflows: Enum.map(stats, &list_entry/1)
+    }
+  end
+
+  defp list_entry(stats) do
+    %{
+      workflow_id: stats.workflow.id,
+      name: stats.workflow.name,
+      last_work_order: stats.last_workorder,
+      last_failed_work_order: stats.last_failed_workorder,
+      work_orders: stats.grouped_workorders_count,
+      work_orders_count: stats.workorders_count,
+      failed_work_orders_count: stats.failed_workorders_count,
+      runs: stats.grouped_runs_count,
+      step_count: stats.step_count,
+      step_success_rate: stats.step_success_rate
+    }
+  end
+
+  defp for_workflow(workflow_id),
+    do: dynamic([wo: wo], wo.workflow_id == ^workflow_id)
+
+  defp for_project(project_id) do
+    workflows =
+      from(w in Workflow, where: w.project_id == ^project_id, select: w.id)
+
+    dynamic([wo: wo], wo.workflow_id in subquery(workflows))
   end
 
   defp window(days_back) do
@@ -364,7 +582,7 @@ defmodule Lightning.Workflows.Stats do
   # the run never reached one": a plain `left_join` would emit an empty row per
   # step that succeeded, and an inner join would drop the work orders — lost,
   # crashed, rejected — that have no step to speak for them.
-  defp attributed_failures(workflow_id, since) do
+  defp attributed_failures(owner, since) do
     failing_steps =
       from(s in Step,
         join: rs in RunStep,
@@ -381,7 +599,7 @@ defmodule Lightning.Workflows.Stats do
       )
       |> Query.where_step_failed()
 
-    from(lr in subquery(latest_runs(workflow_id, since)),
+    from(lr in subquery(latest_runs(owner, since)),
       as: :latest_run,
       left_lateral_join: s in subquery(failing_steps),
       on: true,
@@ -400,15 +618,16 @@ defmodule Lightning.Workflows.Stats do
 
   # The latest run only, so a work order retried into a second failure is not
   # described twice — by the attempt that set its state and by the one before.
-  defp latest_runs(workflow_id, since) do
+  defp latest_runs(owner, since) do
     from(wo in WorkOrder,
+      as: :wo,
       # left_join, not join: a rejected work order has no run and still counts.
       left_join: r in Run,
       as: :run,
       on: r.work_order_id == wo.id,
+      where: ^owner,
       where:
-        wo.workflow_id == ^workflow_id and wo.last_activity > ^since and
-          wo.state in ^WorkOrder.failure_states(),
+        wo.last_activity > ^since and wo.state in ^WorkOrder.failure_states(),
       distinct: wo.id,
       order_by: [asc: wo.id],
       select: %{
@@ -428,9 +647,9 @@ defmodule Lightning.Workflows.Stats do
   # Resolving after the group keeps the jsonb unnest down to the few snapshots
   # that actually failed in the window — joining it in would unnest every
   # snapshot the workflow ever had.
-  defp group_by_signature(workflow_id, since) do
+  defp group_by_signature(owner, since) do
     rows =
-      from(a in subquery(attributed_failures(workflow_id, since)),
+      from(a in subquery(attributed_failures(owner, since)),
         group_by: [
           a.work_order_state,
           a.exit_reason,

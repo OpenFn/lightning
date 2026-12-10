@@ -204,6 +204,26 @@ defmodule LightningWeb.Router do
     get "/projects/:project_id/workflows/:workflow_id/health/runs",
         API.WorkflowHealthController,
         :runs
+
+    get "/projects/:project_id/workflows/:workflow_id/health/steps",
+        API.WorkflowHealthController,
+        :steps
+
+    get "/projects/:project_id/health/workflows",
+        API.WorkflowHealthController,
+        :project_workflows
+
+    get "/projects/:project_id/health/outcomes",
+        API.WorkflowHealthController,
+        :project_outcomes
+
+    get "/projects/:project_id/health/failures",
+        API.WorkflowHealthController,
+        :project_error_signatures
+
+    get "/projects/:project_id/health/runs",
+        API.WorkflowHealthController,
+        :project_runs
   end
 
   ## v3: the version for new request and response shapes. Everything above
@@ -217,6 +237,38 @@ defmodule LightningWeb.Router do
     put "/projects/:id", API.ProjectController, :update
 
     get "/projects/:project_id/workflows", API.WorkflowsController, :index
+
+    get "/projects/:project_id/workflows/:workflow_id/health/outcomes",
+        API.WorkflowHealthController,
+        :outcomes
+
+    get "/projects/:project_id/workflows/:workflow_id/health/failures",
+        API.WorkflowHealthController,
+        :error_signatures
+
+    get "/projects/:project_id/workflows/:workflow_id/health/runs",
+        API.WorkflowHealthController,
+        :runs
+
+    get "/projects/:project_id/workflows/:workflow_id/health/steps",
+        API.WorkflowHealthController,
+        :steps
+
+    get "/projects/:project_id/health/workflows",
+        API.WorkflowHealthController,
+        :project_workflows
+
+    get "/projects/:project_id/health/outcomes",
+        API.WorkflowHealthController,
+        :project_outcomes
+
+    get "/projects/:project_id/health/failures",
+        API.WorkflowHealthController,
+        :project_error_signatures
+
+    get "/projects/:project_id/health/runs",
+        API.WorkflowHealthController,
+        :project_runs
 
     get "/me", API.MeController, :show
     get "/me/memberships", API.MeController, :memberships
