@@ -620,9 +620,15 @@ defmodule Lightning.Projects do
       {project, params} =
         membership_params(project, [%{id: project_user.id, role: role}])
 
-      with {:ok, _project} <-
-             update_project_with_users(project, params, actor, false) do
-        get_project_member(project_user.project_id, project_user.user_id)
+      with :ok <- still_member(project, project_user),
+           {:ok, _project} <-
+             update_project_with_users(project, params, actor, false),
+           {:ok, _member} = found <-
+             get_project_member(project_user.project_id, project_user.user_id) do
+        found
+      else
+        {:error, :not_found} -> {:error, :concurrent_edit}
+        error -> error
       end
     end
   end
@@ -637,7 +643,12 @@ defmodule Lightning.Projects do
   """
   @spec remove_project_member(ProjectUser.t(), Lightning.Actor.t()) ::
           {:ok, ProjectUser.t()}
-          | {:error, :owner | :self | :parent_admin | Ecto.Changeset.t()}
+          | {:error,
+             :owner
+             | :self
+             | :parent_admin
+             | :concurrent_edit
+             | Ecto.Changeset.t()}
   def remove_project_member(%ProjectUser{} = project_user, actor) do
     project_user = Repo.preload(project_user, [:user, :project])
 
@@ -659,10 +670,19 @@ defmodule Lightning.Projects do
             %{id: project_user.id, delete: true}
           ])
 
-        with {:ok, _project} <-
+        with :ok <- still_member(project, project_user),
+             {:ok, _project} <-
                update_project_with_users(project, params, actor, false),
              do: {:ok, project_user}
     end
+  end
+
+  # `membership_params/2` re-reads the members, so a row another request
+  # removed since `project_user` was read is missing from them.
+  defp still_member(%Project{project_users: project_users}, project_user) do
+    if Enum.any?(project_users, &(&1.id == project_user.id)),
+      do: :ok,
+      else: {:error, :concurrent_edit}
   end
 
   @doc """
