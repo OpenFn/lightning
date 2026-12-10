@@ -99,9 +99,9 @@ defmodule LightningWeb.ExperimentChecks.Ai.Helpers do
       job: nil,
       user: user,
       expression: nil,
-      adaptor: nil,
-      messages: messages
+      adaptor: nil
     )
+    |> with_messages(messages)
   end
 
   @doc "A saved AI session about `job`, started by `user`."
@@ -112,9 +112,31 @@ defmodule LightningWeb.ExperimentChecks.Ai.Helpers do
       session_type: "job_code",
       job: job,
       project_id: job.workflow.project_id,
-      user: user,
-      messages: messages
+      user: user
     )
+    |> with_messages(messages)
+  end
+
+  @doc """
+  Inserts `messages`, keyword lists of chat message fields, into `session`
+  one second apart, oldest first, and returns the session.
+  """
+  def with_messages(session, messages) do
+    base = NaiveDateTime.utc_now() |> NaiveDateTime.add(-3600, :second)
+
+    messages
+    |> Enum.with_index()
+    |> Enum.each(fn {attrs, i} ->
+      at = NaiveDateTime.add(base, i, :second)
+
+      insert(
+        :chat_message,
+        Keyword.merge([user: session.user, inserted_at: at, updated_at: at], attrs)
+        |> Keyword.put(:chat_session, session)
+      )
+    end)
+
+    session
   end
 
   @doc "A finished run of `workflow` with one step, in its project."
