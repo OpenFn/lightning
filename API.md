@@ -211,6 +211,8 @@ The service account must send `project_id` to list credentials at
 | `GET`    | `/api/credentials/:id/environments`         | Lists a credential's environments, without their secrets | `credentials:write`             |
 | `PUT`    | `/api/credentials/:id/environments/:name`   | Sets one environment's secrets                           | `credentials:write`             |
 | `DELETE` | `/api/credentials/:id/environments/:name`   | Deletes one environment                                  | `credentials:write`             |
+| `PUT`    | `/api/credentials/:id/transfer`             | Starts the transfer of a credential you own              | Not open to the service account |
+| `DELETE` | `/api/credentials/:id/transfer`             | Cancels a pending transfer                               | Not open to the service account |
 
 ### Workflows and runs
 
