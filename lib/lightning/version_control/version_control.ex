@@ -508,9 +508,91 @@ defmodule Lightning.VersionControl do
                  )
              }
            ) do
-      :ok
+      stamp(repo_connection, :last_synced_to_github_at)
     end
   end
+
+  @doc """
+  Records that the connection's branch deployed to its project, for
+  `GET /api/v3/projects/:project_id/repo_connection` to show. Takes whoever
+  provisioned: anything but a repo connection is a no-op.
+  """
+  @spec record_deploy(term()) :: :ok
+  def record_deploy(%ProjectRepoConnection{} = repo_connection),
+    do: stamp(repo_connection, :last_deployed_from_github_at)
+
+  def record_deploy(_actor), do: :ok
+
+  defp stamp(%ProjectRepoConnection{id: id}, field) when is_binary(id) do
+    from(c in ProjectRepoConnection, where: c.id == ^id)
+    |> Repo.update_all(set: [{field, Lightning.current_time()}])
+
+    :ok
+  end
+
+  defp stamp(_repo_connection, _field), do: :ok
+
+  @doc """
+  Checks the connection's repo on GitHub and lists everything missing, unlike
+  `verify_github_connection/1`, which stops at the first. Each is one of
+  `:missing_pull_yml`, `:missing_deploy_yml`, `:missing_config` and
+  `:missing_api_secret`. When GitHub can't be reached or refuses the
+  installation, the list is `[:github_unreachable]`. Never raises on a GitHub
+  failure: an empty list means the repo is set up.
+  """
+  @spec repo_problems(ProjectRepoConnection.t()) :: [atom()]
+  def repo_problems(%ProjectRepoConnection{} = repo_connection) do
+    %{repo: repo, branch: branch} = repo_connection
+
+    with {:ok, client} <-
+           GithubClient.build_installation_client(
+             repo_connection.github_installation_id
+           ),
+         {:ok, %{status: 200, body: %{"default_branch" => default_branch}}} <-
+           GithubClient.get_repo(client, repo) do
+      [
+        missing_pull_yml: fn ->
+          verify_file_exists(
+            client,
+            repo,
+            default_branch,
+            pull_yml_target_path()
+          )
+        end,
+        missing_deploy_yml: fn ->
+          verify_file_exists(
+            client,
+            repo,
+            branch,
+            deploy_yml_target_path(repo_connection)
+          )
+        end,
+        missing_config: fn ->
+          maybe_verify_config_exists(client, repo_connection)
+        end,
+        missing_api_secret: fn ->
+          verify_repo_secret_exists(
+            client,
+            repo_connection,
+            api_secret_name(repo_connection)
+          )
+        end
+      ]
+      |> Enum.reject(fn {_problem, check} -> check.() == :ok end)
+      |> Enum.map(fn {problem, _check} -> problem end)
+    else
+      _unreachable -> [:github_unreachable]
+    end
+  end
+
+  @doc """
+  Whether `user`'s own GitHub account can reach the installation, as
+  `fetch_repo_branches/3` checks before using the app's credential.
+  """
+  @spec check_installation_access(User.t(), String.t()) ::
+          :ok | {:error, term()}
+  def check_installation_access(user, installation_id),
+    do: authorize_installation_access(user, installation_id)
 
   # GitHub rejects a dispatch whose inputs don't match the repo's pull.yml.
   # v2 connections made before the v2 templates were committed with the v1

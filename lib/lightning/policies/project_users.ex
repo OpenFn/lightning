@@ -178,6 +178,11 @@ defmodule Lightning.Policies.ProjectUsers do
   defp judge(action, scope) when action in @self_actions,
     do: not is_nil(scope.role)
 
+  # Connecting and disconnecting write to the repo with the caller's own
+  # GitHub account, which the service account doesn't have.
+  defp judge(:write_github_connection, scope),
+    do: not Scope.operator?(scope) and Scope.holds_role?(scope, @admin_roles)
+
   # A support user with no membership row holds no admin action.
   defp judge(action, scope) when action in @admin_actions,
     do: Scope.holds_role?(scope, @admin_roles)
