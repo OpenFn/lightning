@@ -1307,6 +1307,24 @@ defmodule Lightning.Projects do
       role: :support
     }
 
+  @doc """
+  A page of the live, direct sandboxes of `parent_id` the caller may list
+  (`visible_project_ids/1`), by name. Sandboxes scheduled for deletion are left
+  out, and so is every sandbox a person isn't a member of.
+  """
+  @spec paginate_sandboxes_for(Scope.t(), Ecto.UUID.t(), keyword()) ::
+          Scrivener.Page.t()
+  def paginate_sandboxes_for(%Scope{} = scope, parent_id, page) do
+    from(p in Project,
+      where:
+        p.id in subquery(visible_project_ids(scope)) and
+          p.parent_id == ^parent_id and
+          is_nil(p.scheduled_deletion),
+      order_by: [p.name, p.id]
+    )
+    |> Repo.paginate(page)
+  end
+
   defp live_top_level(project_ids) do
     from(p in Project,
       where:

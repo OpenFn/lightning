@@ -27,12 +27,15 @@ defmodule Lightning.Policies.Sandboxes do
   @behaviour Bodyguard.Policy
 
   alias Lightning.Accounts.User
+  alias Lightning.Policies.Decision
   alias Lightning.Projects
   alias Lightning.Projects.Project
   alias Lightning.Scope
 
   @type actions ::
-          :delete_sandbox
+          :delete
+          | :restore
+          | :delete_sandbox
           | :update_sandbox
           | :provision_sandbox
           | :merge_sandbox
@@ -44,6 +47,10 @@ defmodule Lightning.Policies.Sandboxes do
   # exceptions rather than the rule means a new action that nobody classifies is
   # refused on a root instead of admitted.
   @parent_subject_actions [:provision_sandbox, :merge_sandbox]
+
+  @grant "projects:write"
+  @editor_roles [:owner, :admin, :editor]
+  @admin_roles [:owner, :admin]
 
   @doc """
   Authorize sandbox operations based on the user's role on the project
@@ -80,7 +87,31 @@ defmodule Lightning.Policies.Sandboxes do
   - `project` - The sandbox project (for delete/update), parent project (for provision),
     or target project (for merge)
   """
-  @spec authorize(actions(), User.t(), Project.t()) :: boolean
+  @spec authorize(actions(), Scope.t() | User.t(), Project.t() | term()) ::
+          Decision.answer()
+
+  # The API's entry point, for a caller described by a `%Scope{}` on the
+  # project the action names. Every action needs `projects:write`, and
+  # `Decision` owns the order (grant, standing, MFA, rule, deletion).
+  #
+  # `:delete` and `:restore` are the API's project-level actions: on a sandbox
+  # they are `:delete_sandbox` and `:cancel_scheduled_deletion`, and on a
+  # workspace root they are the root's own rules (owner to delete, an
+  # instance-wide caller to restore).
+  #
+  # Sandbox writes call context functions that record a `%User{}` as the actor,
+  # so the service account is refused them in the rule until those functions
+  # take a `Lightning.Actor`.
+  def authorize(:restore, %Scope{} = scope, subject) do
+    case Decision.project(scope, subject, @grant, judge(:restore, scope)) do
+      # Restoring is the one action on a project scheduled for deletion.
+      {:error, :scheduled_for_deletion} -> true
+      answer -> answer
+    end
+  end
+
+  def authorize(action, %Scope{} = scope, subject),
+    do: Decision.project(scope, subject, @grant, judge(action, scope))
 
   # Answered here rather than in each clause below, so no sandbox action can
   # forget it. A workspace root is not a sandbox, however the caller reached it.
@@ -131,6 +162,48 @@ defmodule Lightning.Policies.Sandboxes do
   end
 
   def authorize(_action, _user, _project), do: false
+
+  # The rules over Scope facts. A sandbox's root is another project, so its
+  # role is read through `Scope.role_in?/3`, which holds the caller to the
+  # root's own MFA requirement and deletion.
+  defp judge(_action, %Scope{project: nil}), do: false
+
+  defp judge(:provision_sandbox, scope),
+    do: person?(scope) and Scope.holds_role?(scope, @editor_roles)
+
+  defp judge(:merge_sandbox, scope),
+    do: person?(scope) and Scope.holds_role?(scope, @editor_roles)
+
+  defp judge(action, %Scope{project: %Project{parent_id: nil}} = scope)
+       when action in [:delete, :restore] do
+    case action do
+      :delete -> Scope.holds_role?(scope, [:owner])
+      :restore -> Scope.instance_wide?(scope)
+    end
+  end
+
+  defp judge(:delete, scope), do: judge(:delete_sandbox, scope)
+  defp judge(:restore, scope), do: sandbox_admin?(scope)
+
+  defp judge(action, scope)
+       when action in [
+              :update_sandbox,
+              :delete_sandbox,
+              :cancel_scheduled_deletion
+            ],
+       do: sandbox_admin?(scope)
+
+  defp judge(_action, _scope), do: false
+
+  defp sandbox_admin?(%Scope{project: %Project{parent_id: nil}}), do: false
+
+  defp sandbox_admin?(%Scope{project: sandbox} = scope) do
+    person?(scope) and
+      (Scope.holds_role?(scope, @admin_roles) or
+         Scope.role_in?(scope.actor, Projects.root_of(sandbox), @admin_roles))
+  end
+
+  defp person?(%Scope{actor: actor}), do: match?(%User{}, actor)
 
   @doc """
   Bulk manage check for multiple sandboxes, avoiding N+1 queries.

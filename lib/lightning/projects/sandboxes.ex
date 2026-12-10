@@ -271,6 +271,43 @@ defmodule Lightning.Projects.Sandboxes do
   end
 
   @doc """
+  Merges `source` into `target` as the sandbox merge does end to end: a
+  GitHub-connected target is synced to its repo before and after, and once the
+  merge has landed the sandbox is scheduled for deletion.
+
+  Callers must authorise the merge first, as for `merge/4`. Returns
+  `{:ok, target, scheduled?}`, where `scheduled?` says whether scheduling the
+  sandbox's deletion worked, or `merge/4`'s error.
+  """
+  @spec merge_and_retire(Project.t(), Project.t(), User.t(), map()) ::
+          {:ok, Project.t(), boolean()} | {:error, merge_error()}
+  def merge_and_retire(
+        %Project{} = source,
+        %Project{} = target,
+        %User{} = actor,
+        opts
+      ) do
+    sync_to_repo(target, "pre-merge commit")
+
+    with {:ok, updated_target} <- merge(source, target, actor, opts) do
+      sync_to_repo(target, "Merged sandbox #{source.name}")
+      SandboxPromExPlugin.fire_sandbox_merged_event()
+
+      scheduled? =
+        match?({:ok, _}, schedule_sandbox_deletion(source, actor))
+
+      {:ok, updated_target, scheduled?}
+    end
+  end
+
+  defp sync_to_repo(%Project{id: project_id}, commit_message) do
+    with %{} = connection <-
+           Lightning.VersionControl.get_repo_connection_for_project(project_id) do
+      Lightning.VersionControl.initiate_sync(connection, commit_message)
+    end
+  end
+
+  @doc """
   Merges a sandbox into its target project, in one transaction.
 
   Imports the sandbox's workflows into the target through the provisioner and
@@ -997,6 +1034,120 @@ defmodule Lightning.Projects.Sandboxes do
     {:ok, %{sandbox | scheduled_deletion: nil}}
   end
 
+  @doc "The ids of every sandbox below `project`, at any depth."
+  @spec descendant_ids(Project.t()) :: [Ecto.UUID.t()]
+  def descendant_ids(%Project{} = project), do: tl(subtree_ids(project))
+
+  @doc """
+  The ids of `sandbox`'s project credential rows for `credential_ids`, the
+  form `merge/4` takes them in. Credentials not linked to the sandbox are
+  dropped.
+  """
+  @spec project_credential_ids(Project.t(), [Ecto.UUID.t()]) :: [Ecto.UUID.t()]
+  def project_credential_ids(_sandbox, []), do: []
+
+  def project_credential_ids(%Project{id: sandbox_id}, credential_ids) do
+    from(pc in ProjectCredential,
+      where:
+        pc.project_id == ^sandbox_id and pc.credential_id in ^credential_ids,
+      select: pc.id
+    )
+    |> Repo.all()
+  end
+
+  @doc """
+  What merging `source` into `target` would do, writing nothing.
+
+  Workflows are paired by name. Each has a `change`: `new` (only in the
+  source), `changed`, `unchanged`, or `deleted` (only in the target, and made
+  before the source was). `diverged` is `true` when the target's workflow
+  changed since the source was made, so a merge would overwrite that work.
+  `credentials` are the source's credentials the target isn't linked to, and
+  `collections` the names a merge would create in the target.
+  """
+  @spec merge_preview(Project.t(), Project.t()) :: map()
+  def merge_preview(%Project{} = source, %Project{} = target) do
+    source_workflows = live_workflows(source.id)
+    target_workflows = live_workflows(target.id)
+    target_by_name = Map.new(target_workflows, &{&1.name, &1})
+    source_names = MapSet.new(source_workflows, & &1.name)
+
+    diverged = MapSet.new(MergeProjects.diverged_workflows(target, source))
+    changed = MapSet.new(MergeProjects.diverged_workflows(source, target))
+
+    paired =
+      Enum.map(source_workflows, fn workflow ->
+        target_workflow = Map.get(target_by_name, workflow.name)
+
+        change =
+          cond do
+            is_nil(target_workflow) -> "new"
+            MapSet.member?(changed, workflow.name) -> "changed"
+            true -> "unchanged"
+          end
+
+        %{
+          name: workflow.name,
+          source_workflow_id: workflow.id,
+          target_workflow_id: target_workflow && target_workflow.id,
+          change: change,
+          diverged: MapSet.member?(diverged, workflow.name)
+        }
+      end)
+
+    deleted =
+      for workflow <- target_workflows,
+          not MapSet.member?(source_names, workflow.name),
+          NaiveDateTime.compare(
+            to_naive(workflow.inserted_at),
+            to_naive(source.inserted_at)
+          ) != :gt do
+        %{
+          name: workflow.name,
+          source_workflow_id: nil,
+          target_workflow_id: workflow.id,
+          change: "deleted",
+          diverged: false
+        }
+      end
+
+    %{
+      target_project_id: target.id,
+      workflows: Enum.sort_by(paired ++ deleted, & &1.name),
+      credentials: source_only_credentials(source, target),
+      collections: preview_collections(source, target).to_create
+    }
+  end
+
+  defp to_naive(%DateTime{} = value), do: DateTime.to_naive(value)
+  defp to_naive(%NaiveDateTime{} = value), do: value
+
+  defp live_workflows(project_id) do
+    from(w in Workflow,
+      where: w.project_id == ^project_id and is_nil(w.deleted_at),
+      order_by: w.name
+    )
+    |> Repo.all()
+  end
+
+  defp source_only_credentials(source, target) do
+    target_credential_ids =
+      from(pc in ProjectCredential,
+        where: pc.project_id == ^target.id,
+        select: pc.credential_id
+      )
+
+    from(pc in ProjectCredential,
+      join: c in assoc(pc, :credential),
+      where:
+        pc.project_id == ^source.id and
+          pc.credential_id not in subquery(target_credential_ids),
+      order_by: c.name,
+      select: %{credential_id: c.id, name: c.name}
+    )
+    |> Repo.all()
+  end
+
   defp subtree_ids(%Project{id: id}) do
     descendant_ids =
       [id]
@@ -1034,6 +1185,7 @@ defmodule Lightning.Projects.Sandboxes do
           sandbox_color,
           sandbox_env
         )
+        |> maybe_put_id(Map.get(attrs, :id))
 
       case Lightning.Projects.create_sandbox(
              parent_with_data,
@@ -1061,6 +1213,9 @@ defmodule Lightning.Projects.Sandboxes do
         {:error, changeset}
     end
   end
+
+  defp maybe_put_id(attrs, nil), do: attrs
+  defp maybe_put_id(attrs, id), do: Map.put(attrs, :id, id)
 
   defp load_parent_associations(parent) do
     Repo.preload(parent,
@@ -1415,6 +1570,37 @@ defmodule Lightning.Projects.Sandboxes do
     |> copy_selected_dataclips(parent.id, Map.get(original_attrs, :dataclip_ids))
     |> create_starting_dataclip(Map.get(original_attrs, :starting_dataclip))
     |> clone_collections_from_parent(parent)
+    |> clone_channels_from_parent(parent)
+  end
+
+  # Channels arrive with their name, destination and switch. Their auth methods
+  # point at the parent's webhook auth methods and project credentials, which a
+  # sandbox doesn't share, so they are not copied.
+  defp clone_channels_from_parent(sandbox, parent) do
+    now = DateTime.utc_now() |> DateTime.truncate(:second)
+
+    rows =
+      from(c in Lightning.Channels.Channel,
+        where: c.project_id == ^parent.id,
+        select: %{
+          name: c.name,
+          destination_url: c.destination_url,
+          enabled: c.enabled
+        }
+      )
+      |> Repo.all()
+      |> Enum.map(
+        &Map.merge(&1, %{
+          id: Ecto.UUID.generate(),
+          project_id: sandbox.id,
+          lock_version: 0,
+          inserted_at: now,
+          updated_at: now
+        })
+      )
+
+    Repo.insert_all(Lightning.Channels.Channel, rows)
+    sandbox
   end
 
   defp clone_collections_from_parent(sandbox, parent) do

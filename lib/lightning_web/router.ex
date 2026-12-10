@@ -137,6 +137,23 @@ defmodule LightningWeb.Router do
 
     get "/projects/:id", API.ProjectController, :show
     put "/projects/:id", API.ProjectController, :update
+    delete "/projects/:id", API.SandboxController, :delete
+
+    delete "/projects/:id/scheduled_deletion",
+           API.SandboxController,
+           :restore
+
+    get "/projects/:project_id/sandboxes", API.SandboxController, :index
+    put "/projects/:project_id/sandboxes/:id", API.SandboxController, :create
+    patch "/projects/:project_id/sandboxes/:id", API.SandboxController, :update
+
+    post "/projects/:project_id/sandboxes/:id/merge_previews",
+         API.SandboxController,
+         :preview
+
+    post "/projects/:project_id/sandboxes/:id/merges",
+         API.SandboxController,
+         :merge
 
     get "/provision/yaml", API.ProvisioningController, :show_yaml
     resources "/provision", API.ProvisioningController, only: [:create, :show]
