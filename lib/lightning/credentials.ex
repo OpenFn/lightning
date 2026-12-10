@@ -200,6 +200,79 @@ defmodule Lightning.Credentials do
     do: Repo.preload(credential, [:project_credentials, :projects], force: true)
 
   @doc """
+  The names and timestamps of a credential's environments, by name, without
+  loading their encrypted bodies.
+  """
+  @spec list_environments(Credential.t()) :: [
+          %{
+            name: String.t(),
+            inserted_at: DateTime.t(),
+            updated_at: DateTime.t()
+          }
+        ]
+  def list_environments(%Credential{id: id}) do
+    Repo.all(
+      from b in CredentialBody,
+        where: b.credential_id == ^id,
+        order_by: b.name,
+        select: %{
+          name: b.name,
+          inserted_at: b.inserted_at,
+          updated_at: b.updated_at
+        }
+    )
+  end
+
+  @doc """
+  Removes a credential's link to one project. Jobs in that project that used
+  the credential lose it, through the foreign key. Links to the project's
+  sandboxes stay. Records a `removed_from_project` audit event.
+
+  Authorisation is the caller's: a project owner or admin may unlink a
+  credential they don't own.
+  """
+  @spec unlink_from_project(Credential.t(), Ecto.UUID.t(), Lightning.Actor.t()) ::
+          {:ok, Credential.t()} | {:error, :not_found | Ecto.Changeset.t()}
+  def unlink_from_project(%Credential{} = credential, project_id, actor) do
+    case Repo.get_by(Lightning.Projects.ProjectCredential,
+           credential_id: credential.id,
+           project_id: project_id
+         ) do
+      nil ->
+        {:error, :not_found}
+
+      link ->
+        Multi.new()
+        |> Multi.delete(:link, link, stale_error_field: :id)
+        |> Multi.insert(:audit, fn _ ->
+          Audit.user_initiated_event(
+            "removed_from_project",
+            credential,
+            actor,
+            %{before: %{project_id: project_id}, after: %{project_id: nil}}
+          )
+        end)
+        |> Repo.transaction()
+        |> case do
+          {:ok, _} -> {:ok, preload_links_and_projects(credential)}
+          {:error, :link, _stale, _} -> {:error, :not_found}
+          {:error, _op, changeset, _} -> {:error, changeset}
+        end
+    end
+  end
+
+  @doc """
+  Whether the credential is linked to the project.
+  """
+  @spec linked_to_project?(Credential.t(), Ecto.UUID.t()) :: boolean()
+  def linked_to_project?(%Credential{id: id}, project_id) do
+    Repo.exists?(
+      from pc in Lightning.Projects.ProjectCredential,
+        where: pc.credential_id == ^id and pc.project_id == ^project_id
+    )
+  end
+
+  @doc """
   Gets a credential body for a specific environment.
 
   Returns nil if no body exists for the given credential and environment combination.

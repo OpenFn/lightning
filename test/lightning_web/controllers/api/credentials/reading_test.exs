@@ -232,6 +232,8 @@ defmodule LightningWeb.API.Credentials.ReadingTest do
                    "schema" => "raw",
                    "external_id" => nil,
                    "user_id" => owner.id,
+                   "scheduled_deletion" => nil,
+                   "transfer_status" => nil,
                    "project_credentials" => [
                      %{
                        "id" => link.id,

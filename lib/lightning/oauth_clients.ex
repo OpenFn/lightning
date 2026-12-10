@@ -89,6 +89,27 @@ defmodule Lightning.OauthClients do
   end
 
   @doc """
+  A page of the clients `list_clients/1` answers for a user or a project,
+  sorted by name, with their project links loaded.
+  """
+  @spec paginate_clients(User.t() | Project.t(), keyword()) :: Scrivener.Page.t()
+  def paginate_clients(subject, page) do
+    subject
+    |> list_clients()
+    |> Repo.preload([:project_oauth_clients, :projects])
+    |> Lightning.Helpers.paginate_list(page)
+  end
+
+  @doc "Gets an OAuth client, with its project links, or nil."
+  @spec get_client(Ecto.UUID.t()) :: OauthClient.t() | nil
+  def get_client(id) do
+    case Repo.get(OauthClient, id) do
+      nil -> nil
+      client -> Repo.preload(client, [:project_oauth_clients, :projects])
+    end
+  end
+
+  @doc """
   Retrieves a single OAuth client by its ID, raising an error if not found.
 
   ## Parameters
@@ -141,7 +162,8 @@ defmodule Lightning.OauthClients do
   end
 
   defp do_create_client(attrs, opts) do
-    changeset = OauthClient.create_changeset(%OauthClient{}, attrs, opts)
+    changeset =
+      OauthClient.create_changeset(%OauthClient{id: opts[:id]}, attrs, opts)
 
     Multi.new()
     |> Multi.insert(:client, changeset)

@@ -39,6 +39,7 @@ defmodule Lightning.Policies.Credentials do
 
   alias Lightning.Credentials.Credential
   alias Lightning.Credentials.KeychainCredential
+  alias Lightning.Credentials.OauthClient
   alias Lightning.Policies.Decision
   alias Lightning.Policies.Permissions
   alias Lightning.Policies.ProjectUsers
@@ -53,6 +54,10 @@ defmodule Lightning.Policies.Credentials do
           | :delete_credential
           | :name_credential_owner
           | :list_credentials
+          | :transfer_credential
+          | :unlink_project_credential
+          | :write_oauth_client
+          | :make_oauth_client_global
           | :create_keychain_credential
           | :edit_keychain_credential
           | :delete_keychain_credential
@@ -63,7 +68,10 @@ defmodule Lightning.Policies.Credentials do
     :edit_credential,
     :delete_credential,
     :name_credential_owner,
-    :list_credentials
+    :list_credentials,
+    :transfer_credential,
+    :write_oauth_client,
+    :make_oauth_client_global
   ]
 
   @keychain_actions [
@@ -127,6 +135,18 @@ defmodule Lightning.Policies.Credentials do
           admin_or_support?(scope)
         )
 
+  # A project owner or admin may unlink anyone's credential from their
+  # project. The credential's owner may too, which the caller asks separately
+  # with `:edit_credential`, since it reads the credential.
+  def authorize(:unlink_project_credential, %Scope{} = scope, subject),
+    do:
+      Decision.project(
+        scope,
+        subject,
+        "credentials:write",
+        Scope.holds_role?(scope, [:owner, :admin])
+      )
+
   def authorize(action, actor, subject)
       when action in @ownership_actions and
              (is_struct(subject, Credential) or is_nil(subject)) do
@@ -182,9 +202,24 @@ defmodule Lightning.Policies.Credentials do
   defp owns?(:delete_credential, scope, %Credential{user_id: owner_id}),
     do: scope.actor.id == owner_id
 
+  # Only a person gives their own credential away; the confirmation is
+  # emailed to them.
+  defp owns?(:transfer_credential, scope, %Credential{user_id: owner_id}),
+    do: scope.actor.id == owner_id
+
   defp owns?(:name_credential_owner, scope, nil), do: Scope.operator?(scope)
 
   defp owns?(:list_credentials, scope, nil), do: scope.can_own_credentials?
+
+  # OAuth clients belong to a person. Anyone who can own a credential may
+  # register one (nil), and only its owner may change or delete it.
+  defp owns?(:write_oauth_client, scope, nil), do: scope.can_own_credentials?
+
+  defp owns?(:write_oauth_client, scope, %OauthClient{user_id: owner_id}),
+    do: scope.can_own_credentials? and scope.actor.id == owner_id
+
+  defp owns?(:make_oauth_client_global, scope, _subject),
+    do: scope.instance_role == :superuser
 
   defp owns?(_action, _scope, _subject), do: false
 

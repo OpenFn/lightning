@@ -526,12 +526,20 @@ defmodule LightningWeb.API.CredentialController do
         do: id
   end
 
-  defp render_credential(conn, credential) do
+  @doc """
+  Renders one credential as `show/2` does, leaving out links the caller may
+  not see. Shared with the routes under a credential.
+  """
+  @spec render_credential(Plug.Conn.t(), Lightning.Credentials.Credential.t()) ::
+          Plug.Conn.t()
+  def render_credential(conn, credential) do
     [credential] =
       [Credentials.preload_links_and_projects(credential)]
       |> hide_unseen_links(conn.assigns.scope)
 
-    render(conn, "create.json", credential: credential)
+    conn
+    |> put_view(LightningWeb.API.CredentialJSON)
+    |> render("create.json", credential: credential)
   end
 
   defp list(project_or_scope, conn, params, filters) do

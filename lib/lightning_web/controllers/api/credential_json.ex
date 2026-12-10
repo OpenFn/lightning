@@ -33,6 +33,8 @@ defmodule LightningWeb.API.CredentialJSON do
       schema: credential.schema,
       external_id: credential.external_id,
       user_id: credential.user_id,
+      scheduled_deletion: credential.scheduled_deletion,
+      transfer_status: credential.transfer_status,
       project_credentials:
         render_project_credentials(credential.project_credentials),
       projects: render_projects(credential.projects),

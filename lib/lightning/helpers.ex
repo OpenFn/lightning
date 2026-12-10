@@ -6,6 +6,25 @@ defmodule Lightning.Helpers do
   alias Timex.Format.DateTime.Formatters.Strftime
 
   @doc """
+  One page of an already loaded list, as `Repo.paginate/2` pages a query:
+  `page` defaults to 1 and `page_size` to 10, at most 100.
+  """
+  @spec paginate_list(list(), keyword()) :: Scrivener.Page.t()
+  def paginate_list(list, opts) do
+    page_size = opts |> Keyword.get(:page_size, 10) |> min(100) |> max(1)
+    page_number = opts |> Keyword.get(:page, 1) |> max(1)
+    total = length(list)
+
+    %Scrivener.Page{
+      entries: Enum.slice(list, (page_number - 1) * page_size, page_size),
+      page_number: page_number,
+      page_size: page_size,
+      total_entries: total,
+      total_pages: max(1, ceil(total / page_size))
+    }
+  end
+
+  @doc """
   Changes a given maps field from a json string to a map.
   If it cannot be converted, it leaves the original value
   """
