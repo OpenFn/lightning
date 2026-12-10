@@ -87,7 +87,7 @@ defmodule LightningWeb.API.Target do
   @spec project_or_new(
           Scope.t() | Scope.actor(),
           Request.param(),
-          permission(),
+          permission() | (Project.t() -> permission()),
           permission()
         ) ::
           {:ok, Project.t()} | {:error, term()}
@@ -95,7 +95,12 @@ defmodule LightningWeb.API.Target do
     do: new_project(scope, create_permission)
 
   def project_or_new(scope, subject, permission, create_permission) do
-    case project(scope, subject, permission) do
+    found =
+      if is_function(permission, 1),
+        do: project_by(scope, subject, permission),
+        else: project(scope, subject, permission)
+
+    case found do
       {:error, :no_such_project} ->
         new_project(scope, create_permission)
 

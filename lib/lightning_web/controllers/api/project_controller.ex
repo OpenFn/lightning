@@ -77,7 +77,7 @@ defmodule LightningWeb.API.ProjectController do
        {:sandboxes, :cancel_scheduled_deletion}
        when action == :cancel_deletion
 
-  @accepted [:name, :description, :members]
+  @accepted [:name, :description, :color, :members]
   @member_types %{email: :string, role: ProjectUser.RolesEnum}
 
   # The project changeset reports member errors under `owner` and
@@ -223,7 +223,7 @@ defmodule LightningWeb.API.ProjectController do
            Target.project_or_new(
              conn.assigns.scope,
              param,
-             {:project_users, :edit_project},
+             &edit_rule/1,
              {:provisioning, :create_project}
            ),
          {:ok, body} <-
@@ -241,10 +241,12 @@ defmodule LightningWeb.API.ProjectController do
         |> cast(body.meta, [:notify])
         |> validate_required(:notify)
 
-      fields = %{
-        name: attributes["name"],
-        description: attributes["description"]
-      }
+      fields =
+        %{
+          name: attributes["name"],
+          description: attributes["description"]
+        }
+        |> maybe_put(:color, attributes)
 
       entries =
         body.entries ++
@@ -276,6 +278,19 @@ defmodule LightningWeb.API.ProjectController do
            Target.project_by(scope, Request.param(conn, "id"), &delete_rule/1),
          {:ok, _project} <- schedule_deletion(project, scope.actor) do
       send_resp(conn, :no_content, "")
+    end
+  end
+
+  # A sandbox's details are also open to the owners and admins of the project
+  # at the top of its tree.
+  defp edit_rule(%Project{parent_id: nil}), do: {:project_users, :edit_project}
+  defp edit_rule(%Project{}), do: {:sandboxes, :update_sandbox}
+
+  # `color` is optional, and a replace that leaves it out keeps the colour.
+  defp maybe_put(fields, key, attributes) do
+    case Map.fetch(attributes, Atom.to_string(key)) do
+      {:ok, value} -> Map.put(fields, key, value)
+      :error -> fields
     end
   end
 
