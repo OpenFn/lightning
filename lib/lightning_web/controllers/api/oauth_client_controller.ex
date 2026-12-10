@@ -141,8 +141,7 @@ defmodule LightningWeb.API.OauthClientController do
   @spec delete(Plug.Conn.t(), map()) :: Plug.Conn.t() | {:error, term()}
   def delete(conn, _params) do
     with {:ok, user} <- person(conn),
-         {:ok, id} <- Request.id(Request.param(conn, "id")),
-         {:ok, client} <- owned(id, user),
+         {:ok, client} <- owned(Request.param(conn, "id"), user),
          {:ok, _deleted} <- OauthClients.delete_client(client, user) do
       send_resp(conn, :no_content, "")
     end
@@ -165,10 +164,14 @@ defmodule LightningWeb.API.OauthClientController do
     end
   end
 
-  defp owned(id, user) do
-    case target(id, user) do
-      {:ok, :new} -> {:error, :forbidden}
-      found -> found
+  # Nobody may delete every client, so only an owner learns anything: an id
+  # that is malformed, unknown or someone else's is 403 alike.
+  defp owned(param, user) do
+    with {:ok, id} <- Request.id(param),
+         {:ok, %{} = client} <- target(id, user) do
+      {:ok, client}
+    else
+      _refused -> {:error, :forbidden}
     end
   end
 

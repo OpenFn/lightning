@@ -210,6 +210,10 @@ defmodule LightningWeb.API.SentinelSweepTest do
   defp refused_to_a_stranger?(%{verb: :put, path: "/api/credentials/:id"}),
     do: false
 
+  # Anyone may register an OAuth client, so a malformed id there is 400 too.
+  defp refused_to_a_stranger?(%{verb: :put, path: "/api/oauth_clients/:id"}),
+    do: false
+
   defp refused_to_a_stranger?(%{pipeline: pipeline}),
     do: Map.has_key?(@pipelines, pipeline)
 
@@ -298,6 +302,11 @@ defmodule LightningWeb.API.SentinelSweepTest do
   defp expected(%{verb: :post, path: "/api/provision"}, :array),
     do: {403, :forbidden, []}
 
+  # A schema name is no id. Whether it names an adaptor is the catalogue's to
+  # say, and the sweep's catalogue has never loaded.
+  defp expected(%{path: "/api/credential_schemas/:name"}, :planted),
+    do: {503, :not_ready, []}
+
   # Only the service account may use the users routes, so a person is refused
   # before the action reads an id or a body.
   defp expected(%{path: path}, attempt)
@@ -357,10 +366,15 @@ defmodule LightningWeb.API.SentinelSweepTest do
   end
 
   # Only the service account may read every credential, and nobody may delete
-  # every one, so a person hears 403 for any id there. A `PUT` may create, so a
-  # malformed id there stays 400.
+  # every one, so a person hears 403 for any id there, and on the routes under
+  # a credential, which only its owner (or the service account) may use. A
+  # `PUT` may create, so a malformed id there stays 400. Nobody may delete
+  # every OAuth client either.
   defp unseen_credential?(%{verb: verb, path: path}),
-    do: path == "/api/credentials/:id" and verb in [:get, :delete]
+    do:
+      (path == "/api/credentials/:id" and verb in [:get, :delete]) or
+        String.starts_with?(path, "/api/credentials/:id/") or
+        (path == "/api/oauth_clients/:id" and verb == :delete)
 
   # Provisioning takes the project to replace from an `id` in the query, which
   # the sweep plants, so its path has no real id to find either.
