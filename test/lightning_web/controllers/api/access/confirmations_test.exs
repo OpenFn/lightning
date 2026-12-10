@@ -152,6 +152,39 @@ defmodule LightningWeb.API.Access.ConfirmationsTest do
       assert Accounts.get_user!(user.id).email == "new@example.com"
     end
 
+    test "a credential transfer moves the credential to its recipient" do
+      owner = insert(:user)
+      receiver = insert(:user)
+      credential = insert(:credential, user_id: owner.id)
+
+      :ok =
+        Lightning.Credentials.initiate_credential_transfer(
+          owner,
+          receiver,
+          credential
+        )
+
+      [token] =
+        receive do
+          {:email, email} ->
+            Regex.run(~r{/transfer/([^\s/]+)}, email.text_body,
+              capture: :all_but_first
+            )
+        end
+
+      answer =
+        build_conn()
+        |> session_conn(owner)
+        |> put(~p"/api/confirmations/#{token}", "")
+
+      assert json_response(answer, 200) == %{
+               "data" => %{"confirmed" => "credential_transfer"}
+             }
+
+      assert Repo.get!(Lightning.Credentials.Credential, credential.id).user_id ==
+               receiver.id
+    end
+
     test "answers not found for a token that is unknown, used, or sent to someone else" do
       user = insert(:user, confirmed_at: nil)
       someone_else = insert(:user, confirmed_at: nil)
