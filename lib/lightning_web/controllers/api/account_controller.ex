@@ -21,8 +21,8 @@ defmodule LightningWeb.API.AccountController do
   alias LightningWeb.API.FallbackController
   alias LightningWeb.API.Problem
   alias LightningWeb.API.Request
-  alias LightningWeb.Plugs.AuthorizeAction
   alias LightningWeb.Auth
+  alias LightningWeb.Plugs.AuthorizeAction
   alias LightningWeb.SessionToken
   alias LightningWeb.StepUp
 
