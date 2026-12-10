@@ -211,6 +211,36 @@ defmodule LightningWeb.API.AiSessions.StartingTest do
       refute Repo.exists?(ChatSession)
     end
 
+    test "a body that isn't a JSON object is malformed", %{conn: conn} do
+      %{conn: conn, project: project} = member(conn, :viewer)
+
+      conn
+      |> dispatch(
+        @endpoint,
+        :post,
+        "/api/projects/#{project.id}/ai_sessions",
+        "[1]"
+      )
+      |> assert_problem(400, :malformed, [])
+    end
+
+    test "a message longer than 10,000 characters is refused", %{conn: conn} do
+      %{conn: conn, project: project} = member(conn, :viewer)
+
+      conn
+      |> post(~p"/api/projects/#{project.id}/ai_sessions", %{
+        "kind" => "workflow",
+        "content" => String.duplicate("a", 10_001)
+      })
+      |> assert_problem(422, :invalid, [
+        %{
+          "pointer" => "#/content",
+          "code" => "too_long",
+          "detail" => "should be at most 10000 character(s)"
+        }
+      ])
+    end
+
     test "a project that has used its AI allowance starts no session", %{
       conn: conn
     } do
