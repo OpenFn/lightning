@@ -91,7 +91,6 @@ defmodule LightningWeb.API.RepoConnectionController do
 
     changeset =
       ProjectRepoConnection.create_changeset(%ProjectRepoConnection{}, attrs)
-      |> require_config_path()
 
     with :ok <-
            Errors.refuse(
@@ -100,10 +99,11 @@ defmodule LightningWeb.API.RepoConnectionController do
                  under: body.attributes_under
                )
            ),
-         {:ok, repo_connection} <-
+         {:ok, _created} <-
            attrs
            |> VersionControl.create_github_connection(user)
-           |> github_result(body) do
+           |> github_result(body),
+         {:ok, repo_connection} <- fetch(project) do
       conn
       |> put_status(:created)
       |> render_connection(repo_connection)
@@ -131,17 +131,6 @@ defmodule LightningWeb.API.RepoConnectionController do
            |> github_result(body),
          {:ok, repo_connection} <- fetch(existing) do
       render_connection(conn, repo_connection)
-    end
-  end
-
-  # A deploy on a legacy connection reads the project from a config file the
-  # caller names.
-  defp require_config_path(changeset) do
-    if Ecto.Changeset.get_field(changeset, :sync_direction) == :deploy and
-         not Ecto.Changeset.get_field(changeset, :sync_version) do
-      Ecto.Changeset.validate_required(changeset, [:config_path])
-    else
-      changeset
     end
   end
 

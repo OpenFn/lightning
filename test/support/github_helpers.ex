@@ -495,6 +495,12 @@ defmodule Lightning.GithubHelpers do
         method == :post and String.ends_with?(url, "/dispatches") ->
           {204, ""}
 
+        method == :post and String.contains?(url, "/git/refs/") ->
+          {200, %{"ref" => "refs/heads/main"}}
+
+        method == :delete and String.contains?(url, "/contents/") ->
+          {200, %{"sha" => "somesha"}}
+
         method == :post ->
           {201, %{"sha" => "3a0f8"}}
 
