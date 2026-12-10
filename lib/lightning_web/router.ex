@@ -185,6 +185,11 @@ defmodule LightningWeb.Router do
 
     get "/audit_events", API.AuditEventController, :index
 
+    get "/auth_provider", API.AuthProviderController, :show
+    put "/auth_provider", API.AuthProviderController, :update
+    delete "/auth_provider", API.AuthProviderController, :delete
+    post "/auth_provider/tests", API.AuthProviderController, :test
+
     resources "/workflows", API.WorkflowsController, only: [:index, :show]
     resources "/jobs", API.JobController, only: [:index, :show]
     resources "/work_orders", API.WorkOrdersController, only: [:index, :show]

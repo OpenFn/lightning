@@ -198,6 +198,10 @@ with 403 `forbidden`.
 | `DELETE` | `/api/projects/:project_id/collections/:id` | Deletes a collection and its items                            | `collections:write`             |
 | `GET`    | `/api/collections`                          | Lists every collection on the instance                        | `collections:write`             |
 | `GET`    | `/api/audit_events`                         | Lists the instance's audit trail                              | `audit:read`                    |
+| `GET`    | `/api/auth_provider`                        | Reads the single sign-on provider                             | Not open to the service account |
+| `PUT`    | `/api/auth_provider`                        | Sets up or replaces the single sign-on provider               | Not open to the service account |
+| `DELETE` | `/api/auth_provider`                        | Removes the single sign-on provider                           | Not open to the service account |
+| `POST`   | `/api/auth_provider/tests`                  | Checks sign-on settings without saving them                   | Not open to the service account |
 
 ### Credentials
 

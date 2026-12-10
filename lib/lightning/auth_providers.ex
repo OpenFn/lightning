@@ -5,6 +5,7 @@ defmodule Lightning.AuthProviders do
   import Ecto.Query
 
   alias Lightning.AuthProviders.AuthConfig
+  alias Lightning.AuthProviders.AuthConfigForm
   alias Lightning.AuthProviders.Handler
   alias Lightning.AuthProviders.Store
   alias Lightning.AuthProviders.WellKnown
@@ -42,6 +43,76 @@ defmodule Lightning.AuthProviders do
 
   def delete!(model) do
     model |> Repo.delete!()
+  end
+
+  @api_fields ~w(name discovery_url client_id client_secret)
+
+  @doc """
+  Checks a sign-in provider's settings as the API takes them: `name`,
+  `discovery_url`, `client_id` and `client_secret`, which keeps the stored one
+  when left out. `redirect_uri` is built from the instance's own URL and the
+  name. When the fields are valid it also fetches the discovery document, and
+  a document that can't be fetched is a `:discovery_failed` error at
+  `discovery_url`. Saves nothing.
+  """
+  @spec check_config(AuthConfig.t() | nil, map()) :: Ecto.Changeset.t()
+  def check_config(existing, params) do
+    base =
+      case existing do
+        nil -> %AuthConfigForm{}
+        config -> AuthConfigForm.from_auth_config(config)
+      end
+
+    changeset =
+      %{
+        base
+        | redirect_host: LightningWeb.Endpoint.url(),
+          redirect_path_func: &"/authenticate/#{&1}/callback"
+      }
+      |> AuthConfigForm.change(Map.take(params, @api_fields))
+
+    if changeset.valid?,
+      do: AuthConfigForm.validate_provider(changeset),
+      else: changeset
+  end
+
+  @doc """
+  Sets up the instance's sign-in provider, or replaces the one there is, from a
+  changeset `check_config/2` passed. Answers `{:ok, config, :created}` or
+  `{:ok, config, :replaced}`.
+  """
+  @spec put_config(AuthConfig.t() | nil, Ecto.Changeset.t()) ::
+          {:ok, AuthConfig.t(), :created | :replaced}
+          | {:error, Ecto.Changeset.t()}
+  def put_config(existing, %Ecto.Changeset{valid?: true} = checked) do
+    attrs =
+      checked
+      |> Ecto.Changeset.apply_changes()
+      |> Map.take([
+        :name,
+        :discovery_url,
+        :client_id,
+        :client_secret,
+        :redirect_uri
+      ])
+
+    case existing do
+      nil ->
+        with {:ok, config} <- create(attrs), do: {:ok, config, :created}
+
+      config ->
+        with {:ok, updated} <- __MODULE__.update(config, attrs) do
+          if updated.name != config.name, do: remove_handler(config.name)
+          {:ok, updated, :replaced}
+        end
+    end
+  end
+
+  @doc "Removes the sign-in provider and its cached handler at once."
+  @spec remove_config(AuthConfig.t()) :: AuthConfig.t()
+  def remove_config(%AuthConfig{} = config) do
+    remove_handler(config.name)
+    delete!(config)
   end
 
   @spec get_handler(name :: String.t()) ::
