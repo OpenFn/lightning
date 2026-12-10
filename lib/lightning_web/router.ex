@@ -165,6 +165,10 @@ defmodule LightningWeb.Router do
         API.CollectionController,
         :update
 
+    delete "/projects/:project_id/collections/:id",
+           API.CollectionController,
+           :delete
+
     resources "/workflows", API.WorkflowsController, only: [:index, :show]
     resources "/jobs", API.JobController, only: [:index, :show]
     resources "/work_orders", API.WorkOrdersController, only: [:index, :show]

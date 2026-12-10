@@ -270,6 +270,43 @@ defmodule Lightning.Collections do
     end
   end
 
+  @doc """
+  Deletes `collection` and every item in it, recording `actor` as having
+  deleted it and giving the plan back the storage its items held.
+
+  Returns `{:error, :concurrent_edit}` when another request deleted the
+  collection while this one ran.
+  """
+  @spec delete_collection(Collection.t(), Lightning.Actor.t()) ::
+          {:ok, Collection.t()} | {:error, :concurrent_edit}
+  def delete_collection(%Collection{} = collection, actor) do
+    Multi.new()
+    |> Multi.delete(:delete, collection, stale_error_field: :id)
+    |> Multi.run(:limiter, fn _repo, %{delete: deleted} ->
+      :ok =
+        CollectionHook.handle_delete(deleted.project_id, deleted.byte_size_sum)
+
+      {:ok, nil}
+    end)
+    |> Multi.insert(:audit, fn %{delete: deleted} ->
+      Audit.event("deleted", deleted.id, actor, %{
+        before: %{name: deleted.name, project_id: deleted.project_id},
+        after: nil
+      })
+    end)
+    |> Repo.transaction()
+    |> case do
+      {:ok, %{delete: deleted}} ->
+        {:ok, deleted}
+
+      {:error, :delete, %Changeset{errors: [id: {_, stale: true}]}, _} ->
+        {:error, :concurrent_edit}
+
+      {:error, :audit, changeset, _changes} ->
+        raise Ecto.InvalidChangesetError, action: :insert, changeset: changeset
+    end
+  end
+
   @spec get(Collection.t(), String.t()) :: Item.t() | nil
   def get(%{id: collection_id}, key) do
     Repo.get_by(Item, collection_id: collection_id, key: key)

@@ -44,7 +44,8 @@ defmodule Lightning.Policies.CollectionsTest do
     :put_collection_item,
     :delete_collection_item,
     :delete_all_collection_items,
-    :manage_collection
+    :manage_collection,
+    :delete_collection
   ]
 
   describe "a project scheduled for deletion" do
@@ -117,6 +118,32 @@ defmodule Lightning.Policies.CollectionsTest do
                account,
                insert(:project)
              )
+    end
+  end
+
+  describe ":delete_collection on a collection" do
+    test "is held by its project's owner and admins and by a superuser, not its editors or viewers" do
+      [owner, admin, editor, viewer, outsider] = insert_list(5, :user)
+      superuser = insert(:user, role: :superuser)
+
+      project =
+        insert(:project,
+          project_users: [
+            %{user_id: owner.id, role: :owner},
+            %{user_id: admin.id, role: :admin},
+            %{user_id: editor.id, role: :editor},
+            %{user_id: viewer.id, role: :viewer}
+          ]
+        )
+
+      collection = insert(:collection, project: project)
+
+      assert_can(:delete_collection, owner, collection)
+      assert_can(:delete_collection, admin, collection)
+      assert_can(:delete_collection, superuser, collection)
+      refute_can(:delete_collection, editor, collection)
+      refute_can(:delete_collection, viewer, collection)
+      refute_can(:delete_collection, outsider, collection)
     end
   end
 
