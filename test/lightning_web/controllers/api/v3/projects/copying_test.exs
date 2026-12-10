@@ -48,11 +48,8 @@ defmodule LightningWeb.API.V3.Projects.CopyingTest do
       assert copy_id != project.id
 
       assert get_resp_header(conn, "location") == [
-               "http://localhost:4002/api/v3/projects/#{copy_id}"
-             ] or
-               get_resp_header(conn, "location") == [
-                 "/api/v3/projects/#{copy_id}"
-               ]
+               "/api/v3/projects/#{copy_id}"
+             ]
 
       copy = Repo.get!(Project, copy_id)
       assert copy.name == "original-copy"

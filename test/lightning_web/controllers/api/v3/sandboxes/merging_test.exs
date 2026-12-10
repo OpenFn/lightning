@@ -125,6 +125,28 @@ defmodule LightningWeb.API.V3.Sandboxes.MergingTest do
     end
   end
 
+  describe "a sandbox's own name and description" do
+    test "an edit to the sandbox stays with it; a merge does not carry it to the target",
+         %{conn: conn, parent: parent, sandbox: sandbox} do
+      edited =
+        put_v3_project(conn, sandbox.id, %{
+          "name" => "renamed-sandbox",
+          "description" => "only here"
+        })
+
+      assert json_response(edited, 200)["data"]["attributes"]["name"] ==
+               "renamed-sandbox"
+
+      merged = merge(conn, sandbox, %{"target_project_id" => parent.id})
+      assert json_response(merged, 200)
+
+      parent = Repo.reload!(parent)
+      assert parent.name == "parent"
+      assert parent.description == nil
+      assert Repo.reload!(sandbox).name == "renamed-sandbox"
+    end
+  end
+
   describe "merging into a GitHub-connected target" do
     test "the target is pushed to its repo before and after the merge",
          %{conn: conn, parent: parent, sandbox: sandbox} do
