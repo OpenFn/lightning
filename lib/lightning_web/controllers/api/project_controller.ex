@@ -69,7 +69,7 @@ defmodule LightningWeb.API.ProjectController do
        {:provisioning, :create_own_project}
        when action == :create
 
-  @accepted [:name, :description, :members]
+  @accepted [:name, :description, :members, :concurrency]
   @member_types %{email: :string, role: ProjectUser.RolesEnum}
 
   # The project changeset reports member errors under `owner` and
@@ -233,10 +233,12 @@ defmodule LightningWeb.API.ProjectController do
         |> cast(body.meta, [:notify])
         |> validate_required(:notify)
 
-      fields = %{
-        name: attributes["name"],
-        description: attributes["description"]
-      }
+      fields =
+        %{
+          name: attributes["name"],
+          description: attributes["description"]
+        }
+        |> put_concurrency(attributes)
 
       entries =
         body.entries ++
@@ -254,6 +256,13 @@ defmodule LightningWeb.API.ProjectController do
       end
     end
   end
+
+  # The run concurrency is optional: a body without it leaves it as it is.
+  # `null` means no limit.
+  defp put_concurrency(fields, %{"concurrency" => concurrency}),
+    do: Map.put(fields, :concurrency, concurrency)
+
+  defp put_concurrency(fields, _attributes), do: fields
 
   defp replace(conn, project, fields, entries, under) do
     changeset = Project.changeset(project, fields)

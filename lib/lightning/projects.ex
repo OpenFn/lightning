@@ -888,6 +888,107 @@ defmodule Lightning.Projects do
     end
   end
 
+  @doc """
+  Copies `project` into a new project that `actor` owns, through the
+  provisioner, so the copy is built as a deploy would build it.
+
+  Copies the description and every workflow with its jobs, triggers and edges,
+  under new ids, with every trigger disabled so the copy doesn't start taking
+  traffic. Credentials, keychains, collections, members other than `actor`,
+  history and the other settings are not copied.
+
+  `attrs` takes `:name` (required) and `:id`, the new project's id, picked
+  here when absent.
+  """
+  @spec copy_project(Project.t(), User.t(), map()) ::
+          {:ok, Project.t()} | {:error, term()}
+  def copy_project(%Project{} = project, %User{} = actor, attrs) do
+    project = Repo.preload(project, workflows: [:jobs, :triggers, :edges])
+    new_id = Map.get(attrs, :id) || Ecto.UUID.generate()
+
+    document = %{
+      "id" => new_id,
+      "name" => Map.get(attrs, :name),
+      "description" => project.description,
+      "workflows" =>
+        project.workflows
+        |> Enum.reject(& &1.deleted_at)
+        |> Enum.map(&copy_workflow_document/1)
+    }
+
+    case Lightning.Projects.Provisioner.import_document(
+           %Project{},
+           actor,
+           document
+         ) do
+      {:ok, copy} -> {:ok, copy}
+      {:error, _reason} = error -> error
+      {:error, reason, message} -> {:error, reason, message}
+    end
+  end
+
+  defp copy_workflow_document(workflow) do
+    ids =
+      (workflow.jobs ++ workflow.triggers)
+      |> Map.new(&{&1.id, Ecto.UUID.generate()})
+
+    %{
+      "id" => Ecto.UUID.generate(),
+      "name" => workflow.name,
+      "jobs" =>
+        Enum.map(workflow.jobs, fn job ->
+          %{
+            "id" => ids[job.id],
+            "name" => job.name,
+            "adaptor" => job.adaptor,
+            "body" => job.body
+          }
+        end),
+      "triggers" =>
+        Enum.map(workflow.triggers, fn trigger ->
+          %{
+            "id" => ids[trigger.id],
+            "type" => to_string(trigger.type),
+            "cron_expression" => trigger.cron_expression,
+            "enabled" => false
+          }
+        end),
+      "edges" =>
+        Enum.map(workflow.edges, fn edge ->
+          %{
+            "id" => Ecto.UUID.generate(),
+            "source_trigger_id" => ids[edge.source_trigger_id],
+            "source_job_id" => ids[edge.source_job_id],
+            "target_job_id" => ids[edge.target_job_id],
+            "condition_type" => to_string(edge.condition_type),
+            "condition_expression" => edge.condition_expression,
+            "condition_label" => edge.condition_label,
+            "enabled" => edge.enabled
+          }
+        end)
+    }
+  end
+
+  @doc """
+  Sets a member's failure alert and digest for their project in one write.
+
+  Takes only `:failure_alert` and `:digest`. Sending the values the member
+  already has writes nothing and answers `{:ok, project_user}` unchanged.
+  """
+  @spec set_notification_prefs(ProjectUser.t(), map()) ::
+          {:ok, ProjectUser.t()} | {:error, Ecto.Changeset.t()}
+  def set_notification_prefs(%ProjectUser{} = project_user, prefs) do
+    changeset =
+      ProjectUser.changeset(
+        project_user,
+        Map.take(prefs, @notification_pref_fields)
+      )
+
+    if changeset.changes == %{},
+      do: {:ok, project_user},
+      else: Repo.update(changeset)
+  end
+
   @spec add_project_users(Project.t(), [map(), ...], User.t(), boolean()) ::
           {:ok, [ProjectUser.t(), ...]} | {:error, Ecto.Changeset.t()}
   def add_project_users(project, project_users, actor, notify_users \\ true) do
