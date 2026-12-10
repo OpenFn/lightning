@@ -34,7 +34,10 @@ defmodule LightningWeb.API.UsersCreatingTest do
                  "email" => "ada@example.com",
                  "first_name" => "Ada",
                  "last_name" => "Lovelace",
-                 "role" => "user"
+                 "role" => "user",
+                 "support_user" => false,
+                 "disabled" => false,
+                 "scheduled_deletion" => nil
                },
                "links" => %{"self" => user_url(id)}
              }

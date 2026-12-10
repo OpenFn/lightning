@@ -43,7 +43,10 @@ defmodule LightningWeb.API.UsersUpdatingTest do
                    "email" => "patched@example.com",
                    "first_name" => "Grace",
                    "last_name" => "Hopper",
-                   "role" => "superuser"
+                   "role" => "superuser",
+                   "support_user" => false,
+                   "disabled" => false,
+                   "scheduled_deletion" => nil
                  },
                  "links" => %{"self" => user_url(user.id)}
                }
@@ -191,7 +194,7 @@ defmodule LightningWeb.API.UsersUpdatingTest do
       end
     end
 
-    test "refuses a key beyond the five it takes, the email included, with the body's other errors, changing nothing",
+    test "refuses a key beyond the seven it takes, the email included, with the body's other errors, changing nothing",
          %{conn: conn, user: user} do
       unknown = fn key ->
         %{
@@ -203,9 +206,9 @@ defmodule LightningWeb.API.UsersUpdatingTest do
 
       for {body, entries} <- [
             {%{email: "new@example.com"}, [unknown.("email")]},
-            {%{first_name: "Grace", password: "short", disabled: true},
+            {%{first_name: "Grace", password: "short", mfa_enabled: false},
              [
-               unknown.("disabled"),
+               unknown.("mfa_enabled"),
                %{
                  "pointer" => "#/password",
                  "code" => "too_short",

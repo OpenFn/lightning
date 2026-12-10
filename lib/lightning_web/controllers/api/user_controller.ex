@@ -33,7 +33,7 @@ defmodule LightningWeb.API.UserController do
   action_fallback FallbackController
 
   @create_fields ~w(email password first_name last_name role confirmed)a
-  @update_fields ~w(first_name last_name role password confirmed)a
+  @update_fields ~w(first_name last_name role password confirmed support_user disabled)a
   @create_keys Enum.map(@create_fields, &Atom.to_string/1)
   @update_keys Enum.map(@update_fields, &Atom.to_string/1)
 
@@ -43,7 +43,7 @@ defmodule LightningWeb.API.UserController do
 
   plug AuthorizeAction,
        {:users, :write_users}
-       when action in [:create, :update]
+       when action in [:create, :update, :delete, :cancel_deletion]
 
   def index(conn, params) do
     with {:ok, page} <-
@@ -95,6 +95,48 @@ defmodule LightningWeb.API.UserController do
     end
   end
 
+  @doc """
+  Schedules a user for deletion: they are disabled, signed out, their tokens
+  revoked and they are emailed at once. Answers 204. A superuser can't be
+  deleted (422 with a `not_allowed` entry at `path` `id`), and a user already
+  scheduled answers 409 `scheduled_for_deletion`.
+  """
+  def delete(conn, _params) do
+    with {:ok, user} <- fetch_user(Request.param(conn, "id")),
+         {:ok, _user} <-
+           user
+           |> Accounts.schedule_user_deletion_by(conn.assigns.current_resource)
+           |> refuse_superuser() do
+      send_resp(conn, :no_content, "")
+    end
+  end
+
+  @doc """
+  Cancels a user's scheduled deletion and re-enables them. Answers 200 with
+  the user, or 404 `not_found` for a user who isn't scheduled.
+  """
+  def cancel_deletion(conn, _params) do
+    with {:ok, user} <- fetch_user(Request.param(conn, "id")),
+         {:ok, user} <-
+           Accounts.cancel_user_deletion_by(
+             user,
+             conn.assigns.current_resource
+           ) do
+      render(conn, "show.json", user: user, conn: conn)
+    end
+  end
+
+  defp refuse_superuser({:error, :superuser}),
+    do:
+      Errors.refuse([
+        Errors.entry(
+          {:path, "id"},
+          {"is a superuser, who can't be deleted", code: :not_allowed}
+        )
+      ])
+
+  defp refuse_superuser(result), do: result
+
   # An unknown key refuses the body together with every error its changeset
   # holds.
   defp refuse_unknown_keys(body, accepted, build_changeset) do
@@ -107,9 +149,12 @@ defmodule LightningWeb.API.UserController do
     end
   end
 
-  # Reached only once `paginate_users` has accepted the email as a string.
-  defp applied_filters(%{"email" => email}), do: %{email: email}
-  defp applied_filters(_params), do: %{}
+  # Reached only once `paginate_users` has accepted the filters as strings.
+  defp applied_filters(params) do
+    for {key, value} <- Map.take(params, ["email", "q"]),
+        into: %{},
+        do: {String.to_existing_atom(key), value}
+  end
 
   defp fetch_user(id) do
     with {:ok, id} <- Request.id(id),

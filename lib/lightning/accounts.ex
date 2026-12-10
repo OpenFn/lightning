@@ -267,21 +267,38 @@ defmodule Lightning.Accounts do
 
   @doc """
   A page of users, optionally only the one whose email matches `"email"` in
-  any case.
+  any case, and those whose first name, last name, email or role contains
+  `"q"` in any case.
   """
   @spec paginate_users(map()) ::
           {:ok, Scrivener.Page.t()} | {:error, Changeset.t()}
   def paginate_users(params) do
     with {:ok, filters} <-
-           {%{}, %{email: :string}}
-           |> Changeset.cast(params, [:email], empty_values: [])
+           {%{}, %{email: :string, q: :string}}
+           |> Changeset.cast(params, [:email, :q], empty_values: [])
            |> Changeset.apply_action(:validate) do
+      {q, filters} = Map.pop(filters, :q)
+
       User
       |> where(^Map.to_list(filters))
+      |> search_users(q)
       |> order_by([:inserted_at, :id])
       |> Repo.paginate(Map.take(params, ["page", "page_size"]))
       |> then(&{:ok, &1})
     end
+  end
+
+  defp search_users(query, nil), do: query
+
+  defp search_users(query, q) do
+    like = "%" <> String.replace(q, ~w(\\ % _), &("\\" <> &1)) <> "%"
+
+    where(
+      query,
+      [u],
+      ilike(u.first_name, ^like) or ilike(u.last_name, ^like) or
+        ilike(u.email, ^like) or ilike(type(u.role, :string), ^like)
+    )
   end
 
   @doc """
@@ -668,6 +685,76 @@ defmodule Lightning.Accounts do
   """
   def change_scheduled_deletion(user, attrs \\ %{}) do
     User.scheduled_deletion_changeset(user, attrs)
+  end
+
+  @doc """
+  Schedules `user` for deletion on behalf of an administrator, `actor`: the
+  user is disabled, every token they hold is revoked, they are signed out of
+  every session and emailed. The change is audited with `actor`.
+
+  Refuses a user already scheduled with `{:error, :scheduled_for_deletion}`,
+  a superuser with `{:error, :superuser}`, and answers
+  `{:error, :concurrent_edit}` when the user was deleted mid-write.
+  """
+  @spec schedule_user_deletion_by(User.t(), User.t() | ServiceAccount.t()) ::
+          {:ok, User.t()}
+          | {:error, :scheduled_for_deletion | :superuser | :concurrent_edit}
+  def schedule_user_deletion_by(%User{role: :superuser}, _actor),
+    do: {:error, :superuser}
+
+  def schedule_user_deletion_by(%User{scheduled_deletion: %DateTime{}}, _actor),
+    do: {:error, :scheduled_for_deletion}
+
+  def schedule_user_deletion_by(%User{} = user, actor) do
+    date =
+      case Lightning.Config.purge_deleted_after_days() do
+        nil -> DateTime.utc_now()
+        days -> DateTime.utc_now() |> Timex.shift(days: days)
+      end
+
+    changeset =
+      user
+      |> Changeset.change(
+        scheduled_deletion: DateTime.truncate(date, :second),
+        disabled: true
+      )
+
+    Multi.new()
+    |> Multi.update(:user, changeset, stale_error_field: :id)
+    |> maybe_audit_update(changeset, actor)
+    |> Multi.delete_all(:tokens, UserToken.user_and_contexts_query(user, :all))
+    |> Repo.transaction()
+    |> case do
+      {:ok, %{user: updated}} ->
+        LightningWeb.UserAuth.disconnect_user_sockets(updated)
+        UserNotifier.send_deletion_notification_email(updated)
+        {:ok, updated}
+
+      {:error, :user, _changeset, _} ->
+        {:error, :concurrent_edit}
+    end
+  end
+
+  @doc """
+  Cancels a user's scheduled deletion on behalf of `actor`, and re-enables
+  them. A user who isn't scheduled is `{:error, :not_found}`.
+  """
+  @spec cancel_user_deletion_by(User.t(), User.t() | ServiceAccount.t()) ::
+          {:ok, User.t()} | {:error, :not_found | :concurrent_edit}
+  def cancel_user_deletion_by(%User{scheduled_deletion: nil}, _actor),
+    do: {:error, :not_found}
+
+  def cancel_user_deletion_by(%User{} = user, actor) do
+    changeset = Changeset.change(user, scheduled_deletion: nil, disabled: false)
+
+    Multi.new()
+    |> Multi.update(:user, changeset, stale_error_field: :id)
+    |> maybe_audit_update(changeset, actor)
+    |> Repo.transaction()
+    |> case do
+      {:ok, %{user: updated}} -> {:ok, updated}
+      {:error, :user, _changeset, _} -> {:error, :concurrent_edit}
+    end
   end
 
   def cancel_scheduled_deletion(user_id) do

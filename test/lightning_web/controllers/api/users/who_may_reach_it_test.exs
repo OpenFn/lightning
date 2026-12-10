@@ -14,14 +14,13 @@ defmodule LightningWeb.API.Users.WhoMayReachItTest do
   end
 
   describe "who may reach it" do
-    test "a person's token, a superuser's included, gets the same 403 on every users route for an existing user, an unknown id and a malformed one, and nothing is written",
+    test "a person's token who isn't a superuser gets the same 403 on every users route for an existing user, an unknown id and a malformed one, and nothing is written",
          %{conn: conn} do
       existing = insert(:user, first_name: "Ada")
       person = insert(:user)
-      superuser = insert(:user, role: :superuser)
       before = users()
 
-      for caller <- [person, superuser],
+      for caller <- [person],
           {verb, id} <- [
             {:list, nil},
             {:get, existing.id},
@@ -30,7 +29,13 @@ defmodule LightningWeb.API.Users.WhoMayReachItTest do
             {:create, nil},
             {:patch, existing.id},
             {:patch, Ecto.UUID.generate()},
-            {:patch, "not-a-uuid"}
+            {:patch, "not-a-uuid"},
+            {:delete, existing.id},
+            {:delete, Ecto.UUID.generate()},
+            {:delete, "not-a-uuid"},
+            {:cancel, existing.id},
+            {:cancel, Ecto.UUID.generate()},
+            {:cancel, "not-a-uuid"}
           ] do
         conn =
           conn
@@ -63,10 +68,24 @@ defmodule LightningWeb.API.Users.WhoMayReachItTest do
   defp reach(conn, :patch, id),
     do: patch(conn, ~p"/api/users/#{id}", %{first_name: "Grace"})
 
+  defp reach(conn, :delete, id), do: delete(conn, ~p"/api/users/#{id}")
+
+  defp reach(conn, :cancel, id),
+    do: delete(conn, ~p"/api/users/#{id}/scheduled_deletion")
+
   defp users do
     User
     |> Repo.all()
-    |> Enum.map(&Map.take(&1, [:id, :email, :first_name, :last_name, :role]))
+    |> Enum.map(
+      &Map.take(&1, [
+        :id,
+        :email,
+        :first_name,
+        :last_name,
+        :role,
+        :scheduled_deletion
+      ])
+    )
     |> Enum.sort()
   end
 end

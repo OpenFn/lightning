@@ -5,7 +5,7 @@ defmodule LightningWeb.API.UserJSON do
 
   alias LightningWeb.Router.Helpers, as: Routes
 
-  @fields ~w(email first_name last_name role)a
+  @fields ~w(email first_name last_name role support_user disabled scheduled_deletion)a
 
   def render("index.json", %{page: page, filters: filters, conn: conn}) do
     %{
