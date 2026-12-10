@@ -34,6 +34,10 @@ defmodule Lightning.VersionControl.ProjectRepoConnection do
     field :workspace_path, :string
     field :sync_version, :boolean, default: false
     field :root_project_id, Ecto.UUID
+    # When Lightning last started a sync to the branch, and last deployed
+    # from it (the repo's deploy Action provisioning with this connection)
+    field :last_synced_at, :utc_datetime_usec
+    field :last_deployed_at, :utc_datetime_usec
     field :accept, :boolean, virtual: true
     # v2 CLI alias
     field :local_alias, :string, virtual: true

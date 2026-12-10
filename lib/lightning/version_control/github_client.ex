@@ -223,6 +223,11 @@ defmodule Lightning.VersionControl.GithubClient do
         {:ok, %{status: 403, body: %{"message" => message} = resp}} ->
           {:error, GithubError.api_error(message, resp)}
 
+        # GitHub failing, such as a 5xx, used to raise a CaseClauseError
+        {:ok, %{status: status}} ->
+          {:error,
+           GithubError.api_error("GitHub answered #{status}", %{status: status})}
+
         {:error, reason} ->
           {:error, reason}
       end

@@ -450,6 +450,90 @@ defmodule Lightning.VersionControl do
     end)
   end
 
+  @doc """
+  The project's repo connection, as `LightningWeb.API.Target` lookups want
+  it: `{:ok, connection}` or `{:error, :not_found}`.
+  """
+  @spec fetch_repo_connection_for_project(Ecto.UUID.t()) ::
+          {:ok, ProjectRepoConnection.t()} | {:error, :not_found}
+  def fetch_repo_connection_for_project(project_id) do
+    case get_repo_connection_for_project(project_id) do
+      nil -> {:error, :not_found}
+      repo_connection -> {:ok, repo_connection}
+    end
+  end
+
+  @doc """
+  Starts a sync of the project to its branch, as `initiate_sync/2` does, and
+  records when it started.
+  """
+  @spec sync_to_github(ProjectRepoConnection.t(), String.t()) ::
+          {:ok, ProjectRepoConnection.t()}
+          | {:error, UsageLimiting.message() | map() | binary()}
+  def sync_to_github(repo_connection, commit_message) do
+    with :ok <- initiate_sync(repo_connection, commit_message) do
+      record_sync_time(repo_connection, :last_synced_at)
+    end
+  end
+
+  @doc """
+  Records that the repo's deploy Action has just deployed its branch to the
+  project.
+  """
+  @spec record_deploy(ProjectRepoConnection.t()) ::
+          {:ok, ProjectRepoConnection.t()} | {:error, term()}
+  def record_deploy(repo_connection),
+    do: record_sync_time(repo_connection, :last_deployed_at)
+
+  # Keyed on the id, so a connection removed meanwhile updates nothing.
+  defp record_sync_time(%ProjectRepoConnection{id: id} = repo_connection, field) do
+    now = DateTime.utc_now()
+
+    from(c in ProjectRepoConnection, where: c.id == ^id)
+    |> Repo.update_all(set: [{field, now}])
+
+    {:ok, Map.put(repo_connection, field, now)}
+  end
+
+  @doc """
+  Checks the repo on GitHub and lists what is missing from the deploy setup.
+
+  Answers `{:ok, []}` when everything is there. Each problem is one of
+  `:missing_pull_yml`, `:missing_deploy_yml`, `:missing_config` and
+  `:missing_api_secret`, or `:github_unreachable` when GitHub couldn't be
+  asked. The check stops at the first thing missing, so at most one problem
+  is listed.
+  """
+  @spec repo_connection_problems(ProjectRepoConnection.t()) :: [atom()]
+  def repo_connection_problems(repo_connection) do
+    case verify_github_connection(repo_connection) do
+      :ok -> []
+      {:error, %GithubError{} = error} -> [problem(repo_connection, error)]
+      _other -> [:github_unreachable]
+    end
+  end
+
+  defp problem(repo_connection, %GithubError{} = error) do
+    case error.code do
+      :repo_secret_not_found -> :missing_api_secret
+      :file_not_found -> missing_file(repo_connection, error.message)
+      _other -> :github_unreachable
+    end
+  end
+
+  defp missing_file(repo_connection, message) do
+    cond do
+      String.starts_with?(message, pull_yml_target_path()) ->
+        :missing_pull_yml
+
+      String.starts_with?(message, deploy_yml_target_path(repo_connection)) ->
+        :missing_deploy_yml
+
+      true ->
+        :missing_config
+    end
+  end
+
   def get_repo_connection_for_project(project_id) do
     Repo.get_by(ProjectRepoConnection, project_id: project_id)
   end

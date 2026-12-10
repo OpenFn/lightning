@@ -19,6 +19,8 @@ defmodule LightningWeb.API.ProvisioningController do
   alias Lightning.Projects.Provisioner
   alias Lightning.Workflows
   alias Lightning.WorkflowVersions
+  alias Lightning.VersionControl
+  alias Lightning.VersionControl.ProjectRepoConnection
   alias LightningWeb.API.Errors
   alias LightningWeb.API.FallbackController
   alias LightningWeb.API.Problem
@@ -103,6 +105,8 @@ defmodule LightningWeb.API.ProvisioningController do
              conn.assigns.current_resource,
              body
            ) do
+      record_deploy(conn.assigns.current_resource)
+
       conn
       |> put_status(:created)
       |> put_resp_header("location", ~p"/api/provision/#{project.id}")
@@ -246,4 +250,11 @@ defmodule LightningWeb.API.ProvisioningController do
       {:provisioning, :describe_project}
     )
   end
+
+  # A deploy made with a repo connection's token is its repo deploying the
+  # branch to the project.
+  defp record_deploy(%ProjectRepoConnection{} = repo_connection),
+    do: VersionControl.record_deploy(repo_connection)
+
+  defp record_deploy(_caller), do: :ok
 end
