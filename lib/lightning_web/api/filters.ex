@@ -182,7 +182,8 @@ defmodule LightningWeb.API.Filters do
              :jobs,
              :edges,
              :"jobs.project_credential",
-             :"jobs.keychain_credential"
+             :"jobs.keychain_credential",
+             :stats
            ])
            |> Changeset.apply_action(:validate) do
       include = Map.get(filters, :include, [])

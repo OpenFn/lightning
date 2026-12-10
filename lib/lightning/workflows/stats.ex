@@ -19,6 +19,7 @@ defmodule Lightning.Workflows.Stats do
 
   alias Lightning.Invocation.Query
   alias Lightning.Invocation.Step
+  alias Lightning.Projects.Project
   alias Lightning.Repo
   alias Lightning.Run
   alias Lightning.RunStep
@@ -164,10 +165,88 @@ defmodule Lightning.Workflows.Stats do
     # timezone for the TTL.
     cached_until_ttl(
       {:runs, workflow_id, days_back, timezone},
-      fn -> bucket_window(workflow_id, days_back, timezone) end,
+      fn -> bucket_window({:workflow, workflow_id}, days_back, timezone) end,
       @runs_ttl
     )
   end
+
+  @doc """
+  `runs/3` across every workflow in a project, deleted ones included, since
+  their runs happened: the project's runs and errors over the period. The same
+  buckets, the same caching and the same shape.
+  """
+  @spec project_runs(Project.t(), 1 | 7 | 30, Calendar.time_zone()) :: %{
+          window: %{from: DateTime.t(), to: DateTime.t()},
+          timezone: Calendar.time_zone(),
+          bucket_hours: pos_integer(),
+          buckets: [run_bucket()]
+        }
+  def project_runs(%Project{id: project_id}, days_back, timezone)
+      when is_map_key(@buckets, days_back) do
+    cached_until_ttl(
+      {:project_runs, project_id, days_back, timezone},
+      fn -> bucket_window({:project, project_id}, days_back, timezone) end,
+      @runs_ttl
+    )
+  end
+
+  @step_outcomes ~w(success fail crash cancel kill exception lost)
+
+  @doc """
+  Steps per job over the last `days_back` days, for the workflow canvas: how
+  often each job ran and how each attempt ended.
+
+  A step counts when it was created in the window. `counts` holds every
+  `exit_reason` a finished step can carry, `0` when there are none, and
+  `pending` for steps that haven't finished. Only jobs that ran in the window
+  are listed; a job with no entry ran no step. Keyed by job id, so a job since
+  deleted still has its counts. Cached like `runs/3`, for `@runs_ttl`.
+  """
+  def steps(%Workflow{id: workflow_id}, days_back)
+      when is_map_key(@buckets, days_back) do
+    cached_until_ttl(
+      {:steps, workflow_id, days_back},
+      fn ->
+        window = window(days_back)
+        %{window: window, jobs: count_steps(workflow_id, window.from)}
+      end,
+      @runs_ttl
+    )
+  end
+
+  defp count_steps(workflow_id, since) do
+    zero = Map.new(@step_outcomes ++ ["pending"], &{&1, 0})
+
+    from(s in Step,
+      join: rs in RunStep,
+      on: rs.step_id == s.id,
+      join: r in Run,
+      on: r.id == rs.run_id,
+      join: wo in WorkOrder,
+      on: wo.id == r.work_order_id,
+      where:
+        wo.workflow_id == ^workflow_id and wo.last_activity >= ^since and
+          s.inserted_at >= ^since,
+      group_by: [s.job_id, s.exit_reason],
+      select: {s.job_id, s.exit_reason, count(s.id, :distinct)}
+    )
+    |> Repo.all()
+    |> Enum.group_by(&elem(&1, 0), &{outcome(elem(&1, 1)), elem(&1, 2)})
+    |> Enum.map(fn {job_id, counts} ->
+      counts =
+        Enum.reduce(counts, zero, fn {outcome, n}, acc ->
+          Map.update(acc, outcome, n, &(&1 + n))
+        end)
+
+      %{job_id: job_id, total: Enum.sum(Map.values(counts)), counts: counts}
+    end)
+    |> Enum.sort_by(&{-&1.total, &1.job_id})
+  end
+
+  defp outcome(nil), do: "pending"
+  defp outcome(reason) when reason in @step_outcomes, do: reason
+  # A reason the worker added after this list was written still counts.
+  defp outcome(reason), do: reason
 
   # The start of every bar as a real instant, oldest first, in UTC. Resolved
   # here and nowhere else: Tzdata and `pg_timezone_names` are versioned apart,
@@ -191,7 +270,7 @@ defmodule Lightning.Workflows.Stats do
     |> Enum.map(&resolve(&1, timezone))
   end
 
-  defp bucket_window(workflow_id, days_back, timezone) do
+  defp bucket_window(target, days_back, timezone) do
     {hours, _count} = Map.fetch!(@buckets, days_back)
     to = DateTime.utc_now()
     starts = boundaries(to, days_back, timezone)
@@ -200,7 +279,7 @@ defmodule Lightning.Workflows.Stats do
       window: %{from: hd(starts), to: to},
       timezone: timezone,
       bucket_hours: hours,
-      buckets: bucket_runs(workflow_id, starts)
+      buckets: bucket_runs(target, starts)
     }
   end
 
@@ -235,8 +314,8 @@ defmodule Lightning.Workflows.Stats do
     |> DateTime.shift_zone!("Etc/UTC")
   end
 
-  defp bucket_runs(workflow_id, starts) do
-    tallies = tally_runs(workflow_id, starts)
+  defp bucket_runs(target, starts) do
+    tallies = tally_runs(target, starts)
 
     starts
     |> Enum.with_index(1)
@@ -260,14 +339,15 @@ defmodule Lightning.Workflows.Stats do
   # 1-based slot it falls in — lower edge inclusive. Slot 0 is below the oldest
   # boundary, which the `>= from` filter has already excluded; the highest slot
   # is the bar `now` is in, still filling.
-  defp tally_runs(workflow_id, [from | _] = starts) do
+  defp tally_runs(target, [from | _] = starts) do
     edges = Enum.map(starts, &DateTime.to_naive/1)
 
     from(r in Run,
       join: wo in WorkOrder,
+      as: :work_order,
       on: wo.id == r.work_order_id,
       where:
-        wo.workflow_id == ^workflow_id and wo.last_activity >= ^from and
+        wo.last_activity >= ^from and
           r.inserted_at >= ^from and r.state in ^Run.final_states(),
       group_by: [selected_as(:bucket), r.state],
       select: {
@@ -283,12 +363,26 @@ defmodule Lightning.Workflows.Stats do
         count(r.id)
       }
     )
+    |> for_target(target)
     |> Repo.all()
     |> Enum.group_by(
       fn {bucket, _, _} -> bucket end,
       fn {_, state, count} -> {state, count} end
     )
   end
+
+  defp for_target(query, {:workflow, workflow_id}),
+    do: where(query, [work_order: wo], wo.workflow_id == ^workflow_id)
+
+  defp for_target(query, {:project, project_id}),
+    do:
+      where(
+        query,
+        [work_order: wo],
+        wo.workflow_id in subquery(
+          from(w in Workflow, where: w.project_id == ^project_id, select: w.id)
+        )
+      )
 
   defp window(days_back) do
     to = DateTime.utc_now()

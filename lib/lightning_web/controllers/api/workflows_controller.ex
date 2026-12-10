@@ -83,6 +83,7 @@ defmodule LightningWeb.API.WorkflowsController do
   use LightningWeb, :controller
 
   alias Ecto.Changeset
+  alias Lightning.DashboardStats
   alias Lightning.Workflows
   alias Lightning.Workflows.GraphRules
   alias Lightning.Workflows.Presence
@@ -140,12 +141,15 @@ defmodule LightningWeb.API.WorkflowsController do
            conn
            |> Filters.workflows()
            |> Errors.refuse_parameters() do
+      page =
+        Workflows.paginate_project_workflows(project.id, page,
+          include: include -- [:stats]
+        )
+
       render(conn, "index.json",
-        page:
-          Workflows.paginate_project_workflows(project.id, page,
-            include: include
-          ),
+        page: page,
         include: include,
+        stats: stats(project, page.entries, include),
         filters: filters,
         conn: conn
       )
@@ -159,6 +163,25 @@ defmodule LightningWeb.API.WorkflowsController do
       )
 
     json(conn, %{workflows: Enum.map(list, &WorkflowsJSON.workflow/1)})
+  end
+
+  # `include=stats` (v3): each listed workflow's figures, and the project's
+  # summary over every workflow it has, not only the page's.
+  defp stats(project, entries, include) do
+    if :stats in include do
+      by_workflow =
+        entries
+        |> DashboardStats.get_workflows_stats()
+        |> Map.new(&{&1.workflow.id, &1})
+
+      project_summary =
+        project
+        |> Workflows.get_workflows_for(include: [])
+        |> DashboardStats.get_workflows_stats()
+        |> DashboardStats.aggregate_project_metrics()
+
+      %{workflows: by_workflow, project: project_summary}
+    end
   end
 
   @doc """

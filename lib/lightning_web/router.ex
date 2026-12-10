@@ -218,6 +218,26 @@ defmodule LightningWeb.Router do
 
     get "/projects/:project_id/workflows", API.WorkflowsController, :index
 
+    get "/projects/:project_id/health/runs",
+        API.WorkflowHealthController,
+        :project_runs
+
+    get "/projects/:project_id/workflows/:workflow_id/health/outcomes",
+        API.WorkflowHealthController,
+        :outcomes
+
+    get "/projects/:project_id/workflows/:workflow_id/health/failures",
+        API.WorkflowHealthController,
+        :error_signatures
+
+    get "/projects/:project_id/workflows/:workflow_id/health/runs",
+        API.WorkflowHealthController,
+        :runs
+
+    get "/projects/:project_id/workflows/:workflow_id/health/steps",
+        API.WorkflowHealthController,
+        :steps
+
     get "/me", API.MeController, :show
     get "/me/memberships", API.MeController, :memberships
     get "/me/tokens", API.MeController, :tokens
