@@ -65,8 +65,8 @@ defmodule LightningWeb.API.WorkOrdersController do
 
   alias Lightning.Accounts.User
   alias Lightning.Invocation
-  alias Lightning.WorkOrders
   alias Lightning.Workflows
+  alias Lightning.WorkOrders
   alias LightningWeb.API.Errors
   alias LightningWeb.API.FallbackController
   alias LightningWeb.API.Filters

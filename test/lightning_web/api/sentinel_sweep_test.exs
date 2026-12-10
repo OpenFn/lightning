@@ -330,6 +330,15 @@ defmodule LightningWeb.API.SentinelSweepTest do
     end
   end
 
+  # Records reached by their own id whose project comes from the record, as
+  # `/api/runs/:id`: only the service account learns which exist.
+  @v3_top_level_in_projects [
+    "/api/v3/runs/:id",
+    "/api/v3/runs/:id/retries",
+    "/api/v3/runs/:id/steps",
+    "/api/v3/dataclips/:id"
+  ]
+
   defp by_parent(:by_parent, route, attempt) do
     cond do
       no_standing_on_parent?(route, attempt) -> @forbidden
@@ -342,7 +351,12 @@ defmodule LightningWeb.API.SentinelSweepTest do
   defp by_parent(answer, _route, _attempt), do: answer
 
   defp no_standing_on_parent?(%{path: path}, :array),
-    do: path in ["/api/projects/:id", "/api/v3/projects/:id", "/api/provision"]
+    do:
+      path in [
+        "/api/projects/:id",
+        "/api/v3/projects/:id",
+        "/api/provision"
+      ] or path in @v3_top_level_in_projects
 
   defp no_standing_on_parent?(%{path: path}, :planted) do
     path in [
@@ -353,7 +367,8 @@ defmodule LightningWeb.API.SentinelSweepTest do
       "/api/jobs/:id",
       "/api/runs/:id",
       "/api/work_orders/:id"
-    ] or String.contains?(path, ":project_id")
+    ] or path in @v3_top_level_in_projects or
+      String.contains?(path, ":project_id")
   end
 
   # Only the service account may read every credential, and nobody may delete
