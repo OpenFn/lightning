@@ -88,6 +88,7 @@ defmodule LightningWeb.API.WorkflowsController do
   alias Lightning.Workflows.Presence
   alias Lightning.Workflows.Workflow
   alias Lightning.Workflows.WorkflowUsageLimiter
+  alias Lightning.VersionControl
   alias Lightning.Workflows.YamlFormat
   alias LightningWeb.API.Errors
   alias LightningWeb.API.FallbackController
@@ -485,6 +486,90 @@ defmodule LightningWeb.API.WorkflowsController do
     )
     |> save(conn.assigns.current_resource)
   end
+
+  @doc """
+  Saves a workflow and pushes its project to the GitHub repo the project is
+  connected to, as the editor's "save and sync" does. Editors may. Only
+  `/api/v3` routes to it.
+
+  The body is `{"data": {"type": "workflows", "attributes": {...}}, "meta":
+  {"commit_message": "..."}}`. The attributes are optional and change the
+  workflow as `update/2` does (`name`, `jobs`, `triggers`, `edges`); without
+  them the workflow is pushed as it is saved. `commit_message` is required. A
+  project with no GitHub connection is a 422 `not_supported` entry at `#/data`,
+  checked before anything is saved.
+
+  Answers 200 with the saved workflow and, in `meta.github_sync`, `started`
+  when GitHub accepted the sync, or `failed` when it didn't: the workflow is
+  saved either way.
+  """
+  @spec push(Plug.Conn.t(), map()) :: Plug.Conn.t() | {:error, term()}
+  def push(conn, _params) do
+    with {:ok, workflow} <-
+           Target.in_project(
+             conn.assigns.scope,
+             Request.param(conn, "project_id"),
+             {:project_users, :edit_workflow},
+             Request.param(conn, "id"),
+             &Workflows.get_workflow_for_project(&1, &2,
+               include: [:edges, :jobs, :triggers]
+             )
+           ),
+         :ok <- refuse_being_edited(workflow),
+         {:ok, body} <-
+           Request.document(conn, "workflows",
+             id: workflow.id,
+             attributes: [:name, :jobs, :triggers, :edges],
+             meta: [:commit_message]
+           ),
+         message = body.meta["commit_message"],
+         connection =
+           VersionControl.get_repo_connection_for_project(workflow.project_id),
+         :ok <-
+           Errors.refuse(body.entries ++ push_entries(body, message, connection)),
+         {:ok, workflow} <-
+           workflow
+           |> Workflows.change_workflow(body.attributes)
+           |> save(conn.assigns.current_resource)
+           |> under(body.attributes_under) do
+      sync =
+        case VersionControl.initiate_sync(connection, message) do
+          :ok -> "started"
+          _failed -> "failed"
+        end
+
+      render(conn, "pushed.json", workflow: workflow, github_sync: sync)
+    end
+  end
+
+  defp push_entries(body, message, connection) do
+    message_entries =
+      if is_binary(message) and String.trim(message) != "",
+        do: [],
+        else: [
+          Errors.entry(
+            body.meta_under ++ [:commit_message],
+            {"can't be blank", code: :required}
+          )
+        ]
+
+    connection_entries =
+      if connection,
+        do: [],
+        else: [
+          Errors.entry(
+            [:data],
+            {"the project is not connected to GitHub", code: :not_supported}
+          )
+        ]
+
+    message_entries ++ connection_entries
+  end
+
+  defp under({:error, %Changeset{} = changeset}, at),
+    do: {:error, Errors.problem(changeset, %{}, under: at)}
+
+  defp under(result, _at), do: result
 
   defp refuse_being_edited(workflow) do
     if Presence.has_any_presence?(workflow),

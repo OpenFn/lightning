@@ -232,6 +232,10 @@ defmodule LightningWeb.Router do
          API.WorkflowsController,
          :copy
 
+    post "/projects/:project_id/workflows/:id/push",
+         API.WorkflowsController,
+         :push
+
     delete "/projects/:project_id/members/:id", API.MembershipController, :delete
 
     get "/projects/:project_id/changes", API.SandboxController, :changes

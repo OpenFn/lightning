@@ -53,6 +53,9 @@ defmodule LightningWeb.API.V3.WorkflowJSON do
   def render("show.json", %{workflow: workflow}),
     do: %{data: workflow(workflow, [])}
 
+  def render("pushed.json", %{workflow: workflow, github_sync: sync}),
+    do: %{data: workflow(workflow, []), meta: %{github_sync: sync}}
+
   def render("yaml.json", %{workflow: workflow, yaml: yaml}),
     do: %{
       data: %{type: "workflow-yaml", id: workflow.id, attributes: %{yaml: yaml}}
