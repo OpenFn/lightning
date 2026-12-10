@@ -298,6 +298,9 @@ defmodule LightningWeb.API.ProjectSettingsController do
       {:ok, _project} ->
         send_resp(conn, :no_content, "")
 
+      {:error, :concurrent_edit} = lost ->
+        lost
+
       {:error, %Ecto.Changeset{} = changeset} ->
         {:error, Errors.problem(changeset)}
     end

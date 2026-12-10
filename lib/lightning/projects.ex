@@ -1984,6 +1984,9 @@ defmodule Lightning.Projects do
 
         {:ok, updated_project}
 
+      {:error, _op, %Ecto.Changeset{errors: [id: {_, stale: true}]}, _changes} ->
+        {:error, :concurrent_edit}
+
       {:error, _op, changeset, _changes} ->
         {:error, changeset}
     end
@@ -2012,7 +2015,8 @@ defmodule Lightning.Projects do
       project_op,
       Ecto.Changeset.change(project, %{
         scheduled_deletion: DateTime.truncate(date, :second)
-      })
+      }),
+      stale_error_field: :id
     )
     |> Multi.run("notify_users#{project.id}", fn _repo, _changes ->
       :ok =
