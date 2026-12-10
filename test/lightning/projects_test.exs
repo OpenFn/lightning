@@ -1169,9 +1169,8 @@ defmodule Lightning.ProjectsTest do
       # A project that is already gone cannot be stamped.
       Repo.delete!(project)
 
-      assert_raise Ecto.StaleEntryError, fn ->
-        Projects.schedule_project_deletion(project)
-      end
+      assert {:error, :concurrent_edit} =
+               Projects.schedule_project_deletion(project)
 
       refute_received %Projects.Events.ProjectDeletionScheduled{}
     end

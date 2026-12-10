@@ -5,6 +5,7 @@ defmodule LightningWeb.API.ProjectSettings.DeletingTest do
   import LightningWeb.ApiProjectsHelpers
   import Lightning.Factories
   import Lightning.ServiceAccountHelpers
+  import Ecto.Query
 
   alias Lightning.Projects.Project
   alias Lightning.Repo
@@ -88,11 +89,21 @@ defmodule LightningWeb.API.ProjectSettings.DeletingTest do
       |> assert_problem(409, :scheduled_for_deletion, [])
     end
 
-    test "the service account schedules it", %{conn: conn, project: project} do
-      {conn, _account} = with_service_account(conn, ["projects:write"])
+    test "the service account schedules it, and the audit trail records it as the one who did",
+         %{conn: conn, project: project} do
+      {conn, account} = with_service_account(conn, ["projects:write"])
 
       assert delete(conn, ~p"/api/projects/#{project}").status == 204
       assert Repo.reload!(project).scheduled_deletion
+
+      assert [{account.uuid, :service_account}] ==
+               Repo.all(
+                 from a in Lightning.Auditing.Audit,
+                   where:
+                     a.item_id == ^project.id and
+                       a.event == "deletion_scheduled",
+                   select: {a.actor_id, a.actor_type}
+               )
     end
 
     test "an admin, a stranger and a superuser who isn't a member get the same 403 for the project, an unknown id and a malformed one",

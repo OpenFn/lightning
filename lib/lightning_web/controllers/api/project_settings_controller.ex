@@ -294,7 +294,10 @@ defmodule LightningWeb.API.ProjectSettingsController do
   end
 
   defp schedule_deletion(conn, project) do
-    case Projects.schedule_project_deletion(project) do
+    case Projects.schedule_project_deletion(
+           project,
+           conn.assigns.current_resource
+         ) do
       {:ok, _project} ->
         send_resp(conn, :no_content, "")
 

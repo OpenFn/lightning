@@ -1974,9 +1974,10 @@ defmodule Lightning.Projects do
   never run. (Note that subsequent logins will be blocked for projects pending
   deletion.)
   """
-  def schedule_project_deletion(project) do
+  def schedule_project_deletion(project, actor \\ nil) do
     Multi.new()
     |> scheduled_project_deletion_changes(project: project)
+    |> maybe_audit_deletion(project, actor)
     |> Repo.transaction()
     |> case do
       {:ok, %{project: updated_project}} ->
@@ -1990,6 +1991,21 @@ defmodule Lightning.Projects do
       {:error, _op, changeset, _changes} ->
         {:error, changeset}
     end
+  end
+
+  # With an actor, the deletion is recorded in the audit trail as theirs. The
+  # app's callers pass none yet.
+  defp maybe_audit_deletion(multi, _project, nil), do: multi
+
+  defp maybe_audit_deletion(multi, project, actor) do
+    Multi.merge(multi, fn %{project: scheduled} ->
+      Audit.derive_deletion_event(
+        Multi.new(),
+        project,
+        scheduled.scheduled_deletion,
+        actor
+      )
+    end)
   end
 
   def scheduled_project_deletion_changes(multi, [{project_op, project}]) do

@@ -12,6 +12,7 @@ defmodule Lightning.Projects.Audit do
       "collaborator_role_changed",
       "created",
       "dataclip_retention_period_updated",
+      "deletion_scheduled",
       "description_updated",
       "history_retention_period_updated",
       "name_updated",
@@ -42,6 +43,21 @@ defmodule Lightning.Projects.Audit do
           Multi.insert(multi, operation(field), audit_changeset)
       end
     end)
+  end
+
+  @doc """
+  Appends a `deletion_scheduled` event for `project`, recording when it will
+  be removed.
+  """
+  def derive_deletion_event(multi, %Project{} = project, scheduled_at, actor) do
+    Multi.insert(
+      multi,
+      :audit_deletion_scheduled,
+      event("deletion_scheduled", project.id, actor, %{
+        before: %{"scheduled_deletion" => nil},
+        after: %{"scheduled_deletion" => DateTime.to_iso8601(scheduled_at)}
+      })
+    )
   end
 
   @doc """
