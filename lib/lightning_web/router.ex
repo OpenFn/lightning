@@ -181,6 +181,18 @@ defmodule LightningWeb.Router do
     post "/projects/:project_id/work_orders/cancellations",
          API.WorkOrderActionsController,
          :cancel
+
+    resources "/projects/:project_id/history_exports",
+              API.HistoryExportController,
+              only: [:index, :show, :create]
+
+    get "/projects/:project_id/history_exports/:id/download",
+        API.HistoryExportController,
+        :download
+
+    get "/projects/:project_id/channel_requests",
+        API.ChannelRequestController,
+        :index
   end
 
   scope "/api", LightningWeb, as: :api do

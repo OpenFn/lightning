@@ -949,6 +949,18 @@ defmodule Lightning.Invocation do
     |> Query.where_step_failed()
   end
 
+  @doc """
+  A query of the ids of work orders, in any project, whose `search_fields`
+  (`:id`, `:dataclip_name`, `:body`, `:log`) match `search_term`, as the
+  History page searches them. The caller narrows it to the projects it may
+  see.
+  """
+  @spec search_work_order_ids_query(String.t(), [atom()]) :: Ecto.Query.t()
+  def search_work_order_ids_query(search_term, search_fields) do
+    from(workorder in WorkOrder, as: :workorder, select: %{id: workorder.id})
+    |> filter_by_body_or_log_or_id(search_fields, search_term)
+  end
+
   defp filter_by_body_or_log_or_id(query, _search_fields, nil), do: query
 
   defp filter_by_body_or_log_or_id(query, search_fields, search_term) do

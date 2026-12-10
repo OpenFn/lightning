@@ -55,6 +55,7 @@ defmodule LightningWeb.API.Filters do
 
   @run_states Lightning.Run.states() |> Enum.map(&to_string/1)
   @work_order_states Lightning.WorkOrder.states() |> Enum.map(&to_string/1)
+  @work_order_sorts ~w(inserted_at -inserted_at last_activity -last_activity)
   @log_levels Ecto.Enum.dump_values(LogLine, :level)
 
   @doc """
@@ -85,10 +86,19 @@ defmodule LightningWeb.API.Filters do
     params
     |> split_list("id")
     |> split_list("state")
+    |> split_list("search_fields")
     |> cast(
       Query.work_order_filter_types(),
       scope,
-      &Changeset.validate_subset(&1, :state, @work_order_states)
+      fn changeset ->
+        changeset
+        |> Changeset.validate_subset(:state, @work_order_states)
+        |> Changeset.validate_subset(
+          :search_fields,
+          Query.work_order_search_fields()
+        )
+        |> Changeset.validate_inclusion(:sort, @work_order_sorts)
+      end
     )
   end
 

@@ -296,7 +296,12 @@ defmodule Lightning.Invocation.Query do
     updated_before: :utc_datetime_usec,
     project_id: Ecto.UUID,
     workflow_id: Ecto.UUID,
-    state: {:array, :string}
+    state: {:array, :string},
+    last_activity_after: :utc_datetime_usec,
+    last_activity_before: :utc_datetime_usec,
+    search: :string,
+    search_fields: {:array, :string},
+    sort: :string
   }
 
   @doc """
@@ -310,8 +315,47 @@ defmodule Lightning.Invocation.Query do
   `work_order_filter_types/0` says.
   """
   @spec filter_work_orders(Ecto.Queryable.t(), map()) :: Ecto.Queryable.t()
-  def filter_work_orders(query, filters),
-    do: Enum.reduce(filters, query, &where_work_order/2)
+  def filter_work_orders(query, filters) do
+    {search_fields, filters} = Map.pop(filters, :search_fields)
+
+    Enum.reduce(filters, query, fn
+      {:search, term}, query -> search_work_orders(query, term, search_fields)
+      filter, query -> where_work_order(filter, query)
+    end)
+  end
+
+  @search_fields ~w(id dataclip_name body log)
+
+  @doc "The fields a work order `search` looks in, and its default."
+  @spec work_order_search_fields() :: [String.t()]
+  def work_order_search_fields, do: @search_fields
+
+  defp search_work_orders(query, term, fields) do
+    fields = Enum.map(fields || @search_fields, &String.to_existing_atom/1)
+    matching = Lightning.Invocation.search_work_order_ids_query(term, fields)
+
+    from(wo in query,
+      where: wo.id in subquery(from(m in subquery(matching), select: m.id))
+    )
+  end
+
+  defp where_work_order({:sort, sort}, query) do
+    {direction, field} =
+      case sort do
+        "-" <> field -> {:desc, String.to_existing_atom(field)}
+        field -> {:asc, String.to_existing_atom(field)}
+      end
+
+    query
+    |> exclude(:order_by)
+    |> order_by([wo], [{^direction, field(wo, ^field)}, {^direction, wo.id}])
+  end
+
+  defp where_work_order({:last_activity_after, at}, query),
+    do: from(wo in query, where: wo.last_activity >= ^at)
+
+  defp where_work_order({:last_activity_before, at}, query),
+    do: from(wo in query, where: wo.last_activity <= ^at)
 
   defp where_work_order({:id, ids}, query),
     do: from(wo in query, where: wo.id in ^ids)
