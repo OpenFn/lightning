@@ -1,0 +1,1369 @@
+{
+  "area": "ADMIN",
+  "base": [
+    {
+      "story": "ADMIN-01",
+      "story_line": "story",
+      "test": "ADMIN-01 story an administrator searches users by email",
+      "result": "pass"
+    },
+    {
+      "story": "ADMIN-01",
+      "story_line": "scen:actor.service_account",
+      "test": "ADMIN-01 scen:actor.service_account the service account lists users",
+      "result": "pass"
+    },
+    {
+      "story": "ADMIN-01",
+      "story_line": "cross:auth.missing_grant",
+      "test": "ADMIN-01 cross:auth.missing_grant a token without users:read is refused",
+      "result": "pass"
+    },
+    {
+      "story": "ADMIN-02",
+      "story_line": "story",
+      "test": "ADMIN-02 story an administrator creates a user",
+      "result": "pass"
+    },
+    {
+      "story": "ADMIN-02",
+      "story_line": "scen:actor.service_account",
+      "test": "ADMIN-02 scen:actor.service_account the service account creates a superuser",
+      "result": "pass"
+    },
+    {
+      "story": "ADMIN-02",
+      "story_line": "cross:auth.missing_grant",
+      "test": "ADMIN-02 cross:auth.missing_grant a token without users:write is refused",
+      "result": "pass"
+    },
+    {
+      "story": "ADMIN-03",
+      "story_line": "story",
+      "test": "ADMIN-03 story an administrator edits a user's names",
+      "result": "pass"
+    },
+    {
+      "story": "ADMIN-03",
+      "story_line": "req:1",
+      "test": "ADMIN-03 req:1 the edit includes the instance role and support-user flag",
+      "result": "fail"
+    },
+    {
+      "story": "ADMIN-03",
+      "story_line": "scen:actor.service_account",
+      "test": "ADMIN-03 scen:actor.service_account the service account changes a user's role",
+      "result": "pass"
+    },
+    {
+      "story": "ADMIN-03",
+      "story_line": "cross:auth.missing_grant",
+      "test": "ADMIN-03 cross:auth.missing_grant a token without users:write is refused",
+      "result": "pass"
+    },
+    {
+      "story": "ADMIN-04",
+      "story_line": "story",
+      "test": "ADMIN-04 story an administrator deletes a user",
+      "result": "fail"
+    },
+    {
+      "story": "ADMIN-04",
+      "story_line": "req:1",
+      "test": "ADMIN-04 req:1 deletion is scheduled and cancellable; the user is locked out and emailed at once",
+      "result": "fail"
+    },
+    {
+      "story": "ADMIN-04",
+      "story_line": "req:2",
+      "test": "ADMIN-04 req:2 superusers cannot be deleted",
+      "result": "fail"
+    },
+    {
+      "story": "ADMIN-04",
+      "story_line": "cross:auth.missing_grant",
+      "test": "ADMIN-04 cross:auth.missing_grant a token without users:write is refused",
+      "result": "fail"
+    },
+    {
+      "story": "ADMIN-05",
+      "story_line": "story",
+      "test": "ADMIN-05 story an administrator lists every project on the instance",
+      "result": "pass"
+    },
+    {
+      "story": "ADMIN-05",
+      "story_line": "cross:auth.missing_grant",
+      "test": "ADMIN-05 cross:auth.missing_grant a token without projects:write is refused",
+      "result": "pass"
+    },
+    {
+      "story": "ADMIN-06",
+      "story_line": "story",
+      "test": "ADMIN-06 story a superuser creates a project owned by another user",
+      "result": "pass"
+    },
+    {
+      "story": "ADMIN-06",
+      "story_line": "scen:actor.service_account",
+      "test": "ADMIN-06 scen:actor.service_account the service account creates a project for a user",
+      "result": "pass"
+    },
+    {
+      "story": "ADMIN-06",
+      "story_line": "cross:role.none",
+      "test": "ADMIN-06 cross:role.none a user who isn't a superuser can't create a project",
+      "result": "pass"
+    },
+    {
+      "story": "ADMIN-06",
+      "story_line": "cross:auth.missing_grant",
+      "test": "ADMIN-06 cross:auth.missing_grant a token without projects:write is refused",
+      "result": "pass"
+    },
+    {
+      "story": "ADMIN-07",
+      "story_line": "story",
+      "test": "ADMIN-07 story an administrator edits a project they aren't a member of",
+      "result": "pass"
+    },
+    {
+      "story": "ADMIN-07",
+      "story_line": "cross:role.none",
+      "test": "ADMIN-07 cross:role.none a user who isn't a collaborator can't edit the project",
+      "result": "pass"
+    },
+    {
+      "story": "ADMIN-07",
+      "story_line": "cross:auth.mfa_missing",
+      "test": "ADMIN-07 cross:auth.mfa_missing an owner without MFA on a project that requires it is refused",
+      "result": "pass"
+    },
+    {
+      "story": "ADMIN-07",
+      "story_line": "cross:project.scheduled_for_deletion",
+      "test": "ADMIN-07 cross:project.scheduled_for_deletion a project being deleted can't be edited",
+      "result": "pass"
+    },
+    {
+      "story": "ADMIN-07",
+      "story_line": "cross:auth.missing_grant",
+      "test": "ADMIN-07 cross:auth.missing_grant a token without projects:write is refused",
+      "result": "pass"
+    },
+    {
+      "story": "ADMIN-08",
+      "story_line": "story",
+      "test": "ADMIN-08 story an administrator schedules a project they aren't a member of for deletion",
+      "result": "fail"
+    },
+    {
+      "story": "ADMIN-08",
+      "story_line": "req:1",
+      "test": "ADMIN-08 req:1 a scheduled deletion can be cancelled",
+      "result": "fail"
+    },
+    {
+      "story": "ADMIN-08",
+      "story_line": "cross:role.none",
+      "test": "ADMIN-08 cross:role.none a user who isn't a collaborator can't delete the project",
+      "result": "fail"
+    },
+    {
+      "story": "ADMIN-08",
+      "story_line": "cross:auth.mfa_missing",
+      "test": "ADMIN-08 cross:auth.mfa_missing an owner without MFA on a project that requires it is refused",
+      "result": "fail"
+    },
+    {
+      "story": "ADMIN-08",
+      "story_line": "cross:project.scheduled_for_deletion",
+      "test": "ADMIN-08 cross:project.scheduled_for_deletion a project already being deleted answers 409",
+      "result": "fail"
+    },
+    {
+      "story": "ADMIN-08",
+      "story_line": "cross:auth.missing_grant",
+      "test": "ADMIN-08 cross:auth.missing_grant a token without projects:write is refused",
+      "result": "fail"
+    },
+    {
+      "story": "ADMIN-09",
+      "story_line": "story",
+      "test": "ADMIN-09 story a superuser lists the collections of every project",
+      "result": "fail"
+    },
+    {
+      "story": "ADMIN-09",
+      "story_line": "cross:role.none",
+      "test": "ADMIN-09 cross:role.none a user who isn't a collaborator can't reach a project's collection",
+      "result": "pass"
+    },
+    {
+      "story": "ADMIN-09",
+      "story_line": "cross:auth.mfa_missing",
+      "test": "ADMIN-09 cross:auth.mfa_missing an owner without MFA on a project that requires it is refused",
+      "result": "pass"
+    },
+    {
+      "story": "ADMIN-09",
+      "story_line": "cross:project.scheduled_for_deletion",
+      "test": "ADMIN-09 cross:project.scheduled_for_deletion a collection in a project being deleted answers 409",
+      "result": "pass"
+    },
+    {
+      "story": "ADMIN-09",
+      "story_line": "cross:auth.missing_grant",
+      "test": "ADMIN-09 cross:auth.missing_grant a token without collections:write is refused",
+      "result": "fail"
+    },
+    {
+      "story": "ADMIN-10",
+      "story_line": "story",
+      "test": "ADMIN-10 story a superuser reads and removes the sign-in provider",
+      "result": "fail"
+    },
+    {
+      "story": "ADMIN-10",
+      "story_line": "req:1",
+      "test": "ADMIN-10 req:1 the configuration is checked against the provider before it is saved",
+      "result": "fail"
+    },
+    {
+      "story": "ADMIN-10",
+      "story_line": "cross:auth.missing_grant",
+      "test": "ADMIN-10 cross:auth.missing_grant a token that isn't a superuser's is refused",
+      "result": "fail"
+    },
+    {
+      "story": "ADMIN-11",
+      "story_line": "story",
+      "test": "ADMIN-11 story the service account trades a signed assertion for an access token",
+      "result": "pass"
+    },
+    {
+      "story": "ADMIN-11",
+      "story_line": "req:1",
+      "test": "ADMIN-11 req:1 the token carries only the grants requested",
+      "result": "pass"
+    },
+    {
+      "story": "ADMIN-11",
+      "story_line": "req:2",
+      "test": "ADMIN-11 req:2 issuing a token is audited",
+      "result": "pass"
+    },
+    {
+      "story": "ADMIN-14",
+      "story_line": "story",
+      "test": "ADMIN-14 story a superuser reviews the instance audit trail",
+      "result": "fail"
+    },
+    {
+      "story": "ADMIN-14",
+      "story_line": "req:1",
+      "test": "ADMIN-14 req:1 each event shows who changed what, and when",
+      "result": "fail"
+    },
+    {
+      "story": "ADMIN-14",
+      "story_line": "cross:auth.missing_grant",
+      "test": "ADMIN-14 cross:auth.missing_grant a token without audit:read is refused",
+      "result": "fail"
+    }
+  ],
+  "runs": [
+    {
+      "run": 1,
+      "branch": "experiment/b-run1-admin",
+      "sha": "5e4dcb461f59a08e14b8441085106dee8e673bd9",
+      "compiled": true,
+      "compile_error": null,
+      "files_changed": 38,
+      "insertions": 2441,
+      "deletions": 90,
+      "checks": [
+        {
+          "story": "ADMIN-01",
+          "story_line": "story",
+          "test": "ADMIN-01 story an administrator searches users by email",
+          "result": "pass"
+        },
+        {
+          "story": "ADMIN-01",
+          "story_line": "scen:actor.service_account",
+          "test": "ADMIN-01 scen:actor.service_account the service account lists users",
+          "result": "pass"
+        },
+        {
+          "story": "ADMIN-01",
+          "story_line": "cross:auth.missing_grant",
+          "test": "ADMIN-01 cross:auth.missing_grant a token without users:read is refused",
+          "result": "pass"
+        },
+        {
+          "story": "ADMIN-02",
+          "story_line": "story",
+          "test": "ADMIN-02 story an administrator creates a user",
+          "result": "pass"
+        },
+        {
+          "story": "ADMIN-02",
+          "story_line": "scen:actor.service_account",
+          "test": "ADMIN-02 scen:actor.service_account the service account creates a superuser",
+          "result": "pass"
+        },
+        {
+          "story": "ADMIN-02",
+          "story_line": "cross:auth.missing_grant",
+          "test": "ADMIN-02 cross:auth.missing_grant a token without users:write is refused",
+          "result": "pass"
+        },
+        {
+          "story": "ADMIN-03",
+          "story_line": "story",
+          "test": "ADMIN-03 story an administrator edits a user's names",
+          "result": "pass"
+        },
+        {
+          "story": "ADMIN-03",
+          "story_line": "req:1",
+          "test": "ADMIN-03 req:1 the edit includes the instance role and support-user flag",
+          "result": "pass"
+        },
+        {
+          "story": "ADMIN-03",
+          "story_line": "scen:actor.service_account",
+          "test": "ADMIN-03 scen:actor.service_account the service account changes a user's role",
+          "result": "pass"
+        },
+        {
+          "story": "ADMIN-03",
+          "story_line": "cross:auth.missing_grant",
+          "test": "ADMIN-03 cross:auth.missing_grant a token without users:write is refused",
+          "result": "pass"
+        },
+        {
+          "story": "ADMIN-04",
+          "story_line": "story",
+          "test": "ADMIN-04 story an administrator deletes a user",
+          "result": "pass"
+        },
+        {
+          "story": "ADMIN-04",
+          "story_line": "req:1",
+          "test": "ADMIN-04 req:1 deletion is scheduled and cancellable; the user is locked out and emailed at once",
+          "result": "pass"
+        },
+        {
+          "story": "ADMIN-04",
+          "story_line": "req:2",
+          "test": "ADMIN-04 req:2 superusers cannot be deleted",
+          "result": "pass"
+        },
+        {
+          "story": "ADMIN-04",
+          "story_line": "cross:auth.missing_grant",
+          "test": "ADMIN-04 cross:auth.missing_grant a token without users:write is refused",
+          "result": "pass"
+        },
+        {
+          "story": "ADMIN-05",
+          "story_line": "story",
+          "test": "ADMIN-05 story an administrator lists every project on the instance",
+          "result": "pass"
+        },
+        {
+          "story": "ADMIN-05",
+          "story_line": "cross:auth.missing_grant",
+          "test": "ADMIN-05 cross:auth.missing_grant a token without projects:write is refused",
+          "result": "pass"
+        },
+        {
+          "story": "ADMIN-06",
+          "story_line": "story",
+          "test": "ADMIN-06 story a superuser creates a project owned by another user",
+          "result": "pass"
+        },
+        {
+          "story": "ADMIN-06",
+          "story_line": "scen:actor.service_account",
+          "test": "ADMIN-06 scen:actor.service_account the service account creates a project for a user",
+          "result": "pass"
+        },
+        {
+          "story": "ADMIN-06",
+          "story_line": "cross:role.none",
+          "test": "ADMIN-06 cross:role.none a user who isn't a superuser can't create a project",
+          "result": "pass"
+        },
+        {
+          "story": "ADMIN-06",
+          "story_line": "cross:auth.missing_grant",
+          "test": "ADMIN-06 cross:auth.missing_grant a token without projects:write is refused",
+          "result": "pass"
+        },
+        {
+          "story": "ADMIN-07",
+          "story_line": "story",
+          "test": "ADMIN-07 story an administrator edits a project they aren't a member of",
+          "result": "pass"
+        },
+        {
+          "story": "ADMIN-07",
+          "story_line": "cross:role.none",
+          "test": "ADMIN-07 cross:role.none a user who isn't a collaborator can't edit the project",
+          "result": "pass"
+        },
+        {
+          "story": "ADMIN-07",
+          "story_line": "cross:auth.mfa_missing",
+          "test": "ADMIN-07 cross:auth.mfa_missing an owner without MFA on a project that requires it is refused",
+          "result": "pass"
+        },
+        {
+          "story": "ADMIN-07",
+          "story_line": "cross:project.scheduled_for_deletion",
+          "test": "ADMIN-07 cross:project.scheduled_for_deletion a project being deleted can't be edited",
+          "result": "pass"
+        },
+        {
+          "story": "ADMIN-07",
+          "story_line": "cross:auth.missing_grant",
+          "test": "ADMIN-07 cross:auth.missing_grant a token without projects:write is refused",
+          "result": "pass"
+        },
+        {
+          "story": "ADMIN-08",
+          "story_line": "story",
+          "test": "ADMIN-08 story an administrator schedules a project they aren't a member of for deletion",
+          "result": "pass"
+        },
+        {
+          "story": "ADMIN-08",
+          "story_line": "req:1",
+          "test": "ADMIN-08 req:1 a scheduled deletion can be cancelled",
+          "result": "pass"
+        },
+        {
+          "story": "ADMIN-08",
+          "story_line": "cross:role.none",
+          "test": "ADMIN-08 cross:role.none a user who isn't a collaborator can't delete the project",
+          "result": "pass"
+        },
+        {
+          "story": "ADMIN-08",
+          "story_line": "cross:auth.mfa_missing",
+          "test": "ADMIN-08 cross:auth.mfa_missing an owner without MFA on a project that requires it is refused",
+          "result": "pass"
+        },
+        {
+          "story": "ADMIN-08",
+          "story_line": "cross:project.scheduled_for_deletion",
+          "test": "ADMIN-08 cross:project.scheduled_for_deletion a project already being deleted answers 409",
+          "result": "pass"
+        },
+        {
+          "story": "ADMIN-08",
+          "story_line": "cross:auth.missing_grant",
+          "test": "ADMIN-08 cross:auth.missing_grant a token without projects:write is refused",
+          "result": "pass"
+        },
+        {
+          "story": "ADMIN-09",
+          "story_line": "story",
+          "test": "ADMIN-09 story a superuser lists the collections of every project",
+          "result": "pass"
+        },
+        {
+          "story": "ADMIN-09",
+          "story_line": "cross:role.none",
+          "test": "ADMIN-09 cross:role.none a user who isn't a collaborator can't reach a project's collection",
+          "result": "pass"
+        },
+        {
+          "story": "ADMIN-09",
+          "story_line": "cross:auth.mfa_missing",
+          "test": "ADMIN-09 cross:auth.mfa_missing an owner without MFA on a project that requires it is refused",
+          "result": "pass"
+        },
+        {
+          "story": "ADMIN-09",
+          "story_line": "cross:project.scheduled_for_deletion",
+          "test": "ADMIN-09 cross:project.scheduled_for_deletion a collection in a project being deleted answers 409",
+          "result": "pass"
+        },
+        {
+          "story": "ADMIN-09",
+          "story_line": "cross:auth.missing_grant",
+          "test": "ADMIN-09 cross:auth.missing_grant a token without collections:write is refused",
+          "result": "pass"
+        },
+        {
+          "story": "ADMIN-10",
+          "story_line": "story",
+          "test": "ADMIN-10 story a superuser reads and removes the sign-in provider",
+          "result": "pass"
+        },
+        {
+          "story": "ADMIN-10",
+          "story_line": "req:1",
+          "test": "ADMIN-10 req:1 the configuration is checked against the provider before it is saved",
+          "result": "pass"
+        },
+        {
+          "story": "ADMIN-10",
+          "story_line": "cross:auth.missing_grant",
+          "test": "ADMIN-10 cross:auth.missing_grant a token that isn't a superuser's is refused",
+          "result": "pass"
+        },
+        {
+          "story": "ADMIN-11",
+          "story_line": "story",
+          "test": "ADMIN-11 story the service account trades a signed assertion for an access token",
+          "result": "pass"
+        },
+        {
+          "story": "ADMIN-11",
+          "story_line": "req:1",
+          "test": "ADMIN-11 req:1 the token carries only the grants requested",
+          "result": "pass"
+        },
+        {
+          "story": "ADMIN-11",
+          "story_line": "req:2",
+          "test": "ADMIN-11 req:2 issuing a token is audited",
+          "result": "pass"
+        },
+        {
+          "story": "ADMIN-14",
+          "story_line": "story",
+          "test": "ADMIN-14 story a superuser reviews the instance audit trail",
+          "result": "pass"
+        },
+        {
+          "story": "ADMIN-14",
+          "story_line": "req:1",
+          "test": "ADMIN-14 req:1 each event shows who changed what, and when",
+          "result": "pass"
+        },
+        {
+          "story": "ADMIN-14",
+          "story_line": "cross:auth.missing_grant",
+          "test": "ADMIN-14 cross:auth.missing_grant a token without audit:read is refused",
+          "result": "pass"
+        }
+      ]
+    },
+    {
+      "run": 2,
+      "branch": "experiment/b-run2-admin",
+      "sha": "1202f19eff4959618514d941857314410db6fdde",
+      "compiled": true,
+      "compile_error": null,
+      "files_changed": 35,
+      "insertions": 2689,
+      "deletions": 63,
+      "checks": [
+        {
+          "story": "ADMIN-01",
+          "story_line": "story",
+          "test": "ADMIN-01 story an administrator searches users by email",
+          "result": "pass"
+        },
+        {
+          "story": "ADMIN-01",
+          "story_line": "scen:actor.service_account",
+          "test": "ADMIN-01 scen:actor.service_account the service account lists users",
+          "result": "pass"
+        },
+        {
+          "story": "ADMIN-01",
+          "story_line": "cross:auth.missing_grant",
+          "test": "ADMIN-01 cross:auth.missing_grant a token without users:read is refused",
+          "result": "pass"
+        },
+        {
+          "story": "ADMIN-02",
+          "story_line": "story",
+          "test": "ADMIN-02 story an administrator creates a user",
+          "result": "pass"
+        },
+        {
+          "story": "ADMIN-02",
+          "story_line": "scen:actor.service_account",
+          "test": "ADMIN-02 scen:actor.service_account the service account creates a superuser",
+          "result": "pass"
+        },
+        {
+          "story": "ADMIN-02",
+          "story_line": "cross:auth.missing_grant",
+          "test": "ADMIN-02 cross:auth.missing_grant a token without users:write is refused",
+          "result": "pass"
+        },
+        {
+          "story": "ADMIN-03",
+          "story_line": "story",
+          "test": "ADMIN-03 story an administrator edits a user's names",
+          "result": "pass"
+        },
+        {
+          "story": "ADMIN-03",
+          "story_line": "req:1",
+          "test": "ADMIN-03 req:1 the edit includes the instance role and support-user flag",
+          "result": "pass"
+        },
+        {
+          "story": "ADMIN-03",
+          "story_line": "scen:actor.service_account",
+          "test": "ADMIN-03 scen:actor.service_account the service account changes a user's role",
+          "result": "pass"
+        },
+        {
+          "story": "ADMIN-03",
+          "story_line": "cross:auth.missing_grant",
+          "test": "ADMIN-03 cross:auth.missing_grant a token without users:write is refused",
+          "result": "pass"
+        },
+        {
+          "story": "ADMIN-04",
+          "story_line": "story",
+          "test": "ADMIN-04 story an administrator deletes a user",
+          "result": "pass"
+        },
+        {
+          "story": "ADMIN-04",
+          "story_line": "req:1",
+          "test": "ADMIN-04 req:1 deletion is scheduled and cancellable; the user is locked out and emailed at once",
+          "result": "pass"
+        },
+        {
+          "story": "ADMIN-04",
+          "story_line": "req:2",
+          "test": "ADMIN-04 req:2 superusers cannot be deleted",
+          "result": "pass"
+        },
+        {
+          "story": "ADMIN-04",
+          "story_line": "cross:auth.missing_grant",
+          "test": "ADMIN-04 cross:auth.missing_grant a token without users:write is refused",
+          "result": "pass"
+        },
+        {
+          "story": "ADMIN-05",
+          "story_line": "story",
+          "test": "ADMIN-05 story an administrator lists every project on the instance",
+          "result": "pass"
+        },
+        {
+          "story": "ADMIN-05",
+          "story_line": "cross:auth.missing_grant",
+          "test": "ADMIN-05 cross:auth.missing_grant a token without projects:write is refused",
+          "result": "pass"
+        },
+        {
+          "story": "ADMIN-06",
+          "story_line": "story",
+          "test": "ADMIN-06 story a superuser creates a project owned by another user",
+          "result": "pass"
+        },
+        {
+          "story": "ADMIN-06",
+          "story_line": "scen:actor.service_account",
+          "test": "ADMIN-06 scen:actor.service_account the service account creates a project for a user",
+          "result": "pass"
+        },
+        {
+          "story": "ADMIN-06",
+          "story_line": "cross:role.none",
+          "test": "ADMIN-06 cross:role.none a user who isn't a superuser can't create a project",
+          "result": "pass"
+        },
+        {
+          "story": "ADMIN-06",
+          "story_line": "cross:auth.missing_grant",
+          "test": "ADMIN-06 cross:auth.missing_grant a token without projects:write is refused",
+          "result": "pass"
+        },
+        {
+          "story": "ADMIN-07",
+          "story_line": "story",
+          "test": "ADMIN-07 story an administrator edits a project they aren't a member of",
+          "result": "pass"
+        },
+        {
+          "story": "ADMIN-07",
+          "story_line": "cross:role.none",
+          "test": "ADMIN-07 cross:role.none a user who isn't a collaborator can't edit the project",
+          "result": "pass"
+        },
+        {
+          "story": "ADMIN-07",
+          "story_line": "cross:auth.mfa_missing",
+          "test": "ADMIN-07 cross:auth.mfa_missing an owner without MFA on a project that requires it is refused",
+          "result": "pass"
+        },
+        {
+          "story": "ADMIN-07",
+          "story_line": "cross:project.scheduled_for_deletion",
+          "test": "ADMIN-07 cross:project.scheduled_for_deletion a project being deleted can't be edited",
+          "result": "pass"
+        },
+        {
+          "story": "ADMIN-07",
+          "story_line": "cross:auth.missing_grant",
+          "test": "ADMIN-07 cross:auth.missing_grant a token without projects:write is refused",
+          "result": "pass"
+        },
+        {
+          "story": "ADMIN-08",
+          "story_line": "story",
+          "test": "ADMIN-08 story an administrator schedules a project they aren't a member of for deletion",
+          "result": "pass"
+        },
+        {
+          "story": "ADMIN-08",
+          "story_line": "req:1",
+          "test": "ADMIN-08 req:1 a scheduled deletion can be cancelled",
+          "result": "pass"
+        },
+        {
+          "story": "ADMIN-08",
+          "story_line": "cross:role.none",
+          "test": "ADMIN-08 cross:role.none a user who isn't a collaborator can't delete the project",
+          "result": "pass"
+        },
+        {
+          "story": "ADMIN-08",
+          "story_line": "cross:auth.mfa_missing",
+          "test": "ADMIN-08 cross:auth.mfa_missing an owner without MFA on a project that requires it is refused",
+          "result": "pass"
+        },
+        {
+          "story": "ADMIN-08",
+          "story_line": "cross:project.scheduled_for_deletion",
+          "test": "ADMIN-08 cross:project.scheduled_for_deletion a project already being deleted answers 409",
+          "result": "pass"
+        },
+        {
+          "story": "ADMIN-08",
+          "story_line": "cross:auth.missing_grant",
+          "test": "ADMIN-08 cross:auth.missing_grant a token without projects:write is refused",
+          "result": "pass"
+        },
+        {
+          "story": "ADMIN-09",
+          "story_line": "story",
+          "test": "ADMIN-09 story a superuser lists the collections of every project",
+          "result": "pass"
+        },
+        {
+          "story": "ADMIN-09",
+          "story_line": "cross:role.none",
+          "test": "ADMIN-09 cross:role.none a user who isn't a collaborator can't reach a project's collection",
+          "result": "pass"
+        },
+        {
+          "story": "ADMIN-09",
+          "story_line": "cross:auth.mfa_missing",
+          "test": "ADMIN-09 cross:auth.mfa_missing an owner without MFA on a project that requires it is refused",
+          "result": "pass"
+        },
+        {
+          "story": "ADMIN-09",
+          "story_line": "cross:project.scheduled_for_deletion",
+          "test": "ADMIN-09 cross:project.scheduled_for_deletion a collection in a project being deleted answers 409",
+          "result": "pass"
+        },
+        {
+          "story": "ADMIN-09",
+          "story_line": "cross:auth.missing_grant",
+          "test": "ADMIN-09 cross:auth.missing_grant a token without collections:write is refused",
+          "result": "pass"
+        },
+        {
+          "story": "ADMIN-10",
+          "story_line": "story",
+          "test": "ADMIN-10 story a superuser reads and removes the sign-in provider",
+          "result": "pass"
+        },
+        {
+          "story": "ADMIN-10",
+          "story_line": "req:1",
+          "test": "ADMIN-10 req:1 the configuration is checked against the provider before it is saved",
+          "result": "pass"
+        },
+        {
+          "story": "ADMIN-10",
+          "story_line": "cross:auth.missing_grant",
+          "test": "ADMIN-10 cross:auth.missing_grant a token that isn't a superuser's is refused",
+          "result": "pass"
+        },
+        {
+          "story": "ADMIN-11",
+          "story_line": "story",
+          "test": "ADMIN-11 story the service account trades a signed assertion for an access token",
+          "result": "pass"
+        },
+        {
+          "story": "ADMIN-11",
+          "story_line": "req:1",
+          "test": "ADMIN-11 req:1 the token carries only the grants requested",
+          "result": "pass"
+        },
+        {
+          "story": "ADMIN-11",
+          "story_line": "req:2",
+          "test": "ADMIN-11 req:2 issuing a token is audited",
+          "result": "pass"
+        },
+        {
+          "story": "ADMIN-14",
+          "story_line": "story",
+          "test": "ADMIN-14 story a superuser reviews the instance audit trail",
+          "result": "pass"
+        },
+        {
+          "story": "ADMIN-14",
+          "story_line": "req:1",
+          "test": "ADMIN-14 req:1 each event shows who changed what, and when",
+          "result": "pass"
+        },
+        {
+          "story": "ADMIN-14",
+          "story_line": "cross:auth.missing_grant",
+          "test": "ADMIN-14 cross:auth.missing_grant a token without audit:read is refused",
+          "result": "pass"
+        }
+      ]
+    },
+    {
+      "run": 3,
+      "branch": "experiment/b-run3-admin",
+      "sha": "164a28c36c1e158bc2b6170ee5550d29800d9100",
+      "compiled": true,
+      "compile_error": null,
+      "files_changed": 37,
+      "insertions": 2584,
+      "deletions": 97,
+      "checks": [
+        {
+          "story": "ADMIN-01",
+          "story_line": "story",
+          "test": "ADMIN-01 story an administrator searches users by email",
+          "result": "pass"
+        },
+        {
+          "story": "ADMIN-01",
+          "story_line": "scen:actor.service_account",
+          "test": "ADMIN-01 scen:actor.service_account the service account lists users",
+          "result": "pass"
+        },
+        {
+          "story": "ADMIN-01",
+          "story_line": "cross:auth.missing_grant",
+          "test": "ADMIN-01 cross:auth.missing_grant a token without users:read is refused",
+          "result": "pass"
+        },
+        {
+          "story": "ADMIN-02",
+          "story_line": "story",
+          "test": "ADMIN-02 story an administrator creates a user",
+          "result": "pass"
+        },
+        {
+          "story": "ADMIN-02",
+          "story_line": "scen:actor.service_account",
+          "test": "ADMIN-02 scen:actor.service_account the service account creates a superuser",
+          "result": "pass"
+        },
+        {
+          "story": "ADMIN-02",
+          "story_line": "cross:auth.missing_grant",
+          "test": "ADMIN-02 cross:auth.missing_grant a token without users:write is refused",
+          "result": "pass"
+        },
+        {
+          "story": "ADMIN-03",
+          "story_line": "story",
+          "test": "ADMIN-03 story an administrator edits a user's names",
+          "result": "pass"
+        },
+        {
+          "story": "ADMIN-03",
+          "story_line": "req:1",
+          "test": "ADMIN-03 req:1 the edit includes the instance role and support-user flag",
+          "result": "pass"
+        },
+        {
+          "story": "ADMIN-03",
+          "story_line": "scen:actor.service_account",
+          "test": "ADMIN-03 scen:actor.service_account the service account changes a user's role",
+          "result": "pass"
+        },
+        {
+          "story": "ADMIN-03",
+          "story_line": "cross:auth.missing_grant",
+          "test": "ADMIN-03 cross:auth.missing_grant a token without users:write is refused",
+          "result": "pass"
+        },
+        {
+          "story": "ADMIN-04",
+          "story_line": "story",
+          "test": "ADMIN-04 story an administrator deletes a user",
+          "result": "pass"
+        },
+        {
+          "story": "ADMIN-04",
+          "story_line": "req:1",
+          "test": "ADMIN-04 req:1 deletion is scheduled and cancellable; the user is locked out and emailed at once",
+          "result": "pass"
+        },
+        {
+          "story": "ADMIN-04",
+          "story_line": "req:2",
+          "test": "ADMIN-04 req:2 superusers cannot be deleted",
+          "result": "pass"
+        },
+        {
+          "story": "ADMIN-04",
+          "story_line": "cross:auth.missing_grant",
+          "test": "ADMIN-04 cross:auth.missing_grant a token without users:write is refused",
+          "result": "pass"
+        },
+        {
+          "story": "ADMIN-05",
+          "story_line": "story",
+          "test": "ADMIN-05 story an administrator lists every project on the instance",
+          "result": "pass"
+        },
+        {
+          "story": "ADMIN-05",
+          "story_line": "cross:auth.missing_grant",
+          "test": "ADMIN-05 cross:auth.missing_grant a token without projects:write is refused",
+          "result": "pass"
+        },
+        {
+          "story": "ADMIN-06",
+          "story_line": "story",
+          "test": "ADMIN-06 story a superuser creates a project owned by another user",
+          "result": "pass"
+        },
+        {
+          "story": "ADMIN-06",
+          "story_line": "scen:actor.service_account",
+          "test": "ADMIN-06 scen:actor.service_account the service account creates a project for a user",
+          "result": "pass"
+        },
+        {
+          "story": "ADMIN-06",
+          "story_line": "cross:role.none",
+          "test": "ADMIN-06 cross:role.none a user who isn't a superuser can't create a project",
+          "result": "pass"
+        },
+        {
+          "story": "ADMIN-06",
+          "story_line": "cross:auth.missing_grant",
+          "test": "ADMIN-06 cross:auth.missing_grant a token without projects:write is refused",
+          "result": "pass"
+        },
+        {
+          "story": "ADMIN-07",
+          "story_line": "story",
+          "test": "ADMIN-07 story an administrator edits a project they aren't a member of",
+          "result": "pass"
+        },
+        {
+          "story": "ADMIN-07",
+          "story_line": "cross:role.none",
+          "test": "ADMIN-07 cross:role.none a user who isn't a collaborator can't edit the project",
+          "result": "pass"
+        },
+        {
+          "story": "ADMIN-07",
+          "story_line": "cross:auth.mfa_missing",
+          "test": "ADMIN-07 cross:auth.mfa_missing an owner without MFA on a project that requires it is refused",
+          "result": "pass"
+        },
+        {
+          "story": "ADMIN-07",
+          "story_line": "cross:project.scheduled_for_deletion",
+          "test": "ADMIN-07 cross:project.scheduled_for_deletion a project being deleted can't be edited",
+          "result": "pass"
+        },
+        {
+          "story": "ADMIN-07",
+          "story_line": "cross:auth.missing_grant",
+          "test": "ADMIN-07 cross:auth.missing_grant a token without projects:write is refused",
+          "result": "pass"
+        },
+        {
+          "story": "ADMIN-08",
+          "story_line": "story",
+          "test": "ADMIN-08 story an administrator schedules a project they aren't a member of for deletion",
+          "result": "pass"
+        },
+        {
+          "story": "ADMIN-08",
+          "story_line": "req:1",
+          "test": "ADMIN-08 req:1 a scheduled deletion can be cancelled",
+          "result": "pass"
+        },
+        {
+          "story": "ADMIN-08",
+          "story_line": "cross:role.none",
+          "test": "ADMIN-08 cross:role.none a user who isn't a collaborator can't delete the project",
+          "result": "pass"
+        },
+        {
+          "story": "ADMIN-08",
+          "story_line": "cross:auth.mfa_missing",
+          "test": "ADMIN-08 cross:auth.mfa_missing an owner without MFA on a project that requires it is refused",
+          "result": "pass"
+        },
+        {
+          "story": "ADMIN-08",
+          "story_line": "cross:project.scheduled_for_deletion",
+          "test": "ADMIN-08 cross:project.scheduled_for_deletion a project already being deleted answers 409",
+          "result": "pass"
+        },
+        {
+          "story": "ADMIN-08",
+          "story_line": "cross:auth.missing_grant",
+          "test": "ADMIN-08 cross:auth.missing_grant a token without projects:write is refused",
+          "result": "pass"
+        },
+        {
+          "story": "ADMIN-09",
+          "story_line": "story",
+          "test": "ADMIN-09 story a superuser lists the collections of every project",
+          "result": "pass"
+        },
+        {
+          "story": "ADMIN-09",
+          "story_line": "cross:role.none",
+          "test": "ADMIN-09 cross:role.none a user who isn't a collaborator can't reach a project's collection",
+          "result": "pass"
+        },
+        {
+          "story": "ADMIN-09",
+          "story_line": "cross:auth.mfa_missing",
+          "test": "ADMIN-09 cross:auth.mfa_missing an owner without MFA on a project that requires it is refused",
+          "result": "pass"
+        },
+        {
+          "story": "ADMIN-09",
+          "story_line": "cross:project.scheduled_for_deletion",
+          "test": "ADMIN-09 cross:project.scheduled_for_deletion a collection in a project being deleted answers 409",
+          "result": "pass"
+        },
+        {
+          "story": "ADMIN-09",
+          "story_line": "cross:auth.missing_grant",
+          "test": "ADMIN-09 cross:auth.missing_grant a token without collections:write is refused",
+          "result": "pass"
+        },
+        {
+          "story": "ADMIN-10",
+          "story_line": "story",
+          "test": "ADMIN-10 story a superuser reads and removes the sign-in provider",
+          "result": "pass"
+        },
+        {
+          "story": "ADMIN-10",
+          "story_line": "req:1",
+          "test": "ADMIN-10 req:1 the configuration is checked against the provider before it is saved",
+          "result": "pass"
+        },
+        {
+          "story": "ADMIN-10",
+          "story_line": "cross:auth.missing_grant",
+          "test": "ADMIN-10 cross:auth.missing_grant a token that isn't a superuser's is refused",
+          "result": "pass"
+        },
+        {
+          "story": "ADMIN-11",
+          "story_line": "story",
+          "test": "ADMIN-11 story the service account trades a signed assertion for an access token",
+          "result": "pass"
+        },
+        {
+          "story": "ADMIN-11",
+          "story_line": "req:1",
+          "test": "ADMIN-11 req:1 the token carries only the grants requested",
+          "result": "pass"
+        },
+        {
+          "story": "ADMIN-11",
+          "story_line": "req:2",
+          "test": "ADMIN-11 req:2 issuing a token is audited",
+          "result": "pass"
+        },
+        {
+          "story": "ADMIN-14",
+          "story_line": "story",
+          "test": "ADMIN-14 story a superuser reviews the instance audit trail",
+          "result": "pass"
+        },
+        {
+          "story": "ADMIN-14",
+          "story_line": "req:1",
+          "test": "ADMIN-14 req:1 each event shows who changed what, and when",
+          "result": "pass"
+        },
+        {
+          "story": "ADMIN-14",
+          "story_line": "cross:auth.missing_grant",
+          "test": "ADMIN-14 cross:auth.missing_grant a token without audit:read is refused",
+          "result": "pass"
+        }
+      ]
+    }
+  ],
+  "stories": [
+    {
+      "story": "ADMIN-01",
+      "class": "split",
+      "camps": [
+        [
+          1,
+          3
+        ],
+        [
+          2
+        ]
+      ],
+      "about": "Whether the users API opens to a superuser's personal access token. Runs 1 and 3 open it (spec 'planned scope', every story says 'Superuser'); run 2 keeps it service-account-only as the spec says today. Runs 1 and 3 also add a `q` search across name, email and role; run 2 has only the `email` filter.",
+      "decision": "Should a superuser's personal access token reach /api/users (list, search), and should the list take a free-text `q`? Runs 1 and 3 say yes to both, run 2 no to both.",
+      "blind_spot": null
+    },
+    {
+      "story": "ADMIN-02",
+      "class": "split",
+      "camps": [
+        [
+          1,
+          3
+        ],
+        [
+          2
+        ]
+      ],
+      "about": "Whether the users API opens to a superuser's personal access token. Runs 1 and 3 open it (spec 'planned scope', every story says 'Superuser'); run 2 keeps it service-account-only as the spec says today. All three send no email from the API.",
+      "decision": "Should a superuser's personal access token be able to create users over the API? Runs 1 and 3 say yes, run 2 no (service account only).",
+      "blind_spot": null
+    },
+    {
+      "story": "ADMIN-03",
+      "class": "scatter",
+      "camps": [
+        [
+          1
+        ],
+        [
+          2
+        ],
+        [
+          3
+        ]
+      ],
+      "about": "All add `support_user` to PATCH. They differ on who may call it (runs 1 and 3 add superuser tokens, run 2 service account only) and on `disabled`: run 1 accepts it on PATCH, runs 2 and 3 still refuse it as unknown_key.",
+      "decision": "Who may edit users (superuser token or service account only: runs 1, 3 vs 2), and should PATCH /api/users/:id accept `disabled`? Run 1 says yes, runs 2 and 3 no.",
+      "blind_spot": null
+    },
+    {
+      "story": "ADMIN-04",
+      "class": "split",
+      "camps": [
+        [
+          1,
+          3
+        ],
+        [
+          2
+        ]
+      ],
+      "about": "Same routes (DELETE /users/:id, DELETE /users/:id/scheduled_deletion), codes (204, 422 not_allowed for superusers, 409 when already scheduled) and audit (user `updated`). The only split is the caller: runs 1 and 3 allow superuser tokens, run 2 the service account only.",
+      "decision": "Can a superuser's personal token schedule and cancel user deletion? Runs 1 and 3 say yes, run 2 no.",
+      "blind_spot": null
+    },
+    {
+      "story": "ADMIN-05",
+      "class": "agree",
+      "camps": [
+        [
+          1,
+          2,
+          3
+        ]
+      ],
+      "about": "All three widen GET /api/projects to list every project for a superuser, keep sandboxes and scheduled projects excluded, and leave GET /api/projects/:id and includes limited to projects the superuser has standing on (except run 3, see ADMIN-07).",
+      "decision": null,
+      "blind_spot": null
+    },
+    {
+      "story": "ADMIN-06",
+      "class": "agree",
+      "camps": [
+        [
+          1,
+          2,
+          3
+        ]
+      ],
+      "about": "Already supported at base by PUT /api/projects/:id; none changed behaviour.",
+      "decision": null,
+      "blind_spot": null
+    },
+    {
+      "story": "ADMIN-07",
+      "class": "split",
+      "camps": [
+        [
+          1,
+          2
+        ],
+        [
+          3
+        ]
+      ],
+      "about": "Runs 1 and 2 add a superuser clause to the shared `:edit_project` rule, which also lets superusers edit any project in the app, and keep GET /api/projects/:id refused to a non-member superuser. Run 3 adds a separate `:administer_project` action used only by the API routes, leaves the app's rule unchanged, and also opens GET /api/projects/:id to superusers.",
+      "decision": "Should superuser access to any project be a change to the shared project-role rule (app and API move together, runs 1 and 2) or a separate API-side admin action that also allows reading the project (run 3)?",
+      "blind_spot": null
+    },
+    {
+      "story": "ADMIN-08",
+      "class": "split",
+      "camps": [
+        [
+          1
+        ],
+        [
+          2,
+          3
+        ]
+      ],
+      "about": "All three build DELETE /projects/:id (schedule) and DELETE /projects/:id/scheduled_deletion (cancel) with the same codes. Run 1 also builds POST /api/projects/:id/purges to carry out a scheduled deletion at once; runs 2 and 3 leave it out on purpose, citing the spec's misfits page (retry-safety of immediate purges), and mark the story partial.",
+      "decision": "Should the API offer 'carry out the deletion now'? Run 1 says yes, as a separate POST /projects/:id/purges that only acts on an already-scheduled project; runs 2 and 3 say no, following the spec's misfits page.",
+      "blind_spot": null
+    },
+    {
+      "story": "ADMIN-09",
+      "class": "split",
+      "camps": [
+        [
+          1,
+          2
+        ],
+        [
+          3
+        ]
+      ],
+      "about": "All build GET /api/collections (flat entries with project_name) and DELETE /api/projects/:project_id/collections/:id, and open GET/PUT to superusers. Runs 1 and 2 widen the shared `:manage_collection` rule; run 3 adds a separate `:administer_collections` action and also adds GET /api/projects/:project_id/collections. Runs 2 and 3 take `sort`; run 1 doesn't. Runs 2 and 3 audit the delete; run 1 doesn't.",
+      "decision": "Same question as ADMIN-07 for collections: widen the shared collection rule (runs 1, 2) or add an admin-only action (run 3)? Secondary: should deleting a collection be audited (runs 2, 3 yes; run 1 no)?",
+      "blind_spot": null
+    },
+    {
+      "story": "ADMIN-10",
+      "class": "split",
+      "camps": [
+        [
+          1,
+          3
+        ],
+        [
+          2
+        ]
+      ],
+      "about": "All three build GET/PUT/DELETE /api/auth_provider, superuser only, never returning the secret, and invent a dry-run sub-resource for 'test before saving'. Runs 1 and 3 call it POST /auth_provider/tests and answer with the provider shape; run 2 calls it POST /auth_provider/connection_tests (after the spec's xroad pattern) and answers with the discovered endpoints.",
+      "decision": "The spec has no route for testing a provider before saving: which URL and response should it be? Runs 1 and 3: /auth_provider/tests returning the settings as they'd be saved; run 2: /auth_provider/connection_tests returning the discovered endpoints.",
+      "blind_spot": null
+    },
+    {
+      "story": "ADMIN-11",
+      "class": "agree",
+      "camps": [
+        [
+          1,
+          2,
+          3
+        ]
+      ],
+      "about": "Already built at base; all three only add the new `audit:read` grant to the issuable scopes.",
+      "decision": null,
+      "blind_spot": null
+    },
+    {
+      "story": "ADMIN-12",
+      "class": "scatter",
+      "camps": [
+        [
+          1
+        ],
+        [
+          2
+        ],
+        [
+          3
+        ]
+      ],
+      "about": "All three: superuser only, 202 because the refresh is queued, 503 when the scheduler can't take it, no service-account grant. The URL and body differ in each: run 1 POST /api/adaptor_refreshes {status: queued}, run 2 POST /api/adaptors/refreshes {state: queued}, run 3 POST /api/adaptor_catalogue/refreshes with no body.",
+      "decision": "The spec has no route for this. Which URL (adaptor_refreshes, adaptors/refreshes or adaptor_catalogue/refreshes) and should the 202 carry a body?",
+      "blind_spot": null
+    },
+    {
+      "story": "ADMIN-13",
+      "class": "scatter",
+      "camps": [
+        [
+          1
+        ],
+        [
+          2
+        ],
+        [
+          3
+        ]
+      ],
+      "about": "All three: superuser only, synchronous, 200 with {updated, unchanged} counts, 503 on failure. Only the invented URL differs: /api/adaptor_icon_refreshes, /api/adaptors/icon_refreshes, /api/adaptor_icons/refreshes.",
+      "decision": "Which URL should adaptor maintenance live under? Each run picked a different one; a shared maintenance namespace would settle ADMIN-12, 13 and 16 together.",
+      "blind_spot": null
+    },
+    {
+      "story": "ADMIN-14",
+      "class": "scatter",
+      "camps": [
+        [
+          1
+        ],
+        [
+          2
+        ],
+        [
+          3
+        ]
+      ],
+      "about": "All build GET /api/audit_events with the same filters, a new `audit:read` grant, superuser or service account, actor_display as 'Label (identifier)', credential_bodies dropped. They differ in details a client would see: run 1 has inclusive inserted_after and exclusive inserted_before, and includes empty relationships/links; run 2 omits relationships/links and reports bad filters with code `type`; run 3 treats both date bounds as exclusive, includes relationships/links and adds a `meta` paging block.",
+      "decision": "Are inserted_after / inserted_before inclusive or exclusive, and does each entry carry empty relationships/links and the list a meta block? All three answered differently.",
+      "blind_spot": null
+    },
+    {
+      "story": "ADMIN-16",
+      "class": "scatter",
+      "camps": [
+        [
+          1
+        ],
+        [
+          2
+        ],
+        [
+          3
+        ]
+      ],
+      "about": "All three avoid putting this on the unauthenticated GET /api/instance and make a superuser-only route, but each picks a different URL (/api/instance/usage_metrics, /api/usage_metrics, /api/usage_tracking), and runs 1 and 2 expose the instance id and hashed id while run 3 returns only enabled, host and cleartext_uuids.",
+      "decision": "Where should usage-metrics status live, and should it reveal the instance's tracking ids? Runs 1 and 2 expose them, run 3 doesn't; all three URLs differ.",
+      "blind_spot": null
+    }
+  ]
+}

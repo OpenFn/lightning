@@ -1,0 +1,611 @@
+{
+  "area": "ACCESS",
+  "base": [
+    {
+      "story": "ACCESS-01",
+      "story_line": "story",
+      "test": "ACCESS-01 story visitor creates the first superuser on a new instance and is signed in",
+      "result": "fail"
+    },
+    {
+      "story": "ACCESS-01",
+      "story_line": "scen:instance.feature_off",
+      "test": "ACCESS-01 scen:instance.feature_off the setup page is blocked",
+      "result": "fail"
+    },
+    {
+      "story": "ACCESS-01",
+      "story_line": "cross:auth.missing_grant",
+      "test": "ACCESS-01 cross:auth.missing_grant a service account token without users:write can't create the first superuser",
+      "result": "pass"
+    },
+    {
+      "story": "ACCESS-02",
+      "story_line": "story",
+      "test": "ACCESS-02 story visitor signs up for an account",
+      "result": "fail"
+    },
+    {
+      "story": "ACCESS-02",
+      "story_line": "req:1",
+      "test": "ACCESS-02 req:1 new user is logged in and sent a confirmation email",
+      "result": "fail"
+    },
+    {
+      "story": "ACCESS-02",
+      "story_line": "scen:instance.feature_off",
+      "test": "ACCESS-02 scen:instance.feature_off signup is not offered",
+      "result": "fail"
+    },
+    {
+      "story": "ACCESS-03",
+      "story_line": "story",
+      "test": "ACCESS-03 story user confirms their email address",
+      "result": "fail"
+    },
+    {
+      "story": "ACCESS-03",
+      "story_line": "req:1",
+      "test": "ACCESS-03 req:1 where the instance requires it, unconfirmed accounts are locked out after a grace period",
+      "result": "fail"
+    },
+    {
+      "story": "ACCESS-03",
+      "story_line": "req:2",
+      "test": "ACCESS-03 req:2 resending the confirmation email is rate limited per account",
+      "result": "fail"
+    },
+    {
+      "story": "ACCESS-04",
+      "story_line": "story",
+      "test": "ACCESS-04 story user logs in with email and password",
+      "result": "pass"
+    },
+    {
+      "story": "ACCESS-04",
+      "story_line": "req:1",
+      "test": "ACCESS-04 req:1 users with MFA are asked for a code",
+      "result": "pass"
+    },
+    {
+      "story": "ACCESS-04",
+      "story_line": "scen:record.scheduled_for_deletion",
+      "test": "ACCESS-04 scen:record.scheduled_for_deletion login is refused",
+      "result": "pass"
+    },
+    {
+      "story": "ACCESS-05",
+      "story_line": "story",
+      "test": "ACCESS-05 story user logs in through an external identity provider",
+      "result": "fail"
+    },
+    {
+      "story": "ACCESS-05",
+      "story_line": "scen:record.scheduled_for_deletion",
+      "test": "ACCESS-05 scen:record.scheduled_for_deletion login is refused",
+      "result": "fail"
+    },
+    {
+      "story": "ACCESS-05",
+      "story_line": "req:1",
+      "test": "ACCESS-05 req:1 matches an existing account by email; never creates one",
+      "result": "fail"
+    },
+    {
+      "story": "ACCESS-05",
+      "story_line": "scen:instance.feature_off",
+      "test": "ACCESS-05 scen:instance.feature_off no identity provider is offered",
+      "result": "fail"
+    },
+    {
+      "story": "ACCESS-06",
+      "story_line": "story",
+      "test": "ACCESS-06 story user resets a forgotten password",
+      "result": "fail"
+    },
+    {
+      "story": "ACCESS-06",
+      "story_line": "req:1",
+      "test": "ACCESS-06 req:1 revokes all sessions and personal access tokens",
+      "result": "fail"
+    },
+    {
+      "story": "ACCESS-07",
+      "story_line": "story",
+      "test": "ACCESS-07 story user logs out",
+      "result": "pass"
+    }
+  ],
+  "runs": [
+    {
+      "run": 1,
+      "branch": "experiment/b-run1-access",
+      "sha": "78988ac7da62e052ed1de28bc5c537d689453b07",
+      "compiled": true,
+      "compile_error": null,
+      "files_changed": 16,
+      "insertions": 1442,
+      "deletions": 32,
+      "checks": [
+        {
+          "story": "ACCESS-01",
+          "story_line": "story",
+          "test": "ACCESS-01 story visitor creates the first superuser on a new instance and is signed in",
+          "result": "pass"
+        },
+        {
+          "story": "ACCESS-01",
+          "story_line": "scen:instance.feature_off",
+          "test": "ACCESS-01 scen:instance.feature_off the setup page is blocked",
+          "result": "fail"
+        },
+        {
+          "story": "ACCESS-01",
+          "story_line": "cross:auth.missing_grant",
+          "test": "ACCESS-01 cross:auth.missing_grant a service account token without users:write can't create the first superuser",
+          "result": "pass"
+        },
+        {
+          "story": "ACCESS-02",
+          "story_line": "story",
+          "test": "ACCESS-02 story visitor signs up for an account",
+          "result": "pass"
+        },
+        {
+          "story": "ACCESS-02",
+          "story_line": "req:1",
+          "test": "ACCESS-02 req:1 new user is logged in and sent a confirmation email",
+          "result": "pass"
+        },
+        {
+          "story": "ACCESS-02",
+          "story_line": "scen:instance.feature_off",
+          "test": "ACCESS-02 scen:instance.feature_off signup is not offered",
+          "result": "fail"
+        },
+        {
+          "story": "ACCESS-03",
+          "story_line": "story",
+          "test": "ACCESS-03 story user confirms their email address",
+          "result": "pass"
+        },
+        {
+          "story": "ACCESS-03",
+          "story_line": "req:1",
+          "test": "ACCESS-03 req:1 where the instance requires it, unconfirmed accounts are locked out after a grace period",
+          "result": "fail"
+        },
+        {
+          "story": "ACCESS-03",
+          "story_line": "req:2",
+          "test": "ACCESS-03 req:2 resending the confirmation email is rate limited per account",
+          "result": "pass"
+        },
+        {
+          "story": "ACCESS-04",
+          "story_line": "story",
+          "test": "ACCESS-04 story user logs in with email and password",
+          "result": "pass"
+        },
+        {
+          "story": "ACCESS-04",
+          "story_line": "req:1",
+          "test": "ACCESS-04 req:1 users with MFA are asked for a code",
+          "result": "pass"
+        },
+        {
+          "story": "ACCESS-04",
+          "story_line": "scen:record.scheduled_for_deletion",
+          "test": "ACCESS-04 scen:record.scheduled_for_deletion login is refused",
+          "result": "pass"
+        },
+        {
+          "story": "ACCESS-05",
+          "story_line": "story",
+          "test": "ACCESS-05 story user logs in through an external identity provider",
+          "result": "fail"
+        },
+        {
+          "story": "ACCESS-05",
+          "story_line": "scen:record.scheduled_for_deletion",
+          "test": "ACCESS-05 scen:record.scheduled_for_deletion login is refused",
+          "result": "fail"
+        },
+        {
+          "story": "ACCESS-05",
+          "story_line": "req:1",
+          "test": "ACCESS-05 req:1 matches an existing account by email; never creates one",
+          "result": "fail"
+        },
+        {
+          "story": "ACCESS-05",
+          "story_line": "scen:instance.feature_off",
+          "test": "ACCESS-05 scen:instance.feature_off no identity provider is offered",
+          "result": "pass"
+        },
+        {
+          "story": "ACCESS-06",
+          "story_line": "story",
+          "test": "ACCESS-06 story user resets a forgotten password",
+          "result": "pass"
+        },
+        {
+          "story": "ACCESS-06",
+          "story_line": "req:1",
+          "test": "ACCESS-06 req:1 revokes all sessions and personal access tokens",
+          "result": "pass"
+        },
+        {
+          "story": "ACCESS-07",
+          "story_line": "story",
+          "test": "ACCESS-07 story user logs out",
+          "result": "pass"
+        }
+      ]
+    },
+    {
+      "run": 2,
+      "branch": "experiment/b-run2-access",
+      "sha": "a508529252b5c58fc11836aa3bbbaa95b59b695b",
+      "compiled": true,
+      "compile_error": null,
+      "files_changed": 14,
+      "insertions": 1469,
+      "deletions": 23,
+      "checks": [
+        {
+          "story": "ACCESS-01",
+          "story_line": "story",
+          "test": "ACCESS-01 story visitor creates the first superuser on a new instance and is signed in",
+          "result": "pass"
+        },
+        {
+          "story": "ACCESS-01",
+          "story_line": "scen:instance.feature_off",
+          "test": "ACCESS-01 scen:instance.feature_off the setup page is blocked",
+          "result": "pass"
+        },
+        {
+          "story": "ACCESS-01",
+          "story_line": "cross:auth.missing_grant",
+          "test": "ACCESS-01 cross:auth.missing_grant a service account token without users:write can't create the first superuser",
+          "result": "pass"
+        },
+        {
+          "story": "ACCESS-02",
+          "story_line": "story",
+          "test": "ACCESS-02 story visitor signs up for an account",
+          "result": "pass"
+        },
+        {
+          "story": "ACCESS-02",
+          "story_line": "req:1",
+          "test": "ACCESS-02 req:1 new user is logged in and sent a confirmation email",
+          "result": "pass"
+        },
+        {
+          "story": "ACCESS-02",
+          "story_line": "scen:instance.feature_off",
+          "test": "ACCESS-02 scen:instance.feature_off signup is not offered",
+          "result": "pass"
+        },
+        {
+          "story": "ACCESS-03",
+          "story_line": "story",
+          "test": "ACCESS-03 story user confirms their email address",
+          "result": "pass"
+        },
+        {
+          "story": "ACCESS-03",
+          "story_line": "req:1",
+          "test": "ACCESS-03 req:1 where the instance requires it, unconfirmed accounts are locked out after a grace period",
+          "result": "fail"
+        },
+        {
+          "story": "ACCESS-03",
+          "story_line": "req:2",
+          "test": "ACCESS-03 req:2 resending the confirmation email is rate limited per account",
+          "result": "pass"
+        },
+        {
+          "story": "ACCESS-04",
+          "story_line": "story",
+          "test": "ACCESS-04 story user logs in with email and password",
+          "result": "pass"
+        },
+        {
+          "story": "ACCESS-04",
+          "story_line": "req:1",
+          "test": "ACCESS-04 req:1 users with MFA are asked for a code",
+          "result": "pass"
+        },
+        {
+          "story": "ACCESS-04",
+          "story_line": "scen:record.scheduled_for_deletion",
+          "test": "ACCESS-04 scen:record.scheduled_for_deletion login is refused",
+          "result": "pass"
+        },
+        {
+          "story": "ACCESS-05",
+          "story_line": "story",
+          "test": "ACCESS-05 story user logs in through an external identity provider",
+          "result": "fail"
+        },
+        {
+          "story": "ACCESS-05",
+          "story_line": "scen:record.scheduled_for_deletion",
+          "test": "ACCESS-05 scen:record.scheduled_for_deletion login is refused",
+          "result": "fail"
+        },
+        {
+          "story": "ACCESS-05",
+          "story_line": "req:1",
+          "test": "ACCESS-05 req:1 matches an existing account by email; never creates one",
+          "result": "fail"
+        },
+        {
+          "story": "ACCESS-05",
+          "story_line": "scen:instance.feature_off",
+          "test": "ACCESS-05 scen:instance.feature_off no identity provider is offered",
+          "result": "pass"
+        },
+        {
+          "story": "ACCESS-06",
+          "story_line": "story",
+          "test": "ACCESS-06 story user resets a forgotten password",
+          "result": "pass"
+        },
+        {
+          "story": "ACCESS-06",
+          "story_line": "req:1",
+          "test": "ACCESS-06 req:1 revokes all sessions and personal access tokens",
+          "result": "pass"
+        },
+        {
+          "story": "ACCESS-07",
+          "story_line": "story",
+          "test": "ACCESS-07 story user logs out",
+          "result": "pass"
+        }
+      ]
+    },
+    {
+      "run": 3,
+      "branch": "experiment/b-run3-access",
+      "sha": "619c5dd87951eb9cdb40e6d9873db6bfe81cc0c6",
+      "compiled": true,
+      "compile_error": null,
+      "files_changed": 15,
+      "insertions": 1414,
+      "deletions": 28,
+      "checks": [
+        {
+          "story": "ACCESS-01",
+          "story_line": "story",
+          "test": "ACCESS-01 story visitor creates the first superuser on a new instance and is signed in",
+          "result": "pass"
+        },
+        {
+          "story": "ACCESS-01",
+          "story_line": "scen:instance.feature_off",
+          "test": "ACCESS-01 scen:instance.feature_off the setup page is blocked",
+          "result": "pass"
+        },
+        {
+          "story": "ACCESS-01",
+          "story_line": "cross:auth.missing_grant",
+          "test": "ACCESS-01 cross:auth.missing_grant a service account token without users:write can't create the first superuser",
+          "result": "pass"
+        },
+        {
+          "story": "ACCESS-02",
+          "story_line": "story",
+          "test": "ACCESS-02 story visitor signs up for an account",
+          "result": "pass"
+        },
+        {
+          "story": "ACCESS-02",
+          "story_line": "req:1",
+          "test": "ACCESS-02 req:1 new user is logged in and sent a confirmation email",
+          "result": "pass"
+        },
+        {
+          "story": "ACCESS-02",
+          "story_line": "scen:instance.feature_off",
+          "test": "ACCESS-02 scen:instance.feature_off signup is not offered",
+          "result": "pass"
+        },
+        {
+          "story": "ACCESS-03",
+          "story_line": "story",
+          "test": "ACCESS-03 story user confirms their email address",
+          "result": "pass"
+        },
+        {
+          "story": "ACCESS-03",
+          "story_line": "req:1",
+          "test": "ACCESS-03 req:1 where the instance requires it, unconfirmed accounts are locked out after a grace period",
+          "result": "fail"
+        },
+        {
+          "story": "ACCESS-03",
+          "story_line": "req:2",
+          "test": "ACCESS-03 req:2 resending the confirmation email is rate limited per account",
+          "result": "pass"
+        },
+        {
+          "story": "ACCESS-04",
+          "story_line": "story",
+          "test": "ACCESS-04 story user logs in with email and password",
+          "result": "pass"
+        },
+        {
+          "story": "ACCESS-04",
+          "story_line": "req:1",
+          "test": "ACCESS-04 req:1 users with MFA are asked for a code",
+          "result": "pass"
+        },
+        {
+          "story": "ACCESS-04",
+          "story_line": "scen:record.scheduled_for_deletion",
+          "test": "ACCESS-04 scen:record.scheduled_for_deletion login is refused",
+          "result": "pass"
+        },
+        {
+          "story": "ACCESS-05",
+          "story_line": "story",
+          "test": "ACCESS-05 story user logs in through an external identity provider",
+          "result": "pass"
+        },
+        {
+          "story": "ACCESS-05",
+          "story_line": "scen:record.scheduled_for_deletion",
+          "test": "ACCESS-05 scen:record.scheduled_for_deletion login is refused",
+          "result": "pass"
+        },
+        {
+          "story": "ACCESS-05",
+          "story_line": "req:1",
+          "test": "ACCESS-05 req:1 matches an existing account by email; never creates one",
+          "result": "pass"
+        },
+        {
+          "story": "ACCESS-05",
+          "story_line": "scen:instance.feature_off",
+          "test": "ACCESS-05 scen:instance.feature_off no identity provider is offered",
+          "result": "pass"
+        },
+        {
+          "story": "ACCESS-06",
+          "story_line": "story",
+          "test": "ACCESS-06 story user resets a forgotten password",
+          "result": "pass"
+        },
+        {
+          "story": "ACCESS-06",
+          "story_line": "req:1",
+          "test": "ACCESS-06 req:1 revokes all sessions and personal access tokens",
+          "result": "pass"
+        },
+        {
+          "story": "ACCESS-07",
+          "story_line": "story",
+          "test": "ACCESS-07 story user logs out",
+          "result": "pass"
+        }
+      ]
+    }
+  ],
+  "stories": [
+    {
+      "story": "ACCESS-01",
+      "class": "split",
+      "camps": [
+        [
+          1
+        ],
+        [
+          2,
+          3
+        ]
+      ],
+      "about": "All three add GET /api/instance (needs_setup) and a tokenless POST /api/users limited to Lightning's own pages, using the same auth-plug option. They differ on the answer when setup is blocked (run 1: 501 not_implemented; runs 2 and 3: 401 unauthenticated, as the route answered before) and on whether the first superuser must send terms_accepted (run 1 yes; runs 2 and 3 no, matching the web first-setup form).",
+      "decision": "When first setup is closed, should a tokenless POST /api/users answer 501 not_implemented or 401 unauthenticated? Run 1 says 501; runs 2 and 3 say 401 (the frozen check expects 401). Second, smaller call: must the first superuser accept the terms? Run 1 yes, runs 2 and 3 no.",
+      "blind_spot": null
+    },
+    {
+      "story": "ACCESS-02",
+      "class": "split",
+      "camps": [
+        [
+          1
+        ],
+        [
+          2,
+          3
+        ]
+      ],
+      "about": "Same route, fields (terms_accepted required), own-pages restriction and register_user path in all three. The only real difference is the status when sign-up is off: 501 in run 1, 401 in runs 2 and 3.",
+      "decision": "When sign-up is off, should a visitor's POST /api/users answer 501 not_implemented or 401 unauthenticated? Run 1 says 501; runs 2 and 3 say 401 (the frozen check expects 401).",
+      "blind_spot": null
+    },
+    {
+      "story": "ACCESS-03",
+      "class": "scatter",
+      "camps": [
+        [
+          1
+        ],
+        [
+          2
+        ],
+        [
+          3
+        ]
+      ],
+      "about": "All three build POST /api/confirmations and PUT /api/confirmations/:token with the same 200/202/404/429 answers, and rely on the lockout and rate limit already in the base. They split on two separate points: a resend with no session and no email (runs 1 and 3: 422 required at #/email; run 2: 401 unauthenticated), and what a locked-out (confirmation_required) session may confirm (run 1: only its own account; runs 2 and 3: account, email change or credential transfer). That puts each build in its own camp.",
+      "decision": "Two calls. (a) A resend request with neither a session nor an email: 422 (the body is missing a field) or 401 (no one to send to)? Runs 1 and 3 say 422, run 2 says 401. (b) May a person locked out pending confirmation use their session to confirm an email change or credential transfer, or only their own account? Run 1 says account only; runs 2 and 3 allow all three.",
+      "blind_spot": "All three fail req:1 the same way: the check reads GET /api/me to prove the locked-out session is refused, and gets 404 in every build. Lightning serves that route at /api/v3/me, and none of the builds added it under /api, even though they put every other new ACCESS route under /api to follow the spec. The lockout itself exists at base (runs 2 and 3 test it against /api/v3/me), so this is a path disagreement between the spec/check and the builds, not missing behaviour."
+    },
+    {
+      "story": "ACCESS-04",
+      "class": "agree",
+      "camps": [
+        [
+          1,
+          2,
+          3
+        ]
+      ],
+      "about": "Already built at base (POST /api/session with MFA and login_blocked?). None of the three changed it; runs 1 and 2 added extra story tests.",
+      "decision": null,
+      "blind_spot": null
+    },
+    {
+      "story": "ACCESS-05",
+      "class": "split",
+      "camps": [
+        [
+          1,
+          2
+        ],
+        [
+          3
+        ]
+      ],
+      "about": "All three expose sign_in_providers [{name, kind: \"external\", start_url}] on GET /api/instance and leave the OIDC redirect flow as browser routes. Runs 1 and 2 build the list from AuthProviders.get_handlers/0 (a cache filled only once a provider has been used); run 3 reads the stored config with get_existing/0. On a freshly configured provider, runs 1 and 2 return an empty list, so the three frozen SSO checks fail at their first step.",
+      "decision": "Should sign_in_providers list every configured identity provider (read from the stored config), or only providers whose handler has already been loaded? Run 3 reads the stored config; runs 1 and 2 read the handler cache, which in practice hides a newly configured provider until someone uses it.",
+      "blind_spot": null
+    },
+    {
+      "story": "ACCESS-06",
+      "class": "split",
+      "camps": [
+        [
+          1,
+          3
+        ],
+        [
+          2
+        ]
+      ],
+      "about": "Same routes, 202/204/404-before-body/422 on PUT, full token revocation through reset_user_password/2, no rate limit and no password_confirmation. On POST /api/password_resets, runs 1 and 3 refuse a body without an email (422 required) and send to any matching account; run 2 answers 202 to any JSON object and sends nothing to disabled or scheduled-for-deletion accounts.",
+      "decision": "Should a password-reset request with no email (or unknown keys) be refused with 422, or answered 202 like every other request? Runs 1 and 3 refuse; run 2 answers 202. Related: should accounts that can't sign in still get a reset email? Run 2 says no; runs 1 and 3 send it.",
+      "blind_spot": null
+    },
+    {
+      "story": "ACCESS-07",
+      "class": "agree",
+      "camps": [
+        [
+          1,
+          2,
+          3
+        ]
+      ],
+      "about": "Already built at base (DELETE /api/session, 204). None of the three changed it.",
+      "decision": null,
+      "blind_spot": null
+    }
+  ]
+}

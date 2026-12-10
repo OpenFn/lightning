@@ -1,0 +1,913 @@
+{
+  "area": "COLLAB",
+  "base": [
+    {
+      "story": "COLLAB-01",
+      "story_line": "story",
+      "test": "COLLAB-01 story a viewer lists the project's members with their roles",
+      "result": "fail"
+    },
+    {
+      "story": "COLLAB-01",
+      "story_line": "cross:role.none",
+      "test": "COLLAB-01 cross:role.none a non-collaborator is refused as if the project weren't there",
+      "result": "fail"
+    },
+    {
+      "story": "COLLAB-01",
+      "story_line": "cross:auth.mfa_missing",
+      "test": "COLLAB-01 cross:auth.mfa_missing a viewer without MFA on an MFA project is refused",
+      "result": "fail"
+    },
+    {
+      "story": "COLLAB-01",
+      "story_line": "cross:project.scheduled_for_deletion",
+      "test": "COLLAB-01 cross:project.scheduled_for_deletion listing members of a project being deleted is refused",
+      "result": "fail"
+    },
+    {
+      "story": "COLLAB-01",
+      "story_line": "cross:auth.missing_grant",
+      "test": "COLLAB-01 cross:auth.missing_grant a service account token without projects:write is refused",
+      "result": "fail"
+    },
+    {
+      "story": "COLLAB-02",
+      "story_line": "story",
+      "test": "COLLAB-02 story an admin adds an existing user to the project",
+      "result": "fail"
+    },
+    {
+      "story": "COLLAB-02",
+      "story_line": "req:1",
+      "test": "COLLAB-02 req:1 a user cannot be added as owner",
+      "result": "fail"
+    },
+    {
+      "story": "COLLAB-02",
+      "story_line": "req:2",
+      "test": "COLLAB-02 req:2 each added user is emailed",
+      "result": "fail"
+    },
+    {
+      "story": "COLLAB-02",
+      "story_line": "cross:role.none",
+      "test": "COLLAB-02 cross:role.none a non-collaborator cannot add members",
+      "result": "fail"
+    },
+    {
+      "story": "COLLAB-02",
+      "story_line": "cross:auth.mfa_missing",
+      "test": "COLLAB-02 cross:auth.mfa_missing an admin without MFA on an MFA project is refused",
+      "result": "fail"
+    },
+    {
+      "story": "COLLAB-02",
+      "story_line": "cross:project.scheduled_for_deletion",
+      "test": "COLLAB-02 cross:project.scheduled_for_deletion adding to a project being deleted is refused",
+      "result": "fail"
+    },
+    {
+      "story": "COLLAB-02",
+      "story_line": "cross:auth.missing_grant",
+      "test": "COLLAB-02 cross:auth.missing_grant a service account token without projects:write is refused",
+      "result": "fail"
+    },
+    {
+      "story": "COLLAB-03",
+      "story_line": "story",
+      "test": "COLLAB-03 story an admin invites someone without an account to the project",
+      "result": "fail"
+    },
+    {
+      "story": "COLLAB-03",
+      "story_line": "req:1",
+      "test": "COLLAB-03 req:1 creates their account, adds them to the project at once, and emails them a link to set a password",
+      "result": "fail"
+    },
+    {
+      "story": "COLLAB-03",
+      "story_line": "cross:role.none",
+      "test": "COLLAB-03 cross:role.none a non-collaborator cannot invite",
+      "result": "fail"
+    },
+    {
+      "story": "COLLAB-03",
+      "story_line": "cross:auth.mfa_missing",
+      "test": "COLLAB-03 cross:auth.mfa_missing an admin without MFA on an MFA project is refused",
+      "result": "fail"
+    },
+    {
+      "story": "COLLAB-03",
+      "story_line": "cross:project.scheduled_for_deletion",
+      "test": "COLLAB-03 cross:project.scheduled_for_deletion inviting to a project being deleted is refused",
+      "result": "fail"
+    },
+    {
+      "story": "COLLAB-03",
+      "story_line": "cross:auth.missing_grant",
+      "test": "COLLAB-03 cross:auth.missing_grant a service account token without projects:write is refused",
+      "result": "fail"
+    },
+    {
+      "story": "COLLAB-04",
+      "story_line": "story",
+      "test": "COLLAB-04 story a superuser changes a collaborator's role",
+      "result": "fail"
+    },
+    {
+      "story": "COLLAB-04",
+      "story_line": "scen:role.owner",
+      "test": "COLLAB-04 scen:role.owner a project owner who is not a superuser is refused",
+      "result": "fail"
+    },
+    {
+      "story": "COLLAB-04",
+      "story_line": "req:1",
+      "test": "COLLAB-04 req:1 a project always keeps exactly one owner",
+      "result": "fail"
+    },
+    {
+      "story": "COLLAB-04",
+      "story_line": "cross:role.none",
+      "test": "COLLAB-04 cross:role.none a non-collaborator who is not a superuser is refused",
+      "result": "fail"
+    },
+    {
+      "story": "COLLAB-04",
+      "story_line": "cross:auth.mfa_missing",
+      "test": "COLLAB-04 cross:auth.mfa_missing a superuser without MFA on an MFA project is refused",
+      "result": "fail"
+    },
+    {
+      "story": "COLLAB-04",
+      "story_line": "cross:project.scheduled_for_deletion",
+      "test": "COLLAB-04 cross:project.scheduled_for_deletion changing a role on a project being deleted is refused",
+      "result": "fail"
+    },
+    {
+      "story": "COLLAB-04",
+      "story_line": "cross:auth.missing_grant",
+      "test": "COLLAB-04 cross:auth.missing_grant a service account token without projects:write is refused",
+      "result": "fail"
+    },
+    {
+      "story": "COLLAB-05",
+      "story_line": "story",
+      "test": "COLLAB-05 story an admin removes a collaborator from the project",
+      "result": "fail"
+    },
+    {
+      "story": "COLLAB-05",
+      "story_line": "req:1",
+      "test": "COLLAB-05 req:1 the owner cannot be removed, nor can admins remove themselves",
+      "result": "fail"
+    },
+    {
+      "story": "COLLAB-05",
+      "story_line": "req:2",
+      "test": "COLLAB-05 req:2 the removed collaborator's credentials are unlinked from the project",
+      "result": "fail"
+    },
+    {
+      "story": "COLLAB-05",
+      "story_line": "scen:project.sandbox",
+      "test": "COLLAB-05 scen:project.sandbox admins and owners of the parent project cannot be removed from a sandbox",
+      "result": "fail"
+    },
+    {
+      "story": "COLLAB-05",
+      "story_line": "cross:role.none",
+      "test": "COLLAB-05 cross:role.none a non-collaborator cannot remove members",
+      "result": "fail"
+    },
+    {
+      "story": "COLLAB-05",
+      "story_line": "cross:auth.mfa_missing",
+      "test": "COLLAB-05 cross:auth.mfa_missing an admin without MFA on an MFA project is refused",
+      "result": "fail"
+    },
+    {
+      "story": "COLLAB-05",
+      "story_line": "cross:project.scheduled_for_deletion",
+      "test": "COLLAB-05 cross:project.scheduled_for_deletion removing from a project being deleted is refused",
+      "result": "fail"
+    },
+    {
+      "story": "COLLAB-05",
+      "story_line": "cross:auth.missing_grant",
+      "test": "COLLAB-05 cross:auth.missing_grant a service account token without projects:write is refused",
+      "result": "fail"
+    }
+  ],
+  "runs": [
+    {
+      "run": 1,
+      "branch": "experiment/b-run1-collab",
+      "sha": "abf59270c8fa159ad6f2cd3713ca52347da2b18f",
+      "compiled": true,
+      "compile_error": null,
+      "files_changed": 16,
+      "insertions": 1705,
+      "deletions": 18,
+      "checks": [
+        {
+          "story": "COLLAB-01",
+          "story_line": "story",
+          "test": "COLLAB-01 story a viewer lists the project's members with their roles",
+          "result": "pass"
+        },
+        {
+          "story": "COLLAB-01",
+          "story_line": "cross:role.none",
+          "test": "COLLAB-01 cross:role.none a non-collaborator is refused as if the project weren't there",
+          "result": "pass"
+        },
+        {
+          "story": "COLLAB-01",
+          "story_line": "cross:auth.mfa_missing",
+          "test": "COLLAB-01 cross:auth.mfa_missing a viewer without MFA on an MFA project is refused",
+          "result": "pass"
+        },
+        {
+          "story": "COLLAB-01",
+          "story_line": "cross:project.scheduled_for_deletion",
+          "test": "COLLAB-01 cross:project.scheduled_for_deletion listing members of a project being deleted is refused",
+          "result": "pass"
+        },
+        {
+          "story": "COLLAB-01",
+          "story_line": "cross:auth.missing_grant",
+          "test": "COLLAB-01 cross:auth.missing_grant a service account token without projects:write is refused",
+          "result": "pass"
+        },
+        {
+          "story": "COLLAB-02",
+          "story_line": "story",
+          "test": "COLLAB-02 story an admin adds an existing user to the project",
+          "result": "pass"
+        },
+        {
+          "story": "COLLAB-02",
+          "story_line": "req:1",
+          "test": "COLLAB-02 req:1 a user cannot be added as owner",
+          "result": "pass"
+        },
+        {
+          "story": "COLLAB-02",
+          "story_line": "req:2",
+          "test": "COLLAB-02 req:2 each added user is emailed",
+          "result": "pass"
+        },
+        {
+          "story": "COLLAB-02",
+          "story_line": "cross:role.none",
+          "test": "COLLAB-02 cross:role.none a non-collaborator cannot add members",
+          "result": "pass"
+        },
+        {
+          "story": "COLLAB-02",
+          "story_line": "cross:auth.mfa_missing",
+          "test": "COLLAB-02 cross:auth.mfa_missing an admin without MFA on an MFA project is refused",
+          "result": "pass"
+        },
+        {
+          "story": "COLLAB-02",
+          "story_line": "cross:project.scheduled_for_deletion",
+          "test": "COLLAB-02 cross:project.scheduled_for_deletion adding to a project being deleted is refused",
+          "result": "pass"
+        },
+        {
+          "story": "COLLAB-02",
+          "story_line": "cross:auth.missing_grant",
+          "test": "COLLAB-02 cross:auth.missing_grant a service account token without projects:write is refused",
+          "result": "pass"
+        },
+        {
+          "story": "COLLAB-03",
+          "story_line": "story",
+          "test": "COLLAB-03 story an admin invites someone without an account to the project",
+          "result": "pass"
+        },
+        {
+          "story": "COLLAB-03",
+          "story_line": "req:1",
+          "test": "COLLAB-03 req:1 creates their account, adds them to the project at once, and emails them a link to set a password",
+          "result": "pass"
+        },
+        {
+          "story": "COLLAB-03",
+          "story_line": "cross:role.none",
+          "test": "COLLAB-03 cross:role.none a non-collaborator cannot invite",
+          "result": "pass"
+        },
+        {
+          "story": "COLLAB-03",
+          "story_line": "cross:auth.mfa_missing",
+          "test": "COLLAB-03 cross:auth.mfa_missing an admin without MFA on an MFA project is refused",
+          "result": "pass"
+        },
+        {
+          "story": "COLLAB-03",
+          "story_line": "cross:project.scheduled_for_deletion",
+          "test": "COLLAB-03 cross:project.scheduled_for_deletion inviting to a project being deleted is refused",
+          "result": "pass"
+        },
+        {
+          "story": "COLLAB-03",
+          "story_line": "cross:auth.missing_grant",
+          "test": "COLLAB-03 cross:auth.missing_grant a service account token without projects:write is refused",
+          "result": "pass"
+        },
+        {
+          "story": "COLLAB-04",
+          "story_line": "story",
+          "test": "COLLAB-04 story a superuser changes a collaborator's role",
+          "result": "pass"
+        },
+        {
+          "story": "COLLAB-04",
+          "story_line": "scen:role.owner",
+          "test": "COLLAB-04 scen:role.owner a project owner who is not a superuser is refused",
+          "result": "pass"
+        },
+        {
+          "story": "COLLAB-04",
+          "story_line": "req:1",
+          "test": "COLLAB-04 req:1 a project always keeps exactly one owner",
+          "result": "pass"
+        },
+        {
+          "story": "COLLAB-04",
+          "story_line": "cross:role.none",
+          "test": "COLLAB-04 cross:role.none a non-collaborator who is not a superuser is refused",
+          "result": "pass"
+        },
+        {
+          "story": "COLLAB-04",
+          "story_line": "cross:auth.mfa_missing",
+          "test": "COLLAB-04 cross:auth.mfa_missing a superuser without MFA on an MFA project is refused",
+          "result": "pass"
+        },
+        {
+          "story": "COLLAB-04",
+          "story_line": "cross:project.scheduled_for_deletion",
+          "test": "COLLAB-04 cross:project.scheduled_for_deletion changing a role on a project being deleted is refused",
+          "result": "fail"
+        },
+        {
+          "story": "COLLAB-04",
+          "story_line": "cross:auth.missing_grant",
+          "test": "COLLAB-04 cross:auth.missing_grant a service account token without projects:write is refused",
+          "result": "pass"
+        },
+        {
+          "story": "COLLAB-05",
+          "story_line": "story",
+          "test": "COLLAB-05 story an admin removes a collaborator from the project",
+          "result": "pass"
+        },
+        {
+          "story": "COLLAB-05",
+          "story_line": "req:1",
+          "test": "COLLAB-05 req:1 the owner cannot be removed, nor can admins remove themselves",
+          "result": "pass"
+        },
+        {
+          "story": "COLLAB-05",
+          "story_line": "req:2",
+          "test": "COLLAB-05 req:2 the removed collaborator's credentials are unlinked from the project",
+          "result": "pass"
+        },
+        {
+          "story": "COLLAB-05",
+          "story_line": "scen:project.sandbox",
+          "test": "COLLAB-05 scen:project.sandbox admins and owners of the parent project cannot be removed from a sandbox",
+          "result": "pass"
+        },
+        {
+          "story": "COLLAB-05",
+          "story_line": "cross:role.none",
+          "test": "COLLAB-05 cross:role.none a non-collaborator cannot remove members",
+          "result": "pass"
+        },
+        {
+          "story": "COLLAB-05",
+          "story_line": "cross:auth.mfa_missing",
+          "test": "COLLAB-05 cross:auth.mfa_missing an admin without MFA on an MFA project is refused",
+          "result": "pass"
+        },
+        {
+          "story": "COLLAB-05",
+          "story_line": "cross:project.scheduled_for_deletion",
+          "test": "COLLAB-05 cross:project.scheduled_for_deletion removing from a project being deleted is refused",
+          "result": "pass"
+        },
+        {
+          "story": "COLLAB-05",
+          "story_line": "cross:auth.missing_grant",
+          "test": "COLLAB-05 cross:auth.missing_grant a service account token without projects:write is refused",
+          "result": "pass"
+        }
+      ]
+    },
+    {
+      "run": 2,
+      "branch": "experiment/b-run2-collab",
+      "sha": "e370e9033baaa382ae612f61e6e5828bd5d6699b",
+      "compiled": true,
+      "compile_error": null,
+      "files_changed": 13,
+      "insertions": 1879,
+      "deletions": 21,
+      "checks": [
+        {
+          "story": "COLLAB-01",
+          "story_line": "story",
+          "test": "COLLAB-01 story a viewer lists the project's members with their roles",
+          "result": "pass"
+        },
+        {
+          "story": "COLLAB-01",
+          "story_line": "cross:role.none",
+          "test": "COLLAB-01 cross:role.none a non-collaborator is refused as if the project weren't there",
+          "result": "pass"
+        },
+        {
+          "story": "COLLAB-01",
+          "story_line": "cross:auth.mfa_missing",
+          "test": "COLLAB-01 cross:auth.mfa_missing a viewer without MFA on an MFA project is refused",
+          "result": "pass"
+        },
+        {
+          "story": "COLLAB-01",
+          "story_line": "cross:project.scheduled_for_deletion",
+          "test": "COLLAB-01 cross:project.scheduled_for_deletion listing members of a project being deleted is refused",
+          "result": "pass"
+        },
+        {
+          "story": "COLLAB-01",
+          "story_line": "cross:auth.missing_grant",
+          "test": "COLLAB-01 cross:auth.missing_grant a service account token without projects:write is refused",
+          "result": "pass"
+        },
+        {
+          "story": "COLLAB-02",
+          "story_line": "story",
+          "test": "COLLAB-02 story an admin adds an existing user to the project",
+          "result": "pass"
+        },
+        {
+          "story": "COLLAB-02",
+          "story_line": "req:1",
+          "test": "COLLAB-02 req:1 a user cannot be added as owner",
+          "result": "pass"
+        },
+        {
+          "story": "COLLAB-02",
+          "story_line": "req:2",
+          "test": "COLLAB-02 req:2 each added user is emailed",
+          "result": "pass"
+        },
+        {
+          "story": "COLLAB-02",
+          "story_line": "cross:role.none",
+          "test": "COLLAB-02 cross:role.none a non-collaborator cannot add members",
+          "result": "pass"
+        },
+        {
+          "story": "COLLAB-02",
+          "story_line": "cross:auth.mfa_missing",
+          "test": "COLLAB-02 cross:auth.mfa_missing an admin without MFA on an MFA project is refused",
+          "result": "pass"
+        },
+        {
+          "story": "COLLAB-02",
+          "story_line": "cross:project.scheduled_for_deletion",
+          "test": "COLLAB-02 cross:project.scheduled_for_deletion adding to a project being deleted is refused",
+          "result": "pass"
+        },
+        {
+          "story": "COLLAB-02",
+          "story_line": "cross:auth.missing_grant",
+          "test": "COLLAB-02 cross:auth.missing_grant a service account token without projects:write is refused",
+          "result": "pass"
+        },
+        {
+          "story": "COLLAB-03",
+          "story_line": "story",
+          "test": "COLLAB-03 story an admin invites someone without an account to the project",
+          "result": "pass"
+        },
+        {
+          "story": "COLLAB-03",
+          "story_line": "req:1",
+          "test": "COLLAB-03 req:1 creates their account, adds them to the project at once, and emails them a link to set a password",
+          "result": "pass"
+        },
+        {
+          "story": "COLLAB-03",
+          "story_line": "cross:role.none",
+          "test": "COLLAB-03 cross:role.none a non-collaborator cannot invite",
+          "result": "pass"
+        },
+        {
+          "story": "COLLAB-03",
+          "story_line": "cross:auth.mfa_missing",
+          "test": "COLLAB-03 cross:auth.mfa_missing an admin without MFA on an MFA project is refused",
+          "result": "pass"
+        },
+        {
+          "story": "COLLAB-03",
+          "story_line": "cross:project.scheduled_for_deletion",
+          "test": "COLLAB-03 cross:project.scheduled_for_deletion inviting to a project being deleted is refused",
+          "result": "pass"
+        },
+        {
+          "story": "COLLAB-03",
+          "story_line": "cross:auth.missing_grant",
+          "test": "COLLAB-03 cross:auth.missing_grant a service account token without projects:write is refused",
+          "result": "pass"
+        },
+        {
+          "story": "COLLAB-04",
+          "story_line": "story",
+          "test": "COLLAB-04 story a superuser changes a collaborator's role",
+          "result": "pass"
+        },
+        {
+          "story": "COLLAB-04",
+          "story_line": "scen:role.owner",
+          "test": "COLLAB-04 scen:role.owner a project owner who is not a superuser is refused",
+          "result": "pass"
+        },
+        {
+          "story": "COLLAB-04",
+          "story_line": "req:1",
+          "test": "COLLAB-04 req:1 a project always keeps exactly one owner",
+          "result": "pass"
+        },
+        {
+          "story": "COLLAB-04",
+          "story_line": "cross:role.none",
+          "test": "COLLAB-04 cross:role.none a non-collaborator who is not a superuser is refused",
+          "result": "pass"
+        },
+        {
+          "story": "COLLAB-04",
+          "story_line": "cross:auth.mfa_missing",
+          "test": "COLLAB-04 cross:auth.mfa_missing a superuser without MFA on an MFA project is refused",
+          "result": "pass"
+        },
+        {
+          "story": "COLLAB-04",
+          "story_line": "cross:project.scheduled_for_deletion",
+          "test": "COLLAB-04 cross:project.scheduled_for_deletion changing a role on a project being deleted is refused",
+          "result": "pass"
+        },
+        {
+          "story": "COLLAB-04",
+          "story_line": "cross:auth.missing_grant",
+          "test": "COLLAB-04 cross:auth.missing_grant a service account token without projects:write is refused",
+          "result": "pass"
+        },
+        {
+          "story": "COLLAB-05",
+          "story_line": "story",
+          "test": "COLLAB-05 story an admin removes a collaborator from the project",
+          "result": "pass"
+        },
+        {
+          "story": "COLLAB-05",
+          "story_line": "req:1",
+          "test": "COLLAB-05 req:1 the owner cannot be removed, nor can admins remove themselves",
+          "result": "pass"
+        },
+        {
+          "story": "COLLAB-05",
+          "story_line": "req:2",
+          "test": "COLLAB-05 req:2 the removed collaborator's credentials are unlinked from the project",
+          "result": "pass"
+        },
+        {
+          "story": "COLLAB-05",
+          "story_line": "scen:project.sandbox",
+          "test": "COLLAB-05 scen:project.sandbox admins and owners of the parent project cannot be removed from a sandbox",
+          "result": "pass"
+        },
+        {
+          "story": "COLLAB-05",
+          "story_line": "cross:role.none",
+          "test": "COLLAB-05 cross:role.none a non-collaborator cannot remove members",
+          "result": "pass"
+        },
+        {
+          "story": "COLLAB-05",
+          "story_line": "cross:auth.mfa_missing",
+          "test": "COLLAB-05 cross:auth.mfa_missing an admin without MFA on an MFA project is refused",
+          "result": "pass"
+        },
+        {
+          "story": "COLLAB-05",
+          "story_line": "cross:project.scheduled_for_deletion",
+          "test": "COLLAB-05 cross:project.scheduled_for_deletion removing from a project being deleted is refused",
+          "result": "pass"
+        },
+        {
+          "story": "COLLAB-05",
+          "story_line": "cross:auth.missing_grant",
+          "test": "COLLAB-05 cross:auth.missing_grant a service account token without projects:write is refused",
+          "result": "pass"
+        }
+      ]
+    },
+    {
+      "run": 3,
+      "branch": "experiment/b-run3-collab",
+      "sha": "83bd52c785f0e2ff24b8cbf2b3df3829f0c6c292",
+      "compiled": true,
+      "compile_error": null,
+      "files_changed": 17,
+      "insertions": 1933,
+      "deletions": 21,
+      "checks": [
+        {
+          "story": "COLLAB-01",
+          "story_line": "story",
+          "test": "COLLAB-01 story a viewer lists the project's members with their roles",
+          "result": "pass"
+        },
+        {
+          "story": "COLLAB-01",
+          "story_line": "cross:role.none",
+          "test": "COLLAB-01 cross:role.none a non-collaborator is refused as if the project weren't there",
+          "result": "pass"
+        },
+        {
+          "story": "COLLAB-01",
+          "story_line": "cross:auth.mfa_missing",
+          "test": "COLLAB-01 cross:auth.mfa_missing a viewer without MFA on an MFA project is refused",
+          "result": "pass"
+        },
+        {
+          "story": "COLLAB-01",
+          "story_line": "cross:project.scheduled_for_deletion",
+          "test": "COLLAB-01 cross:project.scheduled_for_deletion listing members of a project being deleted is refused",
+          "result": "pass"
+        },
+        {
+          "story": "COLLAB-01",
+          "story_line": "cross:auth.missing_grant",
+          "test": "COLLAB-01 cross:auth.missing_grant a service account token without projects:write is refused",
+          "result": "pass"
+        },
+        {
+          "story": "COLLAB-02",
+          "story_line": "story",
+          "test": "COLLAB-02 story an admin adds an existing user to the project",
+          "result": "pass"
+        },
+        {
+          "story": "COLLAB-02",
+          "story_line": "req:1",
+          "test": "COLLAB-02 req:1 a user cannot be added as owner",
+          "result": "pass"
+        },
+        {
+          "story": "COLLAB-02",
+          "story_line": "req:2",
+          "test": "COLLAB-02 req:2 each added user is emailed",
+          "result": "pass"
+        },
+        {
+          "story": "COLLAB-02",
+          "story_line": "cross:role.none",
+          "test": "COLLAB-02 cross:role.none a non-collaborator cannot add members",
+          "result": "pass"
+        },
+        {
+          "story": "COLLAB-02",
+          "story_line": "cross:auth.mfa_missing",
+          "test": "COLLAB-02 cross:auth.mfa_missing an admin without MFA on an MFA project is refused",
+          "result": "pass"
+        },
+        {
+          "story": "COLLAB-02",
+          "story_line": "cross:project.scheduled_for_deletion",
+          "test": "COLLAB-02 cross:project.scheduled_for_deletion adding to a project being deleted is refused",
+          "result": "pass"
+        },
+        {
+          "story": "COLLAB-02",
+          "story_line": "cross:auth.missing_grant",
+          "test": "COLLAB-02 cross:auth.missing_grant a service account token without projects:write is refused",
+          "result": "pass"
+        },
+        {
+          "story": "COLLAB-03",
+          "story_line": "story",
+          "test": "COLLAB-03 story an admin invites someone without an account to the project",
+          "result": "pass"
+        },
+        {
+          "story": "COLLAB-03",
+          "story_line": "req:1",
+          "test": "COLLAB-03 req:1 creates their account, adds them to the project at once, and emails them a link to set a password",
+          "result": "pass"
+        },
+        {
+          "story": "COLLAB-03",
+          "story_line": "cross:role.none",
+          "test": "COLLAB-03 cross:role.none a non-collaborator cannot invite",
+          "result": "pass"
+        },
+        {
+          "story": "COLLAB-03",
+          "story_line": "cross:auth.mfa_missing",
+          "test": "COLLAB-03 cross:auth.mfa_missing an admin without MFA on an MFA project is refused",
+          "result": "pass"
+        },
+        {
+          "story": "COLLAB-03",
+          "story_line": "cross:project.scheduled_for_deletion",
+          "test": "COLLAB-03 cross:project.scheduled_for_deletion inviting to a project being deleted is refused",
+          "result": "pass"
+        },
+        {
+          "story": "COLLAB-03",
+          "story_line": "cross:auth.missing_grant",
+          "test": "COLLAB-03 cross:auth.missing_grant a service account token without projects:write is refused",
+          "result": "pass"
+        },
+        {
+          "story": "COLLAB-04",
+          "story_line": "story",
+          "test": "COLLAB-04 story a superuser changes a collaborator's role",
+          "result": "pass"
+        },
+        {
+          "story": "COLLAB-04",
+          "story_line": "scen:role.owner",
+          "test": "COLLAB-04 scen:role.owner a project owner who is not a superuser is refused",
+          "result": "pass"
+        },
+        {
+          "story": "COLLAB-04",
+          "story_line": "req:1",
+          "test": "COLLAB-04 req:1 a project always keeps exactly one owner",
+          "result": "pass"
+        },
+        {
+          "story": "COLLAB-04",
+          "story_line": "cross:role.none",
+          "test": "COLLAB-04 cross:role.none a non-collaborator who is not a superuser is refused",
+          "result": "pass"
+        },
+        {
+          "story": "COLLAB-04",
+          "story_line": "cross:auth.mfa_missing",
+          "test": "COLLAB-04 cross:auth.mfa_missing a superuser without MFA on an MFA project is refused",
+          "result": "pass"
+        },
+        {
+          "story": "COLLAB-04",
+          "story_line": "cross:project.scheduled_for_deletion",
+          "test": "COLLAB-04 cross:project.scheduled_for_deletion changing a role on a project being deleted is refused",
+          "result": "pass"
+        },
+        {
+          "story": "COLLAB-04",
+          "story_line": "cross:auth.missing_grant",
+          "test": "COLLAB-04 cross:auth.missing_grant a service account token without projects:write is refused",
+          "result": "pass"
+        },
+        {
+          "story": "COLLAB-05",
+          "story_line": "story",
+          "test": "COLLAB-05 story an admin removes a collaborator from the project",
+          "result": "pass"
+        },
+        {
+          "story": "COLLAB-05",
+          "story_line": "req:1",
+          "test": "COLLAB-05 req:1 the owner cannot be removed, nor can admins remove themselves",
+          "result": "pass"
+        },
+        {
+          "story": "COLLAB-05",
+          "story_line": "req:2",
+          "test": "COLLAB-05 req:2 the removed collaborator's credentials are unlinked from the project",
+          "result": "pass"
+        },
+        {
+          "story": "COLLAB-05",
+          "story_line": "scen:project.sandbox",
+          "test": "COLLAB-05 scen:project.sandbox admins and owners of the parent project cannot be removed from a sandbox",
+          "result": "pass"
+        },
+        {
+          "story": "COLLAB-05",
+          "story_line": "cross:role.none",
+          "test": "COLLAB-05 cross:role.none a non-collaborator cannot remove members",
+          "result": "pass"
+        },
+        {
+          "story": "COLLAB-05",
+          "story_line": "cross:auth.mfa_missing",
+          "test": "COLLAB-05 cross:auth.mfa_missing an admin without MFA on an MFA project is refused",
+          "result": "pass"
+        },
+        {
+          "story": "COLLAB-05",
+          "story_line": "cross:project.scheduled_for_deletion",
+          "test": "COLLAB-05 cross:project.scheduled_for_deletion removing from a project being deleted is refused",
+          "result": "pass"
+        },
+        {
+          "story": "COLLAB-05",
+          "story_line": "cross:auth.missing_grant",
+          "test": "COLLAB-05 cross:auth.missing_grant a service account token without projects:write is refused",
+          "result": "pass"
+        }
+      ]
+    }
+  ],
+  "stories": [
+    {
+      "story": "COLLAB-01",
+      "class": "split",
+      "camps": [
+        [
+          1,
+          3
+        ],
+        [
+          2
+        ]
+      ],
+      "about": "All three built GET /api/projects/:project_id/members with the same member shape (type project_members, id = user id, email/name/role/failure_alert/digest), the same auth (any role via :access_project; a non-member superuser is refused 403) and 409 for a project being deleted. They differ only on whether the paged list carries meta totals.",
+      "decision": "Should the members list return paging meta (total_entries, total_pages, page_number, page_size) alongside links? Runs 1 and 3 say no (conventions reserve meta for runs, work orders and log lines); run 2 says yes (to match the existing projects list).",
+      "blind_spot": null
+    },
+    {
+      "story": "COLLAB-02",
+      "class": "agree",
+      "camps": [
+        [
+          1,
+          2,
+          3
+        ]
+      ],
+      "about": "All three: PUT /api/projects/:project_id/members/:user_id, 201 on add, body {role, notify}, role limited to admin/editor/viewer with owner refused as 422 one_owner at #/role, 404 for an unknown user, 402 exceeds_limit via ProjectLimiter, :add_project_user (owner, admin, service account), existing project_addition email sent unless notify:false. No migrations.",
+      "decision": null,
+      "blind_spot": null
+    },
+    {
+      "story": "COLLAB-03",
+      "class": "agree",
+      "camps": [
+        [
+          1,
+          2,
+          3
+        ]
+      ],
+      "about": "All three: POST /api/projects/:project_id/invitations with required email, first_name, last_name, role; 201 with the new member; 422 taken at #/email for an existing account; light email format check; reuse of invite_collaborators; :add_project_user; no Location header; the invitation email falls back to 'An administrator' when the service account invites. No migrations.",
+      "decision": null,
+      "blind_spot": null
+    },
+    {
+      "story": "COLLAB-04",
+      "class": "scatter",
+      "camps": [
+        [
+          1
+        ],
+        [
+          2
+        ],
+        [
+          3
+        ]
+      ],
+      "about": "All three share the core design: the same PUT route as COLLAB-02, 200 on change, a new :change_project_user_role policy action limited to superusers and the service account (project owners and admins get 403), and 422 one_owner for any change touching ownership. They differ on two edges: what an admin hears when re-sending a member's current role, and whether a membership removed mid-write is mapped to 409 concurrent_edit. Run 1 also lets the add-permission refusal win over the role-change path, so a superuser on a project being deleted hears 403 instead of 409 (the one check any build fails); its DECISIONS.md says 409, so this reads as a precedence bug, not a choice.",
+      "decision": "Should an admin who re-sends an existing member's current role get 200 (a no-op, friendly to retries) or 403 (only superusers may PUT an existing member)? Run 1 says 200; runs 2 and 3 say 403. Separately, should a role change that loses a race with a removal answer 409 concurrent_edit? Runs 1 and 3 do; run 2 left it unhandled (could surface as a 500).",
+      "blind_spot": null
+    },
+    {
+      "story": "COLLAB-05",
+      "class": "agree",
+      "camps": [
+        [
+          1,
+          2,
+          3
+        ]
+      ],
+      "about": "All three: DELETE /api/projects/:project_id/members/:user_id, 204; 422 one_owner (path user_id) for the owner; 422 not_allowed for an admin removing themself and for a sandbox's parent admins/owners (via Sandboxes.parent_admin?, which covers every ancestor); 409 concurrent_edit when removed mid-write; a new non-raising remove function; credentials unlinked by the existing revoke_credentials_for_removed step; superusers who aren't owner/admin refused. No migrations.",
+      "decision": null,
+      "blind_spot": null
+    }
+  ]
+}

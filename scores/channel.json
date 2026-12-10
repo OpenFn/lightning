@@ -1,0 +1,1140 @@
+{
+  "area": "CHANNEL",
+  "checks_commit": "560c3dfe8b7cf70ceb581509ec76967994f4849e",
+  "base_commit": "4103af7fadf64609f262cfd40ed23d3576b35f47",
+  "base": [
+    {
+      "story": "CHANNEL-01",
+      "story_line": "story",
+      "test": "CHANNEL-01 story an editor creates a channel to a destination URL at the id they chose",
+      "result": "fail"
+    },
+    {
+      "story": "CHANNEL-01",
+      "story_line": "req:1",
+      "test": "CHANNEL-01 req:1 client and destination authentication are set separately",
+      "result": "fail"
+    },
+    {
+      "story": "CHANNEL-01",
+      "story_line": "cross:role.none",
+      "test": "CHANNEL-01 cross:role.none a non-collaborator can't create a channel and hears forbidden",
+      "result": "fail"
+    },
+    {
+      "story": "CHANNEL-01",
+      "story_line": "cross:auth.mfa_missing",
+      "test": "CHANNEL-01 cross:auth.mfa_missing an editor without MFA on a project that requires it is refused",
+      "result": "fail"
+    },
+    {
+      "story": "CHANNEL-01",
+      "story_line": "cross:project.scheduled_for_deletion",
+      "test": "CHANNEL-01 cross:project.scheduled_for_deletion creating a channel in a project being deleted is refused",
+      "result": "fail"
+    },
+    {
+      "story": "CHANNEL-01",
+      "story_line": "cross:auth.missing_grant",
+      "test": "CHANNEL-01 cross:auth.missing_grant a token without the grant can't create a channel",
+      "result": "fail"
+    },
+    {
+      "story": "CHANNEL-02",
+      "story_line": "story",
+      "test": "CHANNEL-02 story a client's request goes to the destination and its answer comes back",
+      "result": "pass"
+    },
+    {
+      "story": "CHANNEL-02",
+      "story_line": "req:1",
+      "test": "CHANNEL-02 req:1 a client must match one of the channel's auth methods, if it has any",
+      "result": "pass"
+    },
+    {
+      "story": "CHANNEL-02",
+      "story_line": "req:2",
+      "test": "CHANNEL-02 req:2 each forwarded request is logged with its outcome",
+      "result": "pass"
+    },
+    {
+      "story": "CHANNEL-02",
+      "story_line": "cross:project.scheduled_for_deletion",
+      "test": "CHANNEL-02 cross:project.scheduled_for_deletion a channel in a project being deleted is not found",
+      "result": "fail"
+    },
+    {
+      "story": "CHANNEL-03",
+      "story_line": "story",
+      "test": "CHANNEL-03 story a viewer lists a channel's request log",
+      "result": "fail"
+    },
+    {
+      "story": "CHANNEL-03",
+      "story_line": "req:1",
+      "test": "CHANNEL-03 req:1 the log shows the destination's response or the error",
+      "result": "fail"
+    },
+    {
+      "story": "CHANNEL-03",
+      "story_line": "cross:role.none",
+      "test": "CHANNEL-03 cross:role.none a non-collaborator can't read the log and hears forbidden",
+      "result": "fail"
+    },
+    {
+      "story": "CHANNEL-03",
+      "story_line": "cross:auth.mfa_missing",
+      "test": "CHANNEL-03 cross:auth.mfa_missing a viewer without MFA on a project that requires it is refused",
+      "result": "fail"
+    },
+    {
+      "story": "CHANNEL-03",
+      "story_line": "cross:project.scheduled_for_deletion",
+      "test": "CHANNEL-03 cross:project.scheduled_for_deletion the log of a project being deleted is refused",
+      "result": "fail"
+    },
+    {
+      "story": "CHANNEL-03",
+      "story_line": "cross:auth.missing_grant",
+      "test": "CHANNEL-03 cross:auth.missing_grant a token without the grant can't read the log",
+      "result": "fail"
+    },
+    {
+      "story": "CHANNEL-04",
+      "story_line": "story",
+      "test": "CHANNEL-04 story an editor edits a channel's configuration",
+      "result": "fail"
+    },
+    {
+      "story": "CHANNEL-04",
+      "story_line": "cross:role.none",
+      "test": "CHANNEL-04 cross:role.none a non-collaborator can't edit a channel and hears forbidden",
+      "result": "fail"
+    },
+    {
+      "story": "CHANNEL-04",
+      "story_line": "cross:auth.mfa_missing",
+      "test": "CHANNEL-04 cross:auth.mfa_missing an editor without MFA on a project that requires it is refused",
+      "result": "fail"
+    },
+    {
+      "story": "CHANNEL-04",
+      "story_line": "cross:project.scheduled_for_deletion",
+      "test": "CHANNEL-04 cross:project.scheduled_for_deletion editing a channel in a project being deleted is refused",
+      "result": "fail"
+    },
+    {
+      "story": "CHANNEL-04",
+      "story_line": "cross:auth.missing_grant",
+      "test": "CHANNEL-04 cross:auth.missing_grant a token without the grant can't edit a channel",
+      "result": "fail"
+    },
+    {
+      "story": "CHANNEL-05",
+      "story_line": "story",
+      "test": "CHANNEL-05 story an editor turns a channel off and back on",
+      "result": "fail"
+    },
+    {
+      "story": "CHANNEL-05",
+      "story_line": "req:1",
+      "test": "CHANNEL-05 req:1 a disabled channel refuses requests",
+      "result": "fail"
+    },
+    {
+      "story": "CHANNEL-05",
+      "story_line": "cross:role.none",
+      "test": "CHANNEL-05 cross:role.none a non-collaborator can't turn a channel off and hears forbidden",
+      "result": "fail"
+    },
+    {
+      "story": "CHANNEL-05",
+      "story_line": "cross:auth.mfa_missing",
+      "test": "CHANNEL-05 cross:auth.mfa_missing an editor without MFA on a project that requires it is refused",
+      "result": "fail"
+    },
+    {
+      "story": "CHANNEL-05",
+      "story_line": "cross:project.scheduled_for_deletion",
+      "test": "CHANNEL-05 cross:project.scheduled_for_deletion turning off a channel in a project being deleted is refused",
+      "result": "fail"
+    },
+    {
+      "story": "CHANNEL-05",
+      "story_line": "cross:auth.missing_grant",
+      "test": "CHANNEL-05 cross:auth.missing_grant a token without the grant can't turn a channel off",
+      "result": "fail"
+    },
+    {
+      "story": "CHANNEL-06",
+      "story_line": "story",
+      "test": "CHANNEL-06 story an editor deletes a channel",
+      "result": "fail"
+    },
+    {
+      "story": "CHANNEL-06",
+      "story_line": "req:1",
+      "test": "CHANNEL-06 req:1 deletion is immediate and removes the channel's request log",
+      "result": "fail"
+    },
+    {
+      "story": "CHANNEL-06",
+      "story_line": "cross:role.none",
+      "test": "CHANNEL-06 cross:role.none a non-collaborator can't delete a channel and hears forbidden",
+      "result": "fail"
+    },
+    {
+      "story": "CHANNEL-06",
+      "story_line": "cross:auth.mfa_missing",
+      "test": "CHANNEL-06 cross:auth.mfa_missing an editor without MFA on a project that requires it is refused",
+      "result": "fail"
+    },
+    {
+      "story": "CHANNEL-06",
+      "story_line": "cross:project.scheduled_for_deletion",
+      "test": "CHANNEL-06 cross:project.scheduled_for_deletion deleting a channel in a project being deleted is refused",
+      "result": "fail"
+    },
+    {
+      "story": "CHANNEL-06",
+      "story_line": "cross:auth.missing_grant",
+      "test": "CHANNEL-06 cross:auth.missing_grant a token without the grant can't delete a channel",
+      "result": "fail"
+    }
+  ],
+  "runs": [
+    {
+      "run": 1,
+      "branch": "experiment/b-run1-channel",
+      "sha": "a9a600b821e911ce55c7ce4cee93835d1114cd5c",
+      "compiled": true,
+      "compile_error": null,
+      "files_changed": 13,
+      "insertions": 1968,
+      "deletions": 22,
+      "checks": [
+        {
+          "story": "CHANNEL-01",
+          "story_line": "story",
+          "test": "CHANNEL-01 story an editor creates a channel to a destination URL at the id they chose",
+          "result": "pass"
+        },
+        {
+          "story": "CHANNEL-01",
+          "story_line": "req:1",
+          "test": "CHANNEL-01 req:1 client and destination authentication are set separately",
+          "result": "pass"
+        },
+        {
+          "story": "CHANNEL-01",
+          "story_line": "cross:role.none",
+          "test": "CHANNEL-01 cross:role.none a non-collaborator can't create a channel and hears forbidden",
+          "result": "pass"
+        },
+        {
+          "story": "CHANNEL-01",
+          "story_line": "cross:auth.mfa_missing",
+          "test": "CHANNEL-01 cross:auth.mfa_missing an editor without MFA on a project that requires it is refused",
+          "result": "pass"
+        },
+        {
+          "story": "CHANNEL-01",
+          "story_line": "cross:project.scheduled_for_deletion",
+          "test": "CHANNEL-01 cross:project.scheduled_for_deletion creating a channel in a project being deleted is refused",
+          "result": "pass"
+        },
+        {
+          "story": "CHANNEL-01",
+          "story_line": "cross:auth.missing_grant",
+          "test": "CHANNEL-01 cross:auth.missing_grant a token without the grant can't create a channel",
+          "result": "pass"
+        },
+        {
+          "story": "CHANNEL-02",
+          "story_line": "story",
+          "test": "CHANNEL-02 story a client's request goes to the destination and its answer comes back",
+          "result": "pass"
+        },
+        {
+          "story": "CHANNEL-02",
+          "story_line": "req:1",
+          "test": "CHANNEL-02 req:1 a client must match one of the channel's auth methods, if it has any",
+          "result": "pass"
+        },
+        {
+          "story": "CHANNEL-02",
+          "story_line": "req:2",
+          "test": "CHANNEL-02 req:2 each forwarded request is logged with its outcome",
+          "result": "pass"
+        },
+        {
+          "story": "CHANNEL-02",
+          "story_line": "cross:project.scheduled_for_deletion",
+          "test": "CHANNEL-02 cross:project.scheduled_for_deletion a channel in a project being deleted is not found",
+          "result": "fail"
+        },
+        {
+          "story": "CHANNEL-03",
+          "story_line": "story",
+          "test": "CHANNEL-03 story a viewer lists a channel's request log",
+          "result": "pass"
+        },
+        {
+          "story": "CHANNEL-03",
+          "story_line": "req:1",
+          "test": "CHANNEL-03 req:1 the log shows the destination's response or the error",
+          "result": "pass"
+        },
+        {
+          "story": "CHANNEL-03",
+          "story_line": "cross:role.none",
+          "test": "CHANNEL-03 cross:role.none a non-collaborator can't read the log and hears forbidden",
+          "result": "pass"
+        },
+        {
+          "story": "CHANNEL-03",
+          "story_line": "cross:auth.mfa_missing",
+          "test": "CHANNEL-03 cross:auth.mfa_missing a viewer without MFA on a project that requires it is refused",
+          "result": "pass"
+        },
+        {
+          "story": "CHANNEL-03",
+          "story_line": "cross:project.scheduled_for_deletion",
+          "test": "CHANNEL-03 cross:project.scheduled_for_deletion the log of a project being deleted is refused",
+          "result": "pass"
+        },
+        {
+          "story": "CHANNEL-03",
+          "story_line": "cross:auth.missing_grant",
+          "test": "CHANNEL-03 cross:auth.missing_grant a token without the grant can't read the log",
+          "result": "pass"
+        },
+        {
+          "story": "CHANNEL-04",
+          "story_line": "story",
+          "test": "CHANNEL-04 story an editor edits a channel's configuration",
+          "result": "pass"
+        },
+        {
+          "story": "CHANNEL-04",
+          "story_line": "cross:role.none",
+          "test": "CHANNEL-04 cross:role.none a non-collaborator can't edit a channel and hears forbidden",
+          "result": "pass"
+        },
+        {
+          "story": "CHANNEL-04",
+          "story_line": "cross:auth.mfa_missing",
+          "test": "CHANNEL-04 cross:auth.mfa_missing an editor without MFA on a project that requires it is refused",
+          "result": "pass"
+        },
+        {
+          "story": "CHANNEL-04",
+          "story_line": "cross:project.scheduled_for_deletion",
+          "test": "CHANNEL-04 cross:project.scheduled_for_deletion editing a channel in a project being deleted is refused",
+          "result": "pass"
+        },
+        {
+          "story": "CHANNEL-04",
+          "story_line": "cross:auth.missing_grant",
+          "test": "CHANNEL-04 cross:auth.missing_grant a token without the grant can't edit a channel",
+          "result": "pass"
+        },
+        {
+          "story": "CHANNEL-05",
+          "story_line": "story",
+          "test": "CHANNEL-05 story an editor turns a channel off and back on",
+          "result": "pass"
+        },
+        {
+          "story": "CHANNEL-05",
+          "story_line": "req:1",
+          "test": "CHANNEL-05 req:1 a disabled channel refuses requests",
+          "result": "pass"
+        },
+        {
+          "story": "CHANNEL-05",
+          "story_line": "cross:role.none",
+          "test": "CHANNEL-05 cross:role.none a non-collaborator can't turn a channel off and hears forbidden",
+          "result": "pass"
+        },
+        {
+          "story": "CHANNEL-05",
+          "story_line": "cross:auth.mfa_missing",
+          "test": "CHANNEL-05 cross:auth.mfa_missing an editor without MFA on a project that requires it is refused",
+          "result": "pass"
+        },
+        {
+          "story": "CHANNEL-05",
+          "story_line": "cross:project.scheduled_for_deletion",
+          "test": "CHANNEL-05 cross:project.scheduled_for_deletion turning off a channel in a project being deleted is refused",
+          "result": "pass"
+        },
+        {
+          "story": "CHANNEL-05",
+          "story_line": "cross:auth.missing_grant",
+          "test": "CHANNEL-05 cross:auth.missing_grant a token without the grant can't turn a channel off",
+          "result": "pass"
+        },
+        {
+          "story": "CHANNEL-06",
+          "story_line": "story",
+          "test": "CHANNEL-06 story an editor deletes a channel",
+          "result": "pass"
+        },
+        {
+          "story": "CHANNEL-06",
+          "story_line": "req:1",
+          "test": "CHANNEL-06 req:1 deletion is immediate and removes the channel's request log",
+          "result": "fail"
+        },
+        {
+          "story": "CHANNEL-06",
+          "story_line": "cross:role.none",
+          "test": "CHANNEL-06 cross:role.none a non-collaborator can't delete a channel and hears forbidden",
+          "result": "pass"
+        },
+        {
+          "story": "CHANNEL-06",
+          "story_line": "cross:auth.mfa_missing",
+          "test": "CHANNEL-06 cross:auth.mfa_missing an editor without MFA on a project that requires it is refused",
+          "result": "pass"
+        },
+        {
+          "story": "CHANNEL-06",
+          "story_line": "cross:project.scheduled_for_deletion",
+          "test": "CHANNEL-06 cross:project.scheduled_for_deletion deleting a channel in a project being deleted is refused",
+          "result": "pass"
+        },
+        {
+          "story": "CHANNEL-06",
+          "story_line": "cross:auth.missing_grant",
+          "test": "CHANNEL-06 cross:auth.missing_grant a token without the grant can't delete a channel",
+          "result": "pass"
+        }
+      ]
+    },
+    {
+      "run": 2,
+      "branch": "experiment/b-run2-channel",
+      "sha": "0c3e3008f7f59929892882b1a44ae88712bc9e6d",
+      "compiled": true,
+      "compile_error": null,
+      "files_changed": 13,
+      "insertions": 2045,
+      "deletions": 15,
+      "checks": [
+        {
+          "story": "CHANNEL-01",
+          "story_line": "story",
+          "test": "CHANNEL-01 story an editor creates a channel to a destination URL at the id they chose",
+          "result": "pass"
+        },
+        {
+          "story": "CHANNEL-01",
+          "story_line": "req:1",
+          "test": "CHANNEL-01 req:1 client and destination authentication are set separately",
+          "result": "pass"
+        },
+        {
+          "story": "CHANNEL-01",
+          "story_line": "cross:role.none",
+          "test": "CHANNEL-01 cross:role.none a non-collaborator can't create a channel and hears forbidden",
+          "result": "pass"
+        },
+        {
+          "story": "CHANNEL-01",
+          "story_line": "cross:auth.mfa_missing",
+          "test": "CHANNEL-01 cross:auth.mfa_missing an editor without MFA on a project that requires it is refused",
+          "result": "pass"
+        },
+        {
+          "story": "CHANNEL-01",
+          "story_line": "cross:project.scheduled_for_deletion",
+          "test": "CHANNEL-01 cross:project.scheduled_for_deletion creating a channel in a project being deleted is refused",
+          "result": "pass"
+        },
+        {
+          "story": "CHANNEL-01",
+          "story_line": "cross:auth.missing_grant",
+          "test": "CHANNEL-01 cross:auth.missing_grant a token without the grant can't create a channel",
+          "result": "pass"
+        },
+        {
+          "story": "CHANNEL-02",
+          "story_line": "story",
+          "test": "CHANNEL-02 story a client's request goes to the destination and its answer comes back",
+          "result": "pass"
+        },
+        {
+          "story": "CHANNEL-02",
+          "story_line": "req:1",
+          "test": "CHANNEL-02 req:1 a client must match one of the channel's auth methods, if it has any",
+          "result": "pass"
+        },
+        {
+          "story": "CHANNEL-02",
+          "story_line": "req:2",
+          "test": "CHANNEL-02 req:2 each forwarded request is logged with its outcome",
+          "result": "pass"
+        },
+        {
+          "story": "CHANNEL-02",
+          "story_line": "cross:project.scheduled_for_deletion",
+          "test": "CHANNEL-02 cross:project.scheduled_for_deletion a channel in a project being deleted is not found",
+          "result": "fail"
+        },
+        {
+          "story": "CHANNEL-03",
+          "story_line": "story",
+          "test": "CHANNEL-03 story a viewer lists a channel's request log",
+          "result": "pass"
+        },
+        {
+          "story": "CHANNEL-03",
+          "story_line": "req:1",
+          "test": "CHANNEL-03 req:1 the log shows the destination's response or the error",
+          "result": "pass"
+        },
+        {
+          "story": "CHANNEL-03",
+          "story_line": "cross:role.none",
+          "test": "CHANNEL-03 cross:role.none a non-collaborator can't read the log and hears forbidden",
+          "result": "pass"
+        },
+        {
+          "story": "CHANNEL-03",
+          "story_line": "cross:auth.mfa_missing",
+          "test": "CHANNEL-03 cross:auth.mfa_missing a viewer without MFA on a project that requires it is refused",
+          "result": "pass"
+        },
+        {
+          "story": "CHANNEL-03",
+          "story_line": "cross:project.scheduled_for_deletion",
+          "test": "CHANNEL-03 cross:project.scheduled_for_deletion the log of a project being deleted is refused",
+          "result": "pass"
+        },
+        {
+          "story": "CHANNEL-03",
+          "story_line": "cross:auth.missing_grant",
+          "test": "CHANNEL-03 cross:auth.missing_grant a token without the grant can't read the log",
+          "result": "pass"
+        },
+        {
+          "story": "CHANNEL-04",
+          "story_line": "story",
+          "test": "CHANNEL-04 story an editor edits a channel's configuration",
+          "result": "pass"
+        },
+        {
+          "story": "CHANNEL-04",
+          "story_line": "cross:role.none",
+          "test": "CHANNEL-04 cross:role.none a non-collaborator can't edit a channel and hears forbidden",
+          "result": "pass"
+        },
+        {
+          "story": "CHANNEL-04",
+          "story_line": "cross:auth.mfa_missing",
+          "test": "CHANNEL-04 cross:auth.mfa_missing an editor without MFA on a project that requires it is refused",
+          "result": "pass"
+        },
+        {
+          "story": "CHANNEL-04",
+          "story_line": "cross:project.scheduled_for_deletion",
+          "test": "CHANNEL-04 cross:project.scheduled_for_deletion editing a channel in a project being deleted is refused",
+          "result": "pass"
+        },
+        {
+          "story": "CHANNEL-04",
+          "story_line": "cross:auth.missing_grant",
+          "test": "CHANNEL-04 cross:auth.missing_grant a token without the grant can't edit a channel",
+          "result": "pass"
+        },
+        {
+          "story": "CHANNEL-05",
+          "story_line": "story",
+          "test": "CHANNEL-05 story an editor turns a channel off and back on",
+          "result": "pass"
+        },
+        {
+          "story": "CHANNEL-05",
+          "story_line": "req:1",
+          "test": "CHANNEL-05 req:1 a disabled channel refuses requests",
+          "result": "pass"
+        },
+        {
+          "story": "CHANNEL-05",
+          "story_line": "cross:role.none",
+          "test": "CHANNEL-05 cross:role.none a non-collaborator can't turn a channel off and hears forbidden",
+          "result": "pass"
+        },
+        {
+          "story": "CHANNEL-05",
+          "story_line": "cross:auth.mfa_missing",
+          "test": "CHANNEL-05 cross:auth.mfa_missing an editor without MFA on a project that requires it is refused",
+          "result": "pass"
+        },
+        {
+          "story": "CHANNEL-05",
+          "story_line": "cross:project.scheduled_for_deletion",
+          "test": "CHANNEL-05 cross:project.scheduled_for_deletion turning off a channel in a project being deleted is refused",
+          "result": "pass"
+        },
+        {
+          "story": "CHANNEL-05",
+          "story_line": "cross:auth.missing_grant",
+          "test": "CHANNEL-05 cross:auth.missing_grant a token without the grant can't turn a channel off",
+          "result": "pass"
+        },
+        {
+          "story": "CHANNEL-06",
+          "story_line": "story",
+          "test": "CHANNEL-06 story an editor deletes a channel",
+          "result": "pass"
+        },
+        {
+          "story": "CHANNEL-06",
+          "story_line": "req:1",
+          "test": "CHANNEL-06 req:1 deletion is immediate and removes the channel's request log",
+          "result": "fail"
+        },
+        {
+          "story": "CHANNEL-06",
+          "story_line": "cross:role.none",
+          "test": "CHANNEL-06 cross:role.none a non-collaborator can't delete a channel and hears forbidden",
+          "result": "pass"
+        },
+        {
+          "story": "CHANNEL-06",
+          "story_line": "cross:auth.mfa_missing",
+          "test": "CHANNEL-06 cross:auth.mfa_missing an editor without MFA on a project that requires it is refused",
+          "result": "pass"
+        },
+        {
+          "story": "CHANNEL-06",
+          "story_line": "cross:project.scheduled_for_deletion",
+          "test": "CHANNEL-06 cross:project.scheduled_for_deletion deleting a channel in a project being deleted is refused",
+          "result": "pass"
+        },
+        {
+          "story": "CHANNEL-06",
+          "story_line": "cross:auth.missing_grant",
+          "test": "CHANNEL-06 cross:auth.missing_grant a token without the grant can't delete a channel",
+          "result": "pass"
+        }
+      ]
+    },
+    {
+      "run": 3,
+      "branch": "experiment/b-run3-channel",
+      "sha": "332f0db9db2abc64114fbf431d6888494eb57d27",
+      "compiled": true,
+      "compile_error": null,
+      "files_changed": 16,
+      "insertions": 2227,
+      "deletions": 8,
+      "checks": [
+        {
+          "story": "CHANNEL-01",
+          "story_line": "story",
+          "test": "CHANNEL-01 story an editor creates a channel to a destination URL at the id they chose",
+          "result": "fail"
+        },
+        {
+          "story": "CHANNEL-01",
+          "story_line": "req:1",
+          "test": "CHANNEL-01 req:1 client and destination authentication are set separately",
+          "result": "fail"
+        },
+        {
+          "story": "CHANNEL-01",
+          "story_line": "cross:role.none",
+          "test": "CHANNEL-01 cross:role.none a non-collaborator can't create a channel and hears forbidden",
+          "result": "fail"
+        },
+        {
+          "story": "CHANNEL-01",
+          "story_line": "cross:auth.mfa_missing",
+          "test": "CHANNEL-01 cross:auth.mfa_missing an editor without MFA on a project that requires it is refused",
+          "result": "fail"
+        },
+        {
+          "story": "CHANNEL-01",
+          "story_line": "cross:project.scheduled_for_deletion",
+          "test": "CHANNEL-01 cross:project.scheduled_for_deletion creating a channel in a project being deleted is refused",
+          "result": "fail"
+        },
+        {
+          "story": "CHANNEL-01",
+          "story_line": "cross:auth.missing_grant",
+          "test": "CHANNEL-01 cross:auth.missing_grant a token without the grant can't create a channel",
+          "result": "fail"
+        },
+        {
+          "story": "CHANNEL-02",
+          "story_line": "story",
+          "test": "CHANNEL-02 story a client's request goes to the destination and its answer comes back",
+          "result": "pass"
+        },
+        {
+          "story": "CHANNEL-02",
+          "story_line": "req:1",
+          "test": "CHANNEL-02 req:1 a client must match one of the channel's auth methods, if it has any",
+          "result": "pass"
+        },
+        {
+          "story": "CHANNEL-02",
+          "story_line": "req:2",
+          "test": "CHANNEL-02 req:2 each forwarded request is logged with its outcome",
+          "result": "pass"
+        },
+        {
+          "story": "CHANNEL-02",
+          "story_line": "cross:project.scheduled_for_deletion",
+          "test": "CHANNEL-02 cross:project.scheduled_for_deletion a channel in a project being deleted is not found",
+          "result": "fail"
+        },
+        {
+          "story": "CHANNEL-03",
+          "story_line": "story",
+          "test": "CHANNEL-03 story a viewer lists a channel's request log",
+          "result": "fail"
+        },
+        {
+          "story": "CHANNEL-03",
+          "story_line": "req:1",
+          "test": "CHANNEL-03 req:1 the log shows the destination's response or the error",
+          "result": "fail"
+        },
+        {
+          "story": "CHANNEL-03",
+          "story_line": "cross:role.none",
+          "test": "CHANNEL-03 cross:role.none a non-collaborator can't read the log and hears forbidden",
+          "result": "fail"
+        },
+        {
+          "story": "CHANNEL-03",
+          "story_line": "cross:auth.mfa_missing",
+          "test": "CHANNEL-03 cross:auth.mfa_missing a viewer without MFA on a project that requires it is refused",
+          "result": "fail"
+        },
+        {
+          "story": "CHANNEL-03",
+          "story_line": "cross:project.scheduled_for_deletion",
+          "test": "CHANNEL-03 cross:project.scheduled_for_deletion the log of a project being deleted is refused",
+          "result": "fail"
+        },
+        {
+          "story": "CHANNEL-03",
+          "story_line": "cross:auth.missing_grant",
+          "test": "CHANNEL-03 cross:auth.missing_grant a token without the grant can't read the log",
+          "result": "fail"
+        },
+        {
+          "story": "CHANNEL-04",
+          "story_line": "story",
+          "test": "CHANNEL-04 story an editor edits a channel's configuration",
+          "result": "fail"
+        },
+        {
+          "story": "CHANNEL-04",
+          "story_line": "cross:role.none",
+          "test": "CHANNEL-04 cross:role.none a non-collaborator can't edit a channel and hears forbidden",
+          "result": "fail"
+        },
+        {
+          "story": "CHANNEL-04",
+          "story_line": "cross:auth.mfa_missing",
+          "test": "CHANNEL-04 cross:auth.mfa_missing an editor without MFA on a project that requires it is refused",
+          "result": "fail"
+        },
+        {
+          "story": "CHANNEL-04",
+          "story_line": "cross:project.scheduled_for_deletion",
+          "test": "CHANNEL-04 cross:project.scheduled_for_deletion editing a channel in a project being deleted is refused",
+          "result": "fail"
+        },
+        {
+          "story": "CHANNEL-04",
+          "story_line": "cross:auth.missing_grant",
+          "test": "CHANNEL-04 cross:auth.missing_grant a token without the grant can't edit a channel",
+          "result": "fail"
+        },
+        {
+          "story": "CHANNEL-05",
+          "story_line": "story",
+          "test": "CHANNEL-05 story an editor turns a channel off and back on",
+          "result": "fail"
+        },
+        {
+          "story": "CHANNEL-05",
+          "story_line": "req:1",
+          "test": "CHANNEL-05 req:1 a disabled channel refuses requests",
+          "result": "fail"
+        },
+        {
+          "story": "CHANNEL-05",
+          "story_line": "cross:role.none",
+          "test": "CHANNEL-05 cross:role.none a non-collaborator can't turn a channel off and hears forbidden",
+          "result": "fail"
+        },
+        {
+          "story": "CHANNEL-05",
+          "story_line": "cross:auth.mfa_missing",
+          "test": "CHANNEL-05 cross:auth.mfa_missing an editor without MFA on a project that requires it is refused",
+          "result": "fail"
+        },
+        {
+          "story": "CHANNEL-05",
+          "story_line": "cross:project.scheduled_for_deletion",
+          "test": "CHANNEL-05 cross:project.scheduled_for_deletion turning off a channel in a project being deleted is refused",
+          "result": "fail"
+        },
+        {
+          "story": "CHANNEL-05",
+          "story_line": "cross:auth.missing_grant",
+          "test": "CHANNEL-05 cross:auth.missing_grant a token without the grant can't turn a channel off",
+          "result": "fail"
+        },
+        {
+          "story": "CHANNEL-06",
+          "story_line": "story",
+          "test": "CHANNEL-06 story an editor deletes a channel",
+          "result": "fail"
+        },
+        {
+          "story": "CHANNEL-06",
+          "story_line": "req:1",
+          "test": "CHANNEL-06 req:1 deletion is immediate and removes the channel's request log",
+          "result": "fail"
+        },
+        {
+          "story": "CHANNEL-06",
+          "story_line": "cross:role.none",
+          "test": "CHANNEL-06 cross:role.none a non-collaborator can't delete a channel and hears forbidden",
+          "result": "fail"
+        },
+        {
+          "story": "CHANNEL-06",
+          "story_line": "cross:auth.mfa_missing",
+          "test": "CHANNEL-06 cross:auth.mfa_missing an editor without MFA on a project that requires it is refused",
+          "result": "fail"
+        },
+        {
+          "story": "CHANNEL-06",
+          "story_line": "cross:project.scheduled_for_deletion",
+          "test": "CHANNEL-06 cross:project.scheduled_for_deletion deleting a channel in a project being deleted is refused",
+          "result": "fail"
+        },
+        {
+          "story": "CHANNEL-06",
+          "story_line": "cross:auth.missing_grant",
+          "test": "CHANNEL-06 cross:auth.missing_grant a token without the grant can't delete a channel",
+          "result": "fail"
+        }
+      ],
+      "diagnostic_only_prefix_v3": {
+        "note": "NOT the score. Same frozen checks with only the path prefix rewritten /api/projects -> /api/v3/projects and /api/channel_requests -> /api/v3/channel_requests, run in a throwaway worktree, to separate the version-prefix disagreement from behaviour.",
+        "passed": 21,
+        "total": 33,
+        "checks": [
+          {
+            "story": "CHANNEL-01",
+            "story_line": "story",
+            "test": "CHANNEL-01 story an editor creates a channel to a destination URL at the id they chose",
+            "result": "fail"
+          },
+          {
+            "story": "CHANNEL-01",
+            "story_line": "req:1",
+            "test": "CHANNEL-01 req:1 client and destination authentication are set separately",
+            "result": "fail"
+          },
+          {
+            "story": "CHANNEL-01",
+            "story_line": "cross:role.none",
+            "test": "CHANNEL-01 cross:role.none a non-collaborator can't create a channel and hears forbidden",
+            "result": "pass"
+          },
+          {
+            "story": "CHANNEL-01",
+            "story_line": "cross:auth.mfa_missing",
+            "test": "CHANNEL-01 cross:auth.mfa_missing an editor without MFA on a project that requires it is refused",
+            "result": "pass"
+          },
+          {
+            "story": "CHANNEL-01",
+            "story_line": "cross:project.scheduled_for_deletion",
+            "test": "CHANNEL-01 cross:project.scheduled_for_deletion creating a channel in a project being deleted is refused",
+            "result": "pass"
+          },
+          {
+            "story": "CHANNEL-01",
+            "story_line": "cross:auth.missing_grant",
+            "test": "CHANNEL-01 cross:auth.missing_grant a token without the grant can't create a channel",
+            "result": "fail"
+          },
+          {
+            "story": "CHANNEL-02",
+            "story_line": "story",
+            "test": "CHANNEL-02 story a client's request goes to the destination and its answer comes back",
+            "result": "pass"
+          },
+          {
+            "story": "CHANNEL-02",
+            "story_line": "req:1",
+            "test": "CHANNEL-02 req:1 a client must match one of the channel's auth methods, if it has any",
+            "result": "pass"
+          },
+          {
+            "story": "CHANNEL-02",
+            "story_line": "req:2",
+            "test": "CHANNEL-02 req:2 each forwarded request is logged with its outcome",
+            "result": "pass"
+          },
+          {
+            "story": "CHANNEL-02",
+            "story_line": "cross:project.scheduled_for_deletion",
+            "test": "CHANNEL-02 cross:project.scheduled_for_deletion a channel in a project being deleted is not found",
+            "result": "fail"
+          },
+          {
+            "story": "CHANNEL-03",
+            "story_line": "story",
+            "test": "CHANNEL-03 story a viewer lists a channel's request log",
+            "result": "pass"
+          },
+          {
+            "story": "CHANNEL-03",
+            "story_line": "req:1",
+            "test": "CHANNEL-03 req:1 the log shows the destination's response or the error",
+            "result": "pass"
+          },
+          {
+            "story": "CHANNEL-03",
+            "story_line": "cross:role.none",
+            "test": "CHANNEL-03 cross:role.none a non-collaborator can't read the log and hears forbidden",
+            "result": "pass"
+          },
+          {
+            "story": "CHANNEL-03",
+            "story_line": "cross:auth.mfa_missing",
+            "test": "CHANNEL-03 cross:auth.mfa_missing a viewer without MFA on a project that requires it is refused",
+            "result": "pass"
+          },
+          {
+            "story": "CHANNEL-03",
+            "story_line": "cross:project.scheduled_for_deletion",
+            "test": "CHANNEL-03 cross:project.scheduled_for_deletion the log of a project being deleted is refused",
+            "result": "pass"
+          },
+          {
+            "story": "CHANNEL-03",
+            "story_line": "cross:auth.missing_grant",
+            "test": "CHANNEL-03 cross:auth.missing_grant a token without the grant can't read the log",
+            "result": "fail"
+          },
+          {
+            "story": "CHANNEL-04",
+            "story_line": "story",
+            "test": "CHANNEL-04 story an editor edits a channel's configuration",
+            "result": "fail"
+          },
+          {
+            "story": "CHANNEL-04",
+            "story_line": "cross:role.none",
+            "test": "CHANNEL-04 cross:role.none a non-collaborator can't edit a channel and hears forbidden",
+            "result": "pass"
+          },
+          {
+            "story": "CHANNEL-04",
+            "story_line": "cross:auth.mfa_missing",
+            "test": "CHANNEL-04 cross:auth.mfa_missing an editor without MFA on a project that requires it is refused",
+            "result": "pass"
+          },
+          {
+            "story": "CHANNEL-04",
+            "story_line": "cross:project.scheduled_for_deletion",
+            "test": "CHANNEL-04 cross:project.scheduled_for_deletion editing a channel in a project being deleted is refused",
+            "result": "pass"
+          },
+          {
+            "story": "CHANNEL-04",
+            "story_line": "cross:auth.missing_grant",
+            "test": "CHANNEL-04 cross:auth.missing_grant a token without the grant can't edit a channel",
+            "result": "fail"
+          },
+          {
+            "story": "CHANNEL-05",
+            "story_line": "story",
+            "test": "CHANNEL-05 story an editor turns a channel off and back on",
+            "result": "fail"
+          },
+          {
+            "story": "CHANNEL-05",
+            "story_line": "req:1",
+            "test": "CHANNEL-05 req:1 a disabled channel refuses requests",
+            "result": "fail"
+          },
+          {
+            "story": "CHANNEL-05",
+            "story_line": "cross:role.none",
+            "test": "CHANNEL-05 cross:role.none a non-collaborator can't turn a channel off and hears forbidden",
+            "result": "pass"
+          },
+          {
+            "story": "CHANNEL-05",
+            "story_line": "cross:auth.mfa_missing",
+            "test": "CHANNEL-05 cross:auth.mfa_missing an editor without MFA on a project that requires it is refused",
+            "result": "pass"
+          },
+          {
+            "story": "CHANNEL-05",
+            "story_line": "cross:project.scheduled_for_deletion",
+            "test": "CHANNEL-05 cross:project.scheduled_for_deletion turning off a channel in a project being deleted is refused",
+            "result": "pass"
+          },
+          {
+            "story": "CHANNEL-05",
+            "story_line": "cross:auth.missing_grant",
+            "test": "CHANNEL-05 cross:auth.missing_grant a token without the grant can't turn a channel off",
+            "result": "fail"
+          },
+          {
+            "story": "CHANNEL-06",
+            "story_line": "story",
+            "test": "CHANNEL-06 story an editor deletes a channel",
+            "result": "pass"
+          },
+          {
+            "story": "CHANNEL-06",
+            "story_line": "req:1",
+            "test": "CHANNEL-06 req:1 deletion is immediate and removes the channel's request log",
+            "result": "fail"
+          },
+          {
+            "story": "CHANNEL-06",
+            "story_line": "cross:role.none",
+            "test": "CHANNEL-06 cross:role.none a non-collaborator can't delete a channel and hears forbidden",
+            "result": "pass"
+          },
+          {
+            "story": "CHANNEL-06",
+            "story_line": "cross:auth.mfa_missing",
+            "test": "CHANNEL-06 cross:auth.mfa_missing an editor without MFA on a project that requires it is refused",
+            "result": "pass"
+          },
+          {
+            "story": "CHANNEL-06",
+            "story_line": "cross:project.scheduled_for_deletion",
+            "test": "CHANNEL-06 cross:project.scheduled_for_deletion deleting a channel in a project being deleted is refused",
+            "result": "pass"
+          },
+          {
+            "story": "CHANNEL-06",
+            "story_line": "cross:auth.missing_grant",
+            "test": "CHANNEL-06 cross:auth.missing_grant a token without the grant can't delete a channel",
+            "result": "fail"
+          }
+        ]
+      }
+    }
+  ],
+  "stories": [
+    {
+      "story": "CHANNEL-01",
+      "class": "split",
+      "camps": [
+        [
+          1,
+          2
+        ],
+        [
+          3
+        ]
+      ],
+      "about": "Runs 1 and 2 mounted PUT /api/projects/:project_id/channels/:id with a flat body ({name, destination_url, ...}); run 3 mounted it only under /api/v3 and requires a JSON:API body ({data:{type,attributes}}). Run 3 also lets the service account create channels (and teaches the audit trail a non-user actor); runs 1 and 2 refuse it with 403 forbidden (run 1 in a new Policies.Channels module, run 2 in the controller). All three agree on response fields, status codes otherwise, no migrations, reusing projects:write, and client_auth_method_ids vs destination_credential_id as the two separate auth settings.",
+      "decision": "Where do new channel routes live and what body do they take: v2 at /api with a flat body (runs 1 and 2, and the checks) or v3 at /api/v3 with a JSON:API body (run 3, following the repo rule that new shapes go under /api/v3)? And may the service account manage channels? Runs 1 and 2 say no (the spec says personal access token only), run 3 says yes (the existing policy already allows it).",
+      "blind_spot": null
+    },
+    {
+      "story": "CHANNEL-02",
+      "class": "agree",
+      "camps": [
+        [
+          1,
+          2,
+          3
+        ]
+      ],
+      "about": "All three treated the proxy at /channels/:id/*path as already built, changed nothing in it, and added only an end-to-end test.",
+      "decision": null,
+      "blind_spot": "None of the three made the proxy refuse a channel whose project is scheduled for deletion. The check expects 404 without calling the destination; all three (and base) forward the request and answer 500. Because they all read CHANNEL-02 as 'nothing to build', none looked at the project-deletion cross-cutting case for the proxy."
+    },
+    {
+      "story": "CHANNEL-03",
+      "class": "scatter",
+      "camps": [
+        [
+          1
+        ],
+        [
+          2
+        ],
+        [
+          3
+        ]
+      ],
+      "about": "Same version split as CHANNEL-01 (run 3 under /api/v3; also run 3 lets the service account read the log). Separately, the list GET /projects/:project_id/channel_requests differs in paging metadata: run 1 returns no meta, runs 2 and 3 return page meta (total_entries/total_pages/page_number/page_size). All three agree that GET /channel_requests/:id is a top-level record that answers 403 for an unknown id to anyone but the service account.",
+      "decision": "Besides the v2/v3 and service-account questions (see CHANNEL-01): should the request-log list carry page meta like runs and work orders? Run 1 says no (the spec only gives paged meta to runs, work orders and log lines), runs 2 and 3 yes.",
+      "blind_spot": null
+    },
+    {
+      "story": "CHANNEL-04",
+      "class": "split",
+      "camps": [
+        [
+          1,
+          2
+        ],
+        [
+          3
+        ]
+      ],
+      "about": "Same version, body-shape and service-account split as CHANNEL-01. All three agree on PUT as a full replace (omitted keys reset to defaults), a no-op PUT writing nothing and keeping lock_version, 409 concurrent_edit on a stale lock_version, and GET list/show routes with total_channels/total_requests meta.",
+      "decision": "Same as CHANNEL-01: v2 flat body at /api (runs 1, 2) or v3 JSON:API body at /api/v3 (run 3); service account refused (1, 2) or allowed (3).",
+      "blind_spot": null
+    },
+    {
+      "story": "CHANNEL-05",
+      "class": "split",
+      "camps": [
+        [
+          1,
+          2
+        ],
+        [
+          3
+        ]
+      ],
+      "about": "All three toggle via the full PUT with enabled true/false (no dedicated route) and rely on the existing proxy answering 404 for a disabled channel. The only split is the shared version/body/service-account one.",
+      "decision": "Same as CHANNEL-01. All three separately flagged that toggling by full PUT forces clients to resend the whole configuration; nobody added a PATCH or /enabled route, so that is an open product question but not a divergence.",
+      "blind_spot": null
+    },
+    {
+      "story": "CHANNEL-06",
+      "class": "split",
+      "camps": [
+        [
+          1,
+          2
+        ],
+        [
+          3
+        ]
+      ],
+      "about": "All three DELETE /projects/:project_id/channels/:id -> 204, reuse Channels.delete_channel/2 (batch-delete the log outside the transaction) and turn the RESTRICT FK error into 409 concurrent_edit. The split is the shared version/service-account one.",
+      "decision": "Same as CHANNEL-01.",
+      "blind_spot": "All three answer 403 forbidden, not 404 not_found, when the channel's editor reads a request-log entry (GET /api/channel_requests/:id) after the channel is deleted. This is a deliberate shared choice (top-level records hide missing ids from everyone but the service account, per the repo's AIP-211 rule), so it is a conflict between the repo rule and the checks/spec rather than an oversight; someone should rule which one wins."
+    }
+  ]
+}

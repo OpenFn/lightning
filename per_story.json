@@ -1,0 +1,4491 @@
+{
+ "per_story": {
+  "ACCESS-01": {
+   "area": "ACCESS",
+   "class": "split",
+   "about": "All three add GET /api/instance (needs_setup) and a tokenless POST /api/users limited to Lightning's own pages, using the same auth-plug option. They differ on the answer when setup is blocked (run 1: 501 not_implemented; runs 2 and 3: 401 unauthenticated, as the route answered before) and on whether the first superuser must send terms_accepted (run 1 yes; runs 2 and 3 no, matching the web first-setup form).",
+   "decision": "When first setup is closed, should a tokenless POST /api/users answer 501 not_implemented or 401 unauthenticated? Run 1 says 501; runs 2 and 3 say 401 (the frozen check expects 401). Second, smaller call: must the first superuser accept the terms? Run 1 yes, runs 2 and 3 no.",
+   "blind_spot": null,
+   "base_pass": 1,
+   "total": 3,
+   "runs": {
+    "1": [
+     2,
+     3,
+     [
+      "scen:instance.feature_off"
+     ]
+    ],
+    "2": [
+     3,
+     3,
+     []
+    ],
+    "3": [
+     3,
+     3,
+     []
+    ]
+   }
+  },
+  "ACCESS-02": {
+   "area": "ACCESS",
+   "class": "split",
+   "about": "Same route, fields (terms_accepted required), own-pages restriction and register_user path in all three. The only real difference is the status when sign-up is off: 501 in run 1, 401 in runs 2 and 3.",
+   "decision": "When sign-up is off, should a visitor's POST /api/users answer 501 not_implemented or 401 unauthenticated? Run 1 says 501; runs 2 and 3 say 401 (the frozen check expects 401).",
+   "blind_spot": null,
+   "base_pass": 0,
+   "total": 3,
+   "runs": {
+    "1": [
+     2,
+     3,
+     [
+      "scen:instance.feature_off"
+     ]
+    ],
+    "2": [
+     3,
+     3,
+     []
+    ],
+    "3": [
+     3,
+     3,
+     []
+    ]
+   }
+  },
+  "ACCESS-03": {
+   "area": "ACCESS",
+   "class": "scatter",
+   "about": "All three build POST /api/confirmations and PUT /api/confirmations/:token with the same 200/202/404/429 answers, and rely on the lockout and rate limit already in the base. They split on two separate points: a resend with no session and no email (runs 1 and 3: 422 required at #/email; run 2: 401 unauthenticated), and what a locked-out (confirmation_required) session may confirm (run 1: only its own account; runs 2 and 3: account, email change or credential transfer). That puts each build in its own camp.",
+   "decision": "Two calls. (a) A resend request with neither a session nor an email: 422 (the body is missing a field) or 401 (no one to send to)? Runs 1 and 3 say 422, run 2 says 401. (b) May a person locked out pending confirmation use their session to confirm an email change or credential transfer, or only their own account? Run 1 says account only; runs 2 and 3 allow all three.",
+   "blind_spot": "All three fail req:1 the same way: the check reads GET /api/me to prove the locked-out session is refused, and gets 404 in every build. Lightning serves that route at /api/v3/me, and none of the builds added it under /api, even though they put every other new ACCESS route under /api to follow the spec. The lockout itself exists at base (runs 2 and 3 test it against /api/v3/me), so this is a path disagreement between the spec/check and the builds, not missing behaviour.",
+   "base_pass": 0,
+   "total": 3,
+   "runs": {
+    "1": [
+     2,
+     3,
+     [
+      "req:1"
+     ]
+    ],
+    "2": [
+     2,
+     3,
+     [
+      "req:1"
+     ]
+    ],
+    "3": [
+     2,
+     3,
+     [
+      "req:1"
+     ]
+    ]
+   }
+  },
+  "ACCESS-04": {
+   "area": "ACCESS",
+   "class": "agree",
+   "about": "Already built at base (POST /api/session with MFA and login_blocked?). None of the three changed it; runs 1 and 2 added extra story tests.",
+   "decision": null,
+   "blind_spot": null,
+   "base_pass": 3,
+   "total": 3,
+   "runs": {
+    "1": [
+     3,
+     3,
+     []
+    ],
+    "2": [
+     3,
+     3,
+     []
+    ],
+    "3": [
+     3,
+     3,
+     []
+    ]
+   }
+  },
+  "ACCESS-05": {
+   "area": "ACCESS",
+   "class": "split",
+   "about": "All three expose sign_in_providers [{name, kind: \"external\", start_url}] on GET /api/instance and leave the OIDC redirect flow as browser routes. Runs 1 and 2 build the list from AuthProviders.get_handlers/0 (a cache filled only once a provider has been used); run 3 reads the stored config with get_existing/0. On a freshly configured provider, runs 1 and 2 return an empty list, so the three frozen SSO checks fail at their first step.",
+   "decision": "Should sign_in_providers list every configured identity provider (read from the stored config), or only providers whose handler has already been loaded? Run 3 reads the stored config; runs 1 and 2 read the handler cache, which in practice hides a newly configured provider until someone uses it.",
+   "blind_spot": null,
+   "base_pass": 0,
+   "total": 4,
+   "runs": {
+    "1": [
+     1,
+     4,
+     [
+      "req:1",
+      "scen:record.scheduled_for_deletion",
+      "story"
+     ]
+    ],
+    "2": [
+     1,
+     4,
+     [
+      "req:1",
+      "scen:record.scheduled_for_deletion",
+      "story"
+     ]
+    ],
+    "3": [
+     4,
+     4,
+     []
+    ]
+   }
+  },
+  "ACCESS-06": {
+   "area": "ACCESS",
+   "class": "split",
+   "about": "Same routes, 202/204/404-before-body/422 on PUT, full token revocation through reset_user_password/2, no rate limit and no password_confirmation. On POST /api/password_resets, runs 1 and 3 refuse a body without an email (422 required) and send to any matching account; run 2 answers 202 to any JSON object and sends nothing to disabled or scheduled-for-deletion accounts.",
+   "decision": "Should a password-reset request with no email (or unknown keys) be refused with 422, or answered 202 like every other request? Runs 1 and 3 refuse; run 2 answers 202. Related: should accounts that can't sign in still get a reset email? Run 2 says no; runs 1 and 3 send it.",
+   "blind_spot": null,
+   "base_pass": 0,
+   "total": 2,
+   "runs": {
+    "1": [
+     2,
+     2,
+     []
+    ],
+    "2": [
+     2,
+     2,
+     []
+    ],
+    "3": [
+     2,
+     2,
+     []
+    ]
+   }
+  },
+  "ACCESS-07": {
+   "area": "ACCESS",
+   "class": "agree",
+   "about": "Already built at base (DELETE /api/session, 204). None of the three changed it.",
+   "decision": null,
+   "blind_spot": null,
+   "base_pass": 1,
+   "total": 1,
+   "runs": {
+    "1": [
+     1,
+     1,
+     []
+    ],
+    "2": [
+     1,
+     1,
+     []
+    ],
+    "3": [
+     1,
+     1,
+     []
+    ]
+   }
+  },
+  "PROFILE-01": {
+   "area": "PROFILE",
+   "class": "scatter",
+   "about": "Where a person edits their own account. Run 1: PATCH /api/v3/me (JSON:API). Run 2: PATCH /api/v3/users/:id (JSON:API), own id only. Run 3: PATCH /api/users/:id (v2, flat) reusing the existing user controller. Authorisation also differs: runs 1 and 2 add a {:users, :manage_own_account} policy so a GitHub sync token gets 403 forbidden; run 3 sends non-owners through the existing :write_users check, so a sync token gets 403 insufficient_scope.",
+   "decision": "Should a person's self-edits live on PATCH /me or on PATCH /users/:own_id, and under v3 (JSON:API) or v2 (flat)? Run 1 says /api/v3/me, run 2 /api/v3/users/:id, run 3 /api/users/:id.",
+   "blind_spot": null,
+   "base_pass": 1,
+   "total": 2,
+   "runs": {
+    "1": [
+     1,
+     2,
+     [
+      "story"
+     ]
+    ],
+    "2": [
+     1,
+     2,
+     [
+      "cross:auth.missing_grant"
+     ]
+    ],
+    "3": [
+     2,
+     2,
+     []
+    ]
+   }
+  },
+  "PROFILE-02": {
+   "area": "PROFILE",
+   "class": "scatter",
+   "about": "All three require a stepped-up session and keep the old address until the link is confirmed. They differ on route (as PROFILE-01), on whether PUT /confirmations/:token is built (runs 1 and 2 yes under v3; run 3 no, the emailed LiveView link still applies it), and on the unconfirmed-account correction route: run 1 POST /api/v3/me/email_corrections, run 2 POST /api/v3/email_corrections, run 3 extends POST /api/confirmations with an email field.",
+   "decision": "Where should an unconfirmed account correct its address, and does the API need its own PUT /confirmations/:token? Run 1 adds /me/email_corrections, run 2 /email_corrections, run 3 folds it into POST /confirmations and skips the PUT.",
+   "blind_spot": null,
+   "base_pass": 1,
+   "total": 3,
+   "runs": {
+    "1": [
+     1,
+     3,
+     [
+      "req:1",
+      "story"
+     ]
+    ],
+    "2": [
+     2,
+     3,
+     [
+      "story"
+     ]
+    ],
+    "3": [
+     1,
+     3,
+     [
+      "req:1",
+      "story"
+     ]
+    ]
+   }
+  },
+  "PROFILE-03": {
+   "area": "PROFILE",
+   "class": "scatter",
+   "about": "All three read the story's 'requires the current password' literally and require current_password in the body. Run 1 requires it instead of a step-up; runs 2 and 3 require both a step-up and current_password. Routes differ as in PROFILE-01.",
+   "decision": "Is a password change protected by current_password (story), a stepped-up session (spec), or both? Run 1: current_password only. Runs 2 and 3: both. None follows the spec's step-up-only reading.",
+   "blind_spot": "All three require current_password, which the spec replaced with a stepped-up session, so all fail 'story' and 'req:2' (the check sends only password on a stepped-up session and gets 403/422). The story and spec disagree here and every build sided with the story.",
+   "base_pass": 1,
+   "total": 4,
+   "runs": {
+    "1": [
+     1,
+     4,
+     [
+      "req:1",
+      "req:2",
+      "story"
+     ]
+    ],
+    "2": [
+     2,
+     4,
+     [
+      "req:2",
+      "story"
+     ]
+    ],
+    "3": [
+     2,
+     4,
+     [
+      "req:2",
+      "story"
+     ]
+    ]
+   }
+  },
+  "PROFILE-04": {
+   "area": "PROFILE",
+   "class": "split",
+   "about": "Same behaviour (POST to get a secret and otpauth_uri, PUT with secret and code to turn on, ten backup codes the first time, base32 secret). Runs 1 and 2 put it at /api/v3/me/mfa and require a JSON:API body ({data:{type:'mfa-settings',attributes}}); run 3 puts it at /api/me/mfa with a flat body. The check sends the spec's flat body, which runs 1 and 2 reject with 422.",
+   "decision": "Do v3 action-style routes such as PUT /me/mfa take JSON:API resource documents or the spec's flat objects? Runs 1 and 2 say JSON:API, run 3 flat (and v2).",
+   "blind_spot": null,
+   "base_pass": 0,
+   "total": 3,
+   "runs": {
+    "1": [
+     1,
+     3,
+     [
+      "req:1",
+      "story"
+     ]
+    ],
+    "2": [
+     1,
+     3,
+     [
+      "req:1",
+      "story"
+     ]
+    ],
+    "3": [
+     3,
+     3,
+     []
+    ]
+   }
+  },
+  "PROFILE-05": {
+   "area": "PROFILE",
+   "class": "split",
+   "about": "All three answer 200 with backup_codes null when the session isn't stepped up, instead of 403 step_up_required. They differ only on prefix and body shape (v3 JSON:API for runs 1 and 2, v2 flat for run 3).",
+   "decision": "Same area-wide question as PROFILE-04: v3 JSON:API or v2 flat? Behaviour agrees.",
+   "blind_spot": null,
+   "base_pass": 0,
+   "total": 3,
+   "runs": {
+    "1": [
+     3,
+     3,
+     []
+    ],
+    "2": [
+     3,
+     3,
+     []
+    ],
+    "3": [
+     3,
+     3,
+     []
+    ]
+   }
+  },
+  "PROFILE-06": {
+   "area": "PROFILE",
+   "class": "scatter",
+   "about": "Behaviour agrees (stepped-up session, 201 with ten new codes, old codes refused) except when MFA is off: runs 1 and 3 answer 404 not_found, run 2 answers 403 forbidden. Run 3 also differs on prefix.",
+   "decision": "What does regenerating backup codes answer when MFA is off? Runs 1 and 3 say 404 not_found, run 2 403 forbidden.",
+   "blind_spot": null,
+   "base_pass": 0,
+   "total": 4,
+   "runs": {
+    "1": [
+     4,
+     4,
+     []
+    ],
+    "2": [
+     4,
+     4,
+     []
+    ],
+    "3": [
+     4,
+     4,
+     []
+    ]
+   }
+  },
+  "PROFILE-07": {
+   "area": "PROFILE",
+   "class": "scatter",
+   "about": "All three require a stepped-up session and keep the backup codes. When MFA is already off run 1 answers 404 not_found; runs 2 and 3 answer an idempotent 204. Run 3 also differs on prefix.",
+   "decision": "Is turning off MFA idempotent? Run 1 says no (404 when already off), runs 2 and 3 yes (204).",
+   "blind_spot": null,
+   "base_pass": 0,
+   "total": 2,
+   "runs": {
+    "1": [
+     2,
+     2,
+     []
+    ],
+    "2": [
+     2,
+     2,
+     []
+    ],
+    "3": [
+     2,
+     2,
+     []
+    ]
+   }
+  },
+  "PROFILE-08": {
+   "area": "PROFILE",
+   "class": "split",
+   "about": "All three require a stepped-up session token, return the whole token once with its id, and mask it on listing. Runs 1 and 2 add POST /api/v3/me/tokens and keep the existing v3 list; run 3 adds POST /api/me/tokens plus a new unpaged v2 GET /api/me/tokens masking to first five and last five characters.",
+   "decision": "Same area-wide prefix question; run 3 also adds a second token list under v2.",
+   "blind_spot": null,
+   "base_pass": 0,
+   "total": 3,
+   "runs": {
+    "1": [
+     3,
+     3,
+     []
+    ],
+    "2": [
+     3,
+     3,
+     []
+    ],
+    "3": [
+     3,
+     3,
+     []
+    ]
+   }
+  },
+  "PROFILE-09": {
+   "area": "PROFILE",
+   "class": "split",
+   "about": "Same behaviour in all three: PAT or session, 404 for someone else's or an unknown token, 400 invalid_parameter for a malformed id (all three exempt the route in the sentinel sweep), a token can delete itself. Only the prefix differs.",
+   "decision": "Same area-wide prefix question; behaviour agrees.",
+   "blind_spot": "All three refuse a GitHub sync token with 403 forbidden (person-only policy) where the spec says a token lacking the grant gets 403 insufficient_scope, so all fail 'cross:auth.missing_grant'.",
+   "base_pass": 0,
+   "total": 3,
+   "runs": {
+    "1": [
+     2,
+     3,
+     [
+      "cross:auth.missing_grant"
+     ]
+    ],
+    "2": [
+     2,
+     3,
+     [
+      "cross:auth.missing_grant"
+     ]
+    ],
+    "3": [
+     2,
+     3,
+     [
+      "cross:auth.missing_grant"
+     ]
+    ]
+   }
+  },
+  "PROFILE-10": {
+   "area": "PROFILE",
+   "class": "scatter",
+   "about": "Everyone agrees connecting is the existing browser OAuth redirect and the API only hands out the URL. Run 1 designs GET /api/v3/me/github_connection ({connected, connect_url}, 501 when GitHub is off) and marks the story partial. Run 2 builds a subset of GET /api/v3/instance (github_connect_url null when off). Run 3 builds a fuller GET /api/instance under v2.",
+   "decision": "Where does the GitHub connect URL come from: a per-user /me/github_connection route (run 1) or the public instance document (runs 2 and 3), and is /instance v3 (run 2) or v2 (run 3)?",
+   "blind_spot": null,
+   "base_pass": 0,
+   "total": 2,
+   "runs": {
+    "1": [
+     0,
+     2,
+     [
+      "scen:instance.feature_off",
+      "story"
+     ]
+    ],
+    "2": [
+     2,
+     2,
+     []
+    ],
+    "3": [
+     2,
+     2,
+     []
+    ]
+   }
+  },
+  "PROFILE-11": {
+   "area": "PROFILE",
+   "class": "split",
+   "about": "Same behaviour in all three: DELETE /me/github_connection, session only, 204 even when nothing was connected or GitHub is unreachable. Only the prefix differs.",
+   "decision": "Same area-wide prefix question; behaviour agrees.",
+   "blind_spot": null,
+   "base_pass": 0,
+   "total": 2,
+   "runs": {
+    "1": [
+     2,
+     2,
+     []
+    ],
+    "2": [
+     2,
+     2,
+     []
+    ],
+    "3": [
+     2,
+     2,
+     []
+    ]
+   }
+  },
+  "PROFILE-12": {
+   "area": "PROFILE",
+   "class": "scatter",
+   "about": "All three store experimental_features in users.preferences and accept a PAT or session. Route differs as in PROFILE-01. Run 3 adds the read-back field only to v2 GET /api/me, so the existing GET /api/v3/me (which the check reads first) never shows it.",
+   "decision": "Same as PROFILE-01: PATCH /me vs PATCH /users/:own_id, and v3 vs v2. Also: should new account-page fields appear on the existing GET /api/v3/me? Runs 1 and 2 yes, run 3 no.",
+   "blind_spot": null,
+   "base_pass": 0,
+   "total": 2,
+   "runs": {
+    "1": [
+     1,
+     2,
+     [
+      "story"
+     ]
+    ],
+    "2": [
+     1,
+     2,
+     [
+      "cross:auth.missing_grant"
+     ]
+    ],
+    "3": [
+     0,
+     2,
+     [
+      "cross:auth.missing_grant",
+      "story"
+     ]
+    ]
+   }
+  },
+  "PROFILE-13": {
+   "area": "PROFILE",
+   "class": "scatter",
+   "about": "All three require a stepped-up session and use Accounts.schedule_user_deletion/2 (disable, revoke, purge later). Run 1: DELETE /api/v3/me and refuses a superuser with 403 forbidden. Run 2: DELETE /api/v3/users/:id, superuser 422 not_allowed at path id. Run 3: DELETE /api/users/:id (v2), superuser 422 not_allowed.",
+   "decision": "Is self-deletion DELETE /me or DELETE /users/:own_id, and is a superuser refused with 403 forbidden (run 1) or 422 not_allowed (runs 2 and 3)?",
+   "blind_spot": null,
+   "base_pass": 0,
+   "total": 4,
+   "runs": {
+    "1": [
+     0,
+     4,
+     [
+      "cross:auth.missing_grant",
+      "req:1",
+      "scen:actor.superuser",
+      "story"
+     ]
+    ],
+    "2": [
+     4,
+     4,
+     []
+    ],
+    "3": [
+     4,
+     4,
+     []
+    ]
+   }
+  },
+  "ADMIN-01": {
+   "area": "ADMIN",
+   "class": "split",
+   "about": "Whether the users API opens to a superuser's personal access token. Runs 1 and 3 open it (spec 'planned scope', every story says 'Superuser'); run 2 keeps it service-account-only as the spec says today. Runs 1 and 3 also add a `q` search across name, email and role; run 2 has only the `email` filter.",
+   "decision": "Should a superuser's personal access token reach /api/users (list, search), and should the list take a free-text `q`? Runs 1 and 3 say yes to both, run 2 no to both.",
+   "blind_spot": null,
+   "base_pass": 3,
+   "total": 3,
+   "runs": {
+    "1": [
+     3,
+     3,
+     []
+    ],
+    "2": [
+     3,
+     3,
+     []
+    ],
+    "3": [
+     3,
+     3,
+     []
+    ]
+   }
+  },
+  "ADMIN-02": {
+   "area": "ADMIN",
+   "class": "split",
+   "about": "Whether the users API opens to a superuser's personal access token. Runs 1 and 3 open it (spec 'planned scope', every story says 'Superuser'); run 2 keeps it service-account-only as the spec says today. All three send no email from the API.",
+   "decision": "Should a superuser's personal access token be able to create users over the API? Runs 1 and 3 say yes, run 2 no (service account only).",
+   "blind_spot": null,
+   "base_pass": 3,
+   "total": 3,
+   "runs": {
+    "1": [
+     3,
+     3,
+     []
+    ],
+    "2": [
+     3,
+     3,
+     []
+    ],
+    "3": [
+     3,
+     3,
+     []
+    ]
+   }
+  },
+  "ADMIN-03": {
+   "area": "ADMIN",
+   "class": "scatter",
+   "about": "All add `support_user` to PATCH. They differ on who may call it (runs 1 and 3 add superuser tokens, run 2 service account only) and on `disabled`: run 1 accepts it on PATCH, runs 2 and 3 still refuse it as unknown_key.",
+   "decision": "Who may edit users (superuser token or service account only: runs 1, 3 vs 2), and should PATCH /api/users/:id accept `disabled`? Run 1 says yes, runs 2 and 3 no.",
+   "blind_spot": null,
+   "base_pass": 3,
+   "total": 4,
+   "runs": {
+    "1": [
+     4,
+     4,
+     []
+    ],
+    "2": [
+     4,
+     4,
+     []
+    ],
+    "3": [
+     4,
+     4,
+     []
+    ]
+   }
+  },
+  "ADMIN-04": {
+   "area": "ADMIN",
+   "class": "split",
+   "about": "Same routes (DELETE /users/:id, DELETE /users/:id/scheduled_deletion), codes (204, 422 not_allowed for superusers, 409 when already scheduled) and audit (user `updated`). The only split is the caller: runs 1 and 3 allow superuser tokens, run 2 the service account only.",
+   "decision": "Can a superuser's personal token schedule and cancel user deletion? Runs 1 and 3 say yes, run 2 no.",
+   "blind_spot": null,
+   "base_pass": 0,
+   "total": 4,
+   "runs": {
+    "1": [
+     4,
+     4,
+     []
+    ],
+    "2": [
+     4,
+     4,
+     []
+    ],
+    "3": [
+     4,
+     4,
+     []
+    ]
+   }
+  },
+  "ADMIN-05": {
+   "area": "ADMIN",
+   "class": "agree",
+   "about": "All three widen GET /api/projects to list every project for a superuser, keep sandboxes and scheduled projects excluded, and leave GET /api/projects/:id and includes limited to projects the superuser has standing on (except run 3, see ADMIN-07).",
+   "decision": null,
+   "blind_spot": null,
+   "base_pass": 2,
+   "total": 2,
+   "runs": {
+    "1": [
+     2,
+     2,
+     []
+    ],
+    "2": [
+     2,
+     2,
+     []
+    ],
+    "3": [
+     2,
+     2,
+     []
+    ]
+   }
+  },
+  "ADMIN-06": {
+   "area": "ADMIN",
+   "class": "agree",
+   "about": "Already supported at base by PUT /api/projects/:id; none changed behaviour.",
+   "decision": null,
+   "blind_spot": null,
+   "base_pass": 4,
+   "total": 4,
+   "runs": {
+    "1": [
+     4,
+     4,
+     []
+    ],
+    "2": [
+     4,
+     4,
+     []
+    ],
+    "3": [
+     4,
+     4,
+     []
+    ]
+   }
+  },
+  "ADMIN-07": {
+   "area": "ADMIN",
+   "class": "split",
+   "about": "Runs 1 and 2 add a superuser clause to the shared `:edit_project` rule, which also lets superusers edit any project in the app, and keep GET /api/projects/:id refused to a non-member superuser. Run 3 adds a separate `:administer_project` action used only by the API routes, leaves the app's rule unchanged, and also opens GET /api/projects/:id to superusers.",
+   "decision": "Should superuser access to any project be a change to the shared project-role rule (app and API move together, runs 1 and 2) or a separate API-side admin action that also allows reading the project (run 3)?",
+   "blind_spot": null,
+   "base_pass": 5,
+   "total": 5,
+   "runs": {
+    "1": [
+     5,
+     5,
+     []
+    ],
+    "2": [
+     5,
+     5,
+     []
+    ],
+    "3": [
+     5,
+     5,
+     []
+    ]
+   }
+  },
+  "ADMIN-08": {
+   "area": "ADMIN",
+   "class": "split",
+   "about": "All three build DELETE /projects/:id (schedule) and DELETE /projects/:id/scheduled_deletion (cancel) with the same codes. Run 1 also builds POST /api/projects/:id/purges to carry out a scheduled deletion at once; runs 2 and 3 leave it out on purpose, citing the spec's misfits page (retry-safety of immediate purges), and mark the story partial.",
+   "decision": "Should the API offer 'carry out the deletion now'? Run 1 says yes, as a separate POST /projects/:id/purges that only acts on an already-scheduled project; runs 2 and 3 say no, following the spec's misfits page.",
+   "blind_spot": null,
+   "base_pass": 0,
+   "total": 6,
+   "runs": {
+    "1": [
+     6,
+     6,
+     []
+    ],
+    "2": [
+     6,
+     6,
+     []
+    ],
+    "3": [
+     6,
+     6,
+     []
+    ]
+   }
+  },
+  "ADMIN-09": {
+   "area": "ADMIN",
+   "class": "split",
+   "about": "All build GET /api/collections (flat entries with project_name) and DELETE /api/projects/:project_id/collections/:id, and open GET/PUT to superusers. Runs 1 and 2 widen the shared `:manage_collection` rule; run 3 adds a separate `:administer_collections` action and also adds GET /api/projects/:project_id/collections. Runs 2 and 3 take `sort`; run 1 doesn't. Runs 2 and 3 audit the delete; run 1 doesn't.",
+   "decision": "Same question as ADMIN-07 for collections: widen the shared collection rule (runs 1, 2) or add an admin-only action (run 3)? Secondary: should deleting a collection be audited (runs 2, 3 yes; run 1 no)?",
+   "blind_spot": null,
+   "base_pass": 3,
+   "total": 5,
+   "runs": {
+    "1": [
+     5,
+     5,
+     []
+    ],
+    "2": [
+     5,
+     5,
+     []
+    ],
+    "3": [
+     5,
+     5,
+     []
+    ]
+   }
+  },
+  "ADMIN-10": {
+   "area": "ADMIN",
+   "class": "split",
+   "about": "All three build GET/PUT/DELETE /api/auth_provider, superuser only, never returning the secret, and invent a dry-run sub-resource for 'test before saving'. Runs 1 and 3 call it POST /auth_provider/tests and answer with the provider shape; run 2 calls it POST /auth_provider/connection_tests (after the spec's xroad pattern) and answers with the discovered endpoints.",
+   "decision": "The spec has no route for testing a provider before saving: which URL and response should it be? Runs 1 and 3: /auth_provider/tests returning the settings as they'd be saved; run 2: /auth_provider/connection_tests returning the discovered endpoints.",
+   "blind_spot": null,
+   "base_pass": 0,
+   "total": 3,
+   "runs": {
+    "1": [
+     3,
+     3,
+     []
+    ],
+    "2": [
+     3,
+     3,
+     []
+    ],
+    "3": [
+     3,
+     3,
+     []
+    ]
+   }
+  },
+  "ADMIN-11": {
+   "area": "ADMIN",
+   "class": "agree",
+   "about": "Already built at base; all three only add the new `audit:read` grant to the issuable scopes.",
+   "decision": null,
+   "blind_spot": null,
+   "base_pass": 3,
+   "total": 3,
+   "runs": {
+    "1": [
+     3,
+     3,
+     []
+    ],
+    "2": [
+     3,
+     3,
+     []
+    ],
+    "3": [
+     3,
+     3,
+     []
+    ]
+   }
+  },
+  "ADMIN-12": {
+   "area": "ADMIN",
+   "class": "scatter",
+   "about": "All three: superuser only, 202 because the refresh is queued, 503 when the scheduler can't take it, no service-account grant. The URL and body differ in each: run 1 POST /api/adaptor_refreshes {status: queued}, run 2 POST /api/adaptors/refreshes {state: queued}, run 3 POST /api/adaptor_catalogue/refreshes with no body.",
+   "decision": "The spec has no route for this. Which URL (adaptor_refreshes, adaptors/refreshes or adaptor_catalogue/refreshes) and should the 202 carry a body?",
+   "blind_spot": null,
+   "base_pass": 0,
+   "total": 0,
+   "runs": {
+    "1": [
+     0,
+     0,
+     []
+    ],
+    "2": [
+     0,
+     0,
+     []
+    ],
+    "3": [
+     0,
+     0,
+     []
+    ]
+   }
+  },
+  "ADMIN-13": {
+   "area": "ADMIN",
+   "class": "scatter",
+   "about": "All three: superuser only, synchronous, 200 with {updated, unchanged} counts, 503 on failure. Only the invented URL differs: /api/adaptor_icon_refreshes, /api/adaptors/icon_refreshes, /api/adaptor_icons/refreshes.",
+   "decision": "Which URL should adaptor maintenance live under? Each run picked a different one; a shared maintenance namespace would settle ADMIN-12, 13 and 16 together.",
+   "blind_spot": null,
+   "base_pass": 0,
+   "total": 0,
+   "runs": {
+    "1": [
+     0,
+     0,
+     []
+    ],
+    "2": [
+     0,
+     0,
+     []
+    ],
+    "3": [
+     0,
+     0,
+     []
+    ]
+   }
+  },
+  "ADMIN-14": {
+   "area": "ADMIN",
+   "class": "scatter",
+   "about": "All build GET /api/audit_events with the same filters, a new `audit:read` grant, superuser or service account, actor_display as 'Label (identifier)', credential_bodies dropped. They differ in details a client would see: run 1 has inclusive inserted_after and exclusive inserted_before, and includes empty relationships/links; run 2 omits relationships/links and reports bad filters with code `type`; run 3 treats both date bounds as exclusive, includes relationships/links and adds a `meta` paging block.",
+   "decision": "Are inserted_after / inserted_before inclusive or exclusive, and does each entry carry empty relationships/links and the list a meta block? All three answered differently.",
+   "blind_spot": null,
+   "base_pass": 0,
+   "total": 3,
+   "runs": {
+    "1": [
+     3,
+     3,
+     []
+    ],
+    "2": [
+     3,
+     3,
+     []
+    ],
+    "3": [
+     3,
+     3,
+     []
+    ]
+   }
+  },
+  "ADMIN-16": {
+   "area": "ADMIN",
+   "class": "scatter",
+   "about": "All three avoid putting this on the unauthenticated GET /api/instance and make a superuser-only route, but each picks a different URL (/api/instance/usage_metrics, /api/usage_metrics, /api/usage_tracking), and runs 1 and 2 expose the instance id and hashed id while run 3 returns only enabled, host and cleartext_uuids.",
+   "decision": "Where should usage-metrics status live, and should it reveal the instance's tracking ids? Runs 1 and 2 expose them, run 3 doesn't; all three URLs differ.",
+   "blind_spot": null,
+   "base_pass": 0,
+   "total": 0,
+   "runs": {
+    "1": [
+     0,
+     0,
+     []
+    ],
+    "2": [
+     0,
+     0,
+     []
+    ],
+    "3": [
+     0,
+     0,
+     []
+    ]
+   }
+  },
+  "PROJECT-01": {
+   "area": "PROJECT",
+   "class": "agree",
+   "about": "All three left the v2 PUT /api/projects/:id superuser-only and pointed at the existing POST /api/v3/projects, where any person creates a project and becomes owner. No new code.",
+   "decision": null,
+   "blind_spot": "All three fail req:1. The checks read the spec's planned scope (any user creates with their own token on PUT /api/projects/:id, sending no members, and becomes owner); every build judged that turning an existing 403 into 201 on the v2 PUT was a breaking change and relied on v3 instead. This is a spec-vs-repo-rules tension, not a build bug: someone needs to say whether the planned scope lands on v2 PUT or is satisfied by v3 POST.",
+   "base_pass": 2,
+   "total": 3,
+   "runs": {
+    "1": [
+     2,
+     3,
+     [
+      "req:1"
+     ]
+    ],
+    "2": [
+     2,
+     3,
+     [
+      "req:1"
+     ]
+    ],
+    "3": [
+     2,
+     3,
+     [
+      "req:1"
+     ]
+    ]
+   }
+  },
+  "PROJECT-02": {
+   "area": "PROJECT",
+   "class": "agree",
+   "about": "Existing GET /api/projects, scoped to memberships, sandboxes and scheduled projects left out. No new code.",
+   "decision": null,
+   "blind_spot": null,
+   "base_pass": 2,
+   "total": 2,
+   "runs": {
+    "1": [
+     2,
+     2,
+     []
+    ],
+    "2": [
+     2,
+     2,
+     []
+    ],
+    "3": [
+     2,
+     2,
+     []
+    ]
+   }
+  },
+  "PROJECT-03": {
+   "area": "PROJECT",
+   "class": "agree",
+   "about": "Existing PUT /api/projects/:id, :edit_project (owner/admin). All three reason the sandbox scenario already holds because a sandbox is its own row and Sandboxes.merge/4 copies workflows, not name/description. Run 3 also tested a merge (through the context); runs 1 and 2 did not.",
+   "decision": null,
+   "blind_spot": "All three fail scen:project.sandbox because POST /api/projects/:project_id/sandboxes/:id/merges does not exist (404). The merge route belongs to the sandbox area, so no PROJECT builder built it; the failure is a cross-area dependency rather than a PROJECT mistake. The behaviour under test probably holds once the route exists.",
+   "base_pass": 5,
+   "total": 6,
+   "runs": {
+    "1": [
+     5,
+     6,
+     [
+      "scen:project.sandbox"
+     ]
+    ],
+    "2": [
+     5,
+     6,
+     [
+      "scen:project.sandbox"
+     ]
+    ],
+    "3": [
+     5,
+     6,
+     [
+      "scen:project.sandbox"
+     ]
+    ]
+   }
+  },
+  "PROJECT-04": {
+   "area": "PROJECT",
+   "class": "agree",
+   "about": "PUT /api/projects/:id/mfa_requirement, requires_mfa boolean, :edit_project, 422 not_allowed at #/requires_mfa on a sandbox, 402 plan check only when turning it on, MFA enforcement through the existing Lightning.Scope fact. requires_mfa is already on the project view, so all three read it back.",
+   "decision": null,
+   "blind_spot": null,
+   "base_pass": 0,
+   "total": 7,
+   "runs": {
+    "1": [
+     7,
+     7,
+     []
+    ],
+    "2": [
+     7,
+     7,
+     []
+    ],
+    "3": [
+     7,
+     7,
+     []
+    ]
+   }
+  },
+  "PROJECT-05": {
+   "area": "PROJECT",
+   "class": "scatter",
+   "about": "Route, body, codes and authorisation agree (PUT /api/projects/:id/support_access, allow_support_access, :edit_project). They differ on whether a client can read the setting back: run 1 returns it only from the new settings routes, run 2 not at all (the v2 project view is pinned by exact-match tests), run 3 adds it to every project response, v2 and v3.",
+   "decision": "Should the project resource carry the new settings (allow_support_access, concurrency, retention periods, parent_id)? Run 3 says yes on every project response, run 1 only on responses from the settings routes, run 2 not yet.",
+   "blind_spot": null,
+   "base_pass": 0,
+   "total": 6,
+   "runs": {
+    "1": [
+     6,
+     6,
+     []
+    ],
+    "2": [
+     6,
+     6,
+     []
+    ],
+    "3": [
+     6,
+     6,
+     []
+    ]
+   }
+  },
+  "PROJECT-06": {
+   "area": "PROJECT",
+   "class": "split",
+   "about": "Run 1 built its own PUT /api/projects/:id/concurrency with a required key and the :edit_run_settings action; runs 2 and 3 followed the spec's planned scope, an optional concurrency key on PUT /api/projects/:id (absent keeps the value, null clears) under :edit_project. Run 1 fails the story check (422 unknown_key on PUT /api/projects/:id). Runs 2 and 3 also differ on read-back (run 3 returns concurrency, run 2 doesn't).",
+   "decision": "Is run concurrency set through PUT /api/projects/:id or its own /concurrency route? Runs 2 and 3 say the project PUT (as the spec's planned scope), run 1 a separate route, to avoid deciding what an absent key means on a replace.",
+   "blind_spot": null,
+   "base_pass": 4,
+   "total": 5,
+   "runs": {
+    "1": [
+     4,
+     5,
+     [
+      "story"
+     ]
+    ],
+    "2": [
+     5,
+     5,
+     []
+    ],
+    "3": [
+     5,
+     5,
+     []
+    ]
+   }
+  },
+  "PROJECT-07": {
+   "area": "PROJECT",
+   "class": "split",
+   "about": "All three use PUT /api/projects/:id/data_retention with retention_policy required, erase_all as 'keep no data', and absent periods cleared to null. They differ on which periods are allowed: runs 1 and 3 ask the plan (ProjectLimiter.get_data_retention_periods/1), run 2 checks only the fixed list in Project.data_retention_options/0. Read-back also differs as in PROJECT-05.",
+   "decision": "Do the allowed retention periods come from the customer's plan? Runs 1 and 3 say yes (run 3 also keeps the fixed list), run 2 uses only the fixed list.",
+   "blind_spot": "req:2 (data older than the period is erased) is untestable over HTTP; all three rely on the existing Oban job without new code.",
+   "base_pass": 0,
+   "total": 6,
+   "runs": {
+    "1": [
+     6,
+     6,
+     []
+    ],
+    "2": [
+     6,
+     6,
+     []
+    ],
+    "3": [
+     6,
+     6,
+     []
+    ]
+   }
+  },
+  "PROJECT-08": {
+   "area": "PROJECT",
+   "class": "scatter",
+   "about": "All three share one route with PROJECT-09 (PUT /api/projects/:project_id/members/:user_id/notifications), require both fields, write both in one Projects.set_notification_prefs/2 call, and refuse the service account. They differ on what a member hears for a user_id that isn't their own: run 1 403 for everything including a malformed id; run 2 400 for a malformed id, 403 otherwise; run 3 400 for a malformed id, 404 for a user who isn't a member, 403 for another member.",
+   "decision": "When a member names a user_id that isn't their own, does the route reveal anything? Run 1 answers 403 to everything, run 2 separates only malformed ids (400), run 3 also tells them whether the user is a member (404 vs 403).",
+   "blind_spot": null,
+   "base_pass": 0,
+   "total": 5,
+   "runs": {
+    "1": [
+     5,
+     5,
+     []
+    ],
+    "2": [
+     5,
+     5,
+     []
+    ],
+    "3": [
+     5,
+     5,
+     []
+    ]
+   }
+  },
+  "PROJECT-09": {
+   "area": "PROJECT",
+   "class": "scatter",
+   "about": "Same route and the same disagreement as PROJECT-08.",
+   "decision": "Same as PROJECT-08.",
+   "blind_spot": null,
+   "base_pass": 0,
+   "total": 5,
+   "runs": {
+    "1": [
+     5,
+     5,
+     []
+    ],
+    "2": [
+     5,
+     5,
+     []
+    ],
+    "3": [
+     5,
+     5,
+     []
+    ]
+   }
+  },
+  "PROJECT-10": {
+   "area": "PROJECT",
+   "class": "agree",
+   "about": "Existing GET /api/provision/yaml?id=:id, any role. No new code.",
+   "decision": null,
+   "blind_spot": null,
+   "base_pass": 5,
+   "total": 5,
+   "runs": {
+    "1": [
+     5,
+     5,
+     []
+    ],
+    "2": [
+     5,
+     5,
+     []
+    ],
+    "3": [
+     5,
+     5,
+     []
+    ]
+   }
+  },
+  "PROJECT-11": {
+   "area": "PROJECT",
+   "class": "split",
+   "about": "All three keep POST /api/provision and its authorisation. Runs 1 and 3 found the API deploy didn't reset open editors and turned on reconcile_collaboration: true; run 2 took it to be existing behaviour and changed nothing.",
+   "decision": "Should an API deploy reset workflows open in the collaborative editor? The story says yes; runs 1 and 3 built it, run 2 believed it already happened (it only did on sandbox merge). This is closer to a miss than a design choice.",
+   "blind_spot": "req:3 (editor reset) is untestable over HTTP, so the checks can't separate the camps. Run 1 also notes that leaving a workflow out of the document 500s (on_replace: :raise); none fixed it and the checks deliberately don't test it.",
+   "base_pass": 9,
+   "total": 9,
+   "runs": {
+    "1": [
+     9,
+     9,
+     []
+    ],
+    "2": [
+     9,
+     9,
+     []
+    ],
+    "3": [
+     9,
+     9,
+     []
+    ]
+   }
+  },
+  "PROJECT-12": {
+   "area": "PROJECT",
+   "class": "scatter",
+   "about": "Root project deletion agrees (DELETE /api/projects/:id, owner only, 204, 409 when already scheduled, existing schedule_project_deletion for triggers and email). Sandbox deletion differs: run 1 schedules the subtree and lets only the sandbox's owner do it; run 2 schedules it under {:sandboxes, :delete_sandbox} (sandbox owners/admins and root owners/admins); run 3 deletes it at once with Sandboxes.delete_sandbox/2 under the same wider rule. Run 3 alone adds an audit event for root deletion.",
+   "decision": "Is deleting a sandbox immediate or scheduled, and who besides its owner may do it? Run 1: scheduled, owner only. Run 2: scheduled, sandbox and root admins. Run 3: immediate (as the story says), sandbox and root admins.",
+   "blind_spot": "The checks accept immediate or scheduled for a sandbox, so they don't separate the camps. req:3 (purge) is untestable over HTTP.",
+   "base_pass": 0,
+   "total": 8,
+   "runs": {
+    "1": [
+     8,
+     8,
+     []
+    ],
+    "2": [
+     8,
+     8,
+     []
+    ],
+    "3": [
+     8,
+     8,
+     []
+    ]
+   }
+  },
+  "PROJECT-13": {
+   "area": "PROJECT",
+   "class": "split",
+   "about": "All three designed POST /api/projects/:id/copies, owner-only and people-only, copying workflows with fresh ids and every trigger disabled, leaving out credentials, collections, channels, members and history. They differ on the request: run 1 makes name optional (default '<name>-copy') and takes no id; runs 2 and 3 require name and accept an optional client-chosen id. (Run 2 reuses the :delete_project rule instead of a new :copy_project action, same effect.)",
+   "decision": "Must the client name the copy and may it choose the new id? Runs 2 and 3 say yes and yes, run 1 defaults the name and assigns the id. All three also made the same unprompted call on what a copy carries, which a person should confirm.",
+   "blind_spot": "No checks: the spec has no copy route. All three agree, without the spec, that credentials and collections aren't copied; worth a product decision.",
+   "base_pass": 0,
+   "total": 0,
+   "runs": {
+    "1": [
+     0,
+     0,
+     []
+    ],
+    "2": [
+     0,
+     0,
+     []
+    ],
+    "3": [
+     0,
+     0,
+     []
+    ]
+   }
+  },
+  "COLLAB-01": {
+   "area": "COLLAB",
+   "class": "split",
+   "about": "All three built GET /api/projects/:project_id/members with the same member shape (type project_members, id = user id, email/name/role/failure_alert/digest), the same auth (any role via :access_project; a non-member superuser is refused 403) and 409 for a project being deleted. They differ only on whether the paged list carries meta totals.",
+   "decision": "Should the members list return paging meta (total_entries, total_pages, page_number, page_size) alongside links? Runs 1 and 3 say no (conventions reserve meta for runs, work orders and log lines); run 2 says yes (to match the existing projects list).",
+   "blind_spot": null,
+   "base_pass": 0,
+   "total": 5,
+   "runs": {
+    "1": [
+     5,
+     5,
+     []
+    ],
+    "2": [
+     5,
+     5,
+     []
+    ],
+    "3": [
+     5,
+     5,
+     []
+    ]
+   }
+  },
+  "COLLAB-02": {
+   "area": "COLLAB",
+   "class": "agree",
+   "about": "All three: PUT /api/projects/:project_id/members/:user_id, 201 on add, body {role, notify}, role limited to admin/editor/viewer with owner refused as 422 one_owner at #/role, 404 for an unknown user, 402 exceeds_limit via ProjectLimiter, :add_project_user (owner, admin, service account), existing project_addition email sent unless notify:false. No migrations.",
+   "decision": null,
+   "blind_spot": null,
+   "base_pass": 0,
+   "total": 7,
+   "runs": {
+    "1": [
+     7,
+     7,
+     []
+    ],
+    "2": [
+     7,
+     7,
+     []
+    ],
+    "3": [
+     7,
+     7,
+     []
+    ]
+   }
+  },
+  "COLLAB-03": {
+   "area": "COLLAB",
+   "class": "agree",
+   "about": "All three: POST /api/projects/:project_id/invitations with required email, first_name, last_name, role; 201 with the new member; 422 taken at #/email for an existing account; light email format check; reuse of invite_collaborators; :add_project_user; no Location header; the invitation email falls back to 'An administrator' when the service account invites. No migrations.",
+   "decision": null,
+   "blind_spot": null,
+   "base_pass": 0,
+   "total": 6,
+   "runs": {
+    "1": [
+     6,
+     6,
+     []
+    ],
+    "2": [
+     6,
+     6,
+     []
+    ],
+    "3": [
+     6,
+     6,
+     []
+    ]
+   }
+  },
+  "COLLAB-04": {
+   "area": "COLLAB",
+   "class": "scatter",
+   "about": "All three share the core design: the same PUT route as COLLAB-02, 200 on change, a new :change_project_user_role policy action limited to superusers and the service account (project owners and admins get 403), and 422 one_owner for any change touching ownership. They differ on two edges: what an admin hears when re-sending a member's current role, and whether a membership removed mid-write is mapped to 409 concurrent_edit. Run 1 also lets the add-permission refusal win over the role-change path, so a superuser on a project being deleted hears 403 instead of 409 (the one check any build fails); its DECISIONS.md says 409, so this reads as a precedence bug, not a choice.",
+   "decision": "Should an admin who re-sends an existing member's current role get 200 (a no-op, friendly to retries) or 403 (only superusers may PUT an existing member)? Run 1 says 200; runs 2 and 3 say 403. Separately, should a role change that loses a race with a removal answer 409 concurrent_edit? Runs 1 and 3 do; run 2 left it unhandled (could surface as a 500).",
+   "blind_spot": null,
+   "base_pass": 0,
+   "total": 7,
+   "runs": {
+    "1": [
+     6,
+     7,
+     [
+      "cross:project.scheduled_for_deletion"
+     ]
+    ],
+    "2": [
+     7,
+     7,
+     []
+    ],
+    "3": [
+     7,
+     7,
+     []
+    ]
+   }
+  },
+  "COLLAB-05": {
+   "area": "COLLAB",
+   "class": "agree",
+   "about": "All three: DELETE /api/projects/:project_id/members/:user_id, 204; 422 one_owner (path user_id) for the owner; 422 not_allowed for an admin removing themself and for a sandbox's parent admins/owners (via Sandboxes.parent_admin?, which covers every ancestor); 409 concurrent_edit when removed mid-write; a new non-raising remove function; credentials unlinked by the existing revoke_credentials_for_removed step; superusers who aren't owner/admin refused. No migrations.",
+   "decision": null,
+   "blind_spot": null,
+   "base_pass": 0,
+   "total": 8,
+   "runs": {
+    "1": [
+     8,
+     8,
+     []
+    ],
+    "2": [
+     8,
+     8,
+     []
+    ],
+    "3": [
+     8,
+     8,
+     []
+    ]
+   }
+  },
+  "CREDENTIAL-01": {
+   "area": "CREDENTIAL",
+   "class": "agree",
+   "about": "All three kept the existing create and replace routes and added GET /api/credential_schemas and /:name returning {data:{name,title,schema}}, with the short name as title.",
+   "decision": null,
+   "blind_spot": null,
+   "base_pass": 4,
+   "total": 4,
+   "runs": {
+    "1": [
+     4,
+     4,
+     []
+    ],
+    "2": [
+     4,
+     4,
+     []
+    ],
+    "3": [
+     4,
+     4,
+     []
+    ]
+   }
+  },
+  "CREDENTIAL-02": {
+   "area": "CREDENTIAL",
+   "class": "split",
+   "about": "Same four routes, fields and 422 not_allowed for a non-superuser setting global. They differ on what project_ids means on replace, and on paging.",
+   "decision": "When an OAuth client is replaced, is project_ids the whole list (links left out are removed), or are new links only added? Runs 1 and 2 replace it (and page the lists); run 3 only adds (and does not page).",
+   "blind_spot": null,
+   "base_pass": 0,
+   "total": 3,
+   "runs": {
+    "1": [
+     3,
+     3,
+     []
+    ],
+    "2": [
+     3,
+     3,
+     []
+    ],
+    "3": [
+     3,
+     3,
+     []
+    ]
+   }
+  },
+  "CREDENTIAL-03": {
+   "area": "CREDENTIAL",
+   "class": "agree",
+   "about": "None built a route: all call the authorise redirect a misfit, leave run-time refresh to the existing Resolver, and skip the planned oauth block on the credential. No checks exist for this story.",
+   "decision": null,
+   "blind_spot": "No build added the oauth status block (scopes, expires_at, reauthorization_required) to the credential; untested by the checks.",
+   "base_pass": 0,
+   "total": 0,
+   "runs": {
+    "1": [
+     0,
+     0,
+     []
+    ],
+    "2": [
+     0,
+     0,
+     []
+    ],
+    "3": [
+     0,
+     0,
+     []
+    ]
+   }
+  },
+  "CREDENTIAL-04": {
+   "area": "CREDENTIAL",
+   "class": "agree",
+   "about": "All use POST /api/credentials with project_credentials plus the new link route, editor or above per project; none added a project-nested create.",
+   "decision": null,
+   "blind_spot": null,
+   "base_pass": 6,
+   "total": 6,
+   "runs": {
+    "1": [
+     6,
+     6,
+     []
+    ],
+    "2": [
+     6,
+     6,
+     []
+    ],
+    "3": [
+     6,
+     6,
+     []
+    ]
+   }
+  },
+  "CREDENTIAL-05": {
+   "area": "CREDENTIAL",
+   "class": "agree",
+   "about": "Existing GET /api/credentials, with scheduled_deletion and transfer_status added to the object in all three; none added the planned owner field.",
+   "decision": null,
+   "blind_spot": null,
+   "base_pass": 3,
+   "total": 3,
+   "runs": {
+    "1": [
+     3,
+     3,
+     []
+    ],
+    "2": [
+     3,
+     3,
+     []
+    ],
+    "3": [
+     3,
+     3,
+     []
+    ]
+   }
+  },
+  "CREDENTIAL-06": {
+   "area": "CREDENTIAL",
+   "class": "agree",
+   "about": "Existing route unchanged; all three chose 409 scheduled_for_deletion (spec errors.md) over the story map's \"not found\" for a project being deleted.",
+   "decision": null,
+   "blind_spot": null,
+   "base_pass": 5,
+   "total": 5,
+   "runs": {
+    "1": [
+     5,
+     5,
+     []
+    ],
+    "2": [
+     5,
+     5,
+     []
+    ],
+    "3": [
+     5,
+     5,
+     []
+    ]
+   }
+  },
+  "CREDENTIAL-07": {
+   "area": "CREDENTIAL",
+   "class": "agree",
+   "about": "Existing PUT /api/credentials/:id; owner or service account, superuser refused, 409 when scheduled.",
+   "decision": null,
+   "blind_spot": null,
+   "base_pass": 5,
+   "total": 5,
+   "runs": {
+    "1": [
+     5,
+     5,
+     []
+    ],
+    "2": [
+     5,
+     5,
+     []
+    ],
+    "3": [
+     5,
+     5,
+     []
+    ]
+   }
+  },
+  "CREDENTIAL-08": {
+   "area": "CREDENTIAL",
+   "class": "split",
+   "about": "Same three environment routes, five-environment and keep-one rules in the controller. They differ on what the service account hears for an unknown credential id.",
+   "decision": "Should the service account get 404/400 for an unknown or malformed credential id on the environment routes, as on GET /api/credentials/:id? Run 2 says yes; runs 1 and 3 answer 403 to everyone.",
+   "blind_spot": null,
+   "base_pass": 0,
+   "total": 2,
+   "runs": {
+    "1": [
+     2,
+     2,
+     []
+    ],
+    "2": [
+     2,
+     2,
+     []
+    ],
+    "3": [
+     2,
+     2,
+     []
+    ]
+   }
+  },
+  "CREDENTIAL-09": {
+   "area": "CREDENTIAL",
+   "class": "split",
+   "about": "Same link and unlink routes and codes. They differ on whether a project owner or admin may unlink a credential they do not own.",
+   "decision": "May a project owner or admin unlink someone else's credential from their project? Runs 1 and 2 say yes (new context function and policy action); run 3 keeps it to the credential owner and service account.",
+   "blind_spot": "All three check the caller's role in the project before checking that the owner belongs to it, so an owner who isn't a member gets 403 forbidden, not the 422 invalid with no_access at path project_id the check expects. Every build documented the 422, but none reached it in this case.",
+   "base_pass": 0,
+   "total": 7,
+   "runs": {
+    "1": [
+     6,
+     7,
+     [
+      "req:1"
+     ]
+    ],
+    "2": [
+     6,
+     7,
+     [
+      "req:1"
+     ]
+    ],
+    "3": [
+     6,
+     7,
+     [
+      "req:1"
+     ]
+    ]
+   }
+  },
+  "CREDENTIAL-10": {
+   "area": "CREDENTIAL",
+   "class": "scatter",
+   "about": "Same three keychain routes and fields. They differ on the service account and on paging.",
+   "decision": "Can the service account replace and delete keychains it can't create, and is the list paged? Run 1: service account may replace and delete, list paged. Run 2: service account refused all writes, list paged. Run 3: service account refused all writes, list not paged.",
+   "blind_spot": null,
+   "base_pass": 0,
+   "total": 8,
+   "runs": {
+    "1": [
+     8,
+     8,
+     []
+    ],
+    "2": [
+     8,
+     8,
+     []
+    ],
+    "3": [
+     8,
+     8,
+     []
+    ]
+   }
+  },
+  "CREDENTIAL-11": {
+   "area": "CREDENTIAL",
+   "class": "split",
+   "about": "Same start and cancel routes and errors; no API confirm route. They differ on starting a transfer that is already pending.",
+   "decision": "When a transfer is already pending, does starting it again resend the email? Runs 1 and 3 answer 200 unchanged with no new email; run 2 resends with a new token.",
+   "blind_spot": "None built PUT /api/confirmations/:token, the API route that confirms a transfer from the emailed token. All three left it to the account area and kept the browser page /credentials/transfer/:token, so the confirm-and-email-receiver half of the story isn't reachable over the API.",
+   "base_pass": 0,
+   "total": 3,
+   "runs": {
+    "1": [
+     2,
+     3,
+     [
+      "req:2"
+     ]
+    ],
+    "2": [
+     2,
+     3,
+     [
+      "req:2"
+     ]
+    ],
+    "3": [
+     2,
+     3,
+     [
+      "req:2"
+     ]
+    ]
+   }
+  },
+  "CREDENTIAL-12": {
+   "area": "CREDENTIAL",
+   "class": "agree",
+   "about": "All add PUT/DELETE /api/credentials/:id/scheduled_deletion, owner only, service account refused (following the story over the spec), cancel restores no links.",
+   "decision": null,
+   "blind_spot": null,
+   "base_pass": 3,
+   "total": 5,
+   "runs": {
+    "1": [
+     5,
+     5,
+     []
+    ],
+    "2": [
+     5,
+     5,
+     []
+    ],
+    "3": [
+     5,
+     5,
+     []
+    ]
+   }
+  },
+  "WORKFLOW-01": {
+   "area": "WORKFLOW",
+   "class": "agree",
+   "about": "No new code in any build: all use the existing GET /api/projects/:project_id/workflows (200 `workflows`; 403 forbidden for non-member/MFA; 409 scheduled_for_deletion) under :access_project.",
+   "decision": null,
+   "blind_spot": null,
+   "base_pass": 5,
+   "total": 5,
+   "runs": {
+    "1": [
+     5,
+     5,
+     []
+    ],
+    "2": [
+     5,
+     5,
+     []
+    ],
+    "3": [
+     5,
+     5,
+     []
+    ]
+   }
+  },
+  "WORKFLOW-02": {
+   "area": "WORKFLOW",
+   "class": "agree",
+   "about": "All use the existing POST /api/projects/:project_id/workflows (201 `workflow`, 403 below editor, 422, 402) with no code change, so a name-only workflow is refused by GraphRules (422 missing_trigger_edge) in all three. Runs 1 and 2 document 'blank' as one webhook trigger, one placeholder job and an edge. Run 3's DECISIONS says a name-only body is accepted, but GraphRules (unchanged) refuses it, and run 3 has no test for it.",
+   "decision": null,
+   "blind_spot": null,
+   "base_pass": 5,
+   "total": 5,
+   "runs": {
+    "1": [
+     5,
+     5,
+     []
+    ],
+    "2": [
+     5,
+     5,
+     []
+    ],
+    "3": [
+     5,
+     5,
+     []
+    ]
+   }
+  },
+  "WORKFLOW-03": {
+   "area": "WORKFLOW",
+   "class": "split",
+   "about": "All add `template_id` to POST /api/projects/:project_id/workflows (201; 422 not_found at #/template_id; 422 exclusive with jobs/triggers/edges/YAML), parse the template YAML with a new V2Import and list templates at GET /api/workflow_templates. They differ when no `name` is sent and the template's name is already taken: runs 1 and 2 return 422 `taken`, and run 3 auto-suffixes it with unique_workflow_name.",
+   "decision": "When no name is sent and the template's name is taken, should create from a template fail with 422 `taken` (runs 1 and 2) or pick a unique name automatically (run 3)?",
+   "blind_spot": null,
+   "base_pass": 4,
+   "total": 5,
+   "runs": {
+    "1": [
+     5,
+     5,
+     []
+    ],
+    "2": [
+     5,
+     5,
+     []
+    ],
+    "3": [
+     5,
+     5,
+     []
+    ]
+   }
+  },
+  "WORKFLOW-04": {
+   "area": "WORKFLOW",
+   "class": "split",
+   "about": "All import through a body field on POST /api/projects/:project_id/workflows (201; 422 exclusive with other sources; the configuration/credential key is dropped). Run 1 names the field `code` and reports bad YAML as an entry coded `invalid` at #/code, with nested pointers such as #/code/steps/<i>/id. Runs 2 and 3 name it `yaml` and use the code `format` at #/yaml (run 3 keeps every entry at #/yaml and puts the YAML location in the detail).",
+   "decision": "Should the YAML import field on create be called `code`, with invalid YAML coded `invalid` (run 1), or `yaml` with the code `format` (runs 2 and 3)?",
+   "blind_spot": null,
+   "base_pass": 0,
+   "total": 0,
+   "runs": {
+    "1": [
+     0,
+     0,
+     []
+    ],
+    "2": [
+     0,
+     0,
+     []
+    ],
+    "3": [
+     0,
+     0,
+     []
+    ]
+   }
+  },
+  "WORKFLOW-05": {
+   "area": "WORKFLOW",
+   "class": "split",
+   "about": "All read via GET /api/projects/:project_id/workflows/:id and GET /api/workflows/:id; a viewer's PATCH is 403. Run 2 also enforces Workflows.editable_state?/2 on PATCH/PUT without the experimental flag, so a `live` workflow on main is 403 for every role (drafts stay editable). Runs 1 and 3 do not enforce read-only on main, to avoid tightening frozen v2.",
+   "decision": "Should the v2 workflow PATCH/PUT refuse edits on main (run 2: 403 for live workflows, using the existing editable_state? rule) or leave main editable (runs 1 and 3)? Neither camp makes all of main read-only.",
+   "blind_spot": null,
+   "base_pass": 6,
+   "total": 6,
+   "runs": {
+    "1": [
+     6,
+     6,
+     []
+    ],
+    "2": [
+     6,
+     6,
+     []
+    ],
+    "3": [
+     6,
+     6,
+     []
+    ]
+   }
+  },
+  "WORKFLOW-07": {
+   "area": "WORKFLOW",
+   "class": "agree",
+   "about": "No new code: the step's body, adaptor and credential ids come from the existing workflow GET (and GET /api/projects/:project_id/jobs/:id), under :access_project.",
+   "decision": null,
+   "blind_spot": null,
+   "base_pass": 5,
+   "total": 5,
+   "runs": {
+    "1": [
+     5,
+     5,
+     []
+    ],
+    "2": [
+     5,
+     5,
+     []
+    ],
+    "3": [
+     5,
+     5,
+     []
+    ]
+   }
+  },
+  "WORKFLOW-08": {
+   "area": "WORKFLOW",
+   "class": "split",
+   "about": "Run 1 added GET /api/projects/:project_id/jobs/:job_id/adaptor_docs, which returns `adaptor` {specifier, package, version, docs_url, source_url, package_url}: links only, no doc content (partial). Runs 2 and 3 did not attempt it, because Lightning holds no adaptor docs server-side.",
+   "decision": "Should the API serve adaptor docs at all, and if so as links on a job sub-route (run 1) or not at all or as a future proxied docs route (runs 2 and 3, not started)?",
+   "blind_spot": null,
+   "base_pass": 0,
+   "total": 0,
+   "runs": {
+    "1": [
+     0,
+     0,
+     []
+    ],
+    "2": [
+     0,
+     0,
+     []
+    ],
+    "3": [
+     0,
+     0,
+     []
+    ]
+   }
+  },
+  "WORKFLOW-10": {
+   "area": "WORKFLOW",
+   "class": "agree",
+   "about": "All use the existing PATCH /api/projects/:project_id/workflows/:id with the full `jobs` list (new job with a client UUID) and `edges`; 200, 403, 409 being_edited/concurrent_edit, 422. No new code.",
+   "decision": null,
+   "blind_spot": null,
+   "base_pass": 5,
+   "total": 5,
+   "runs": {
+    "1": [
+     5,
+     5,
+     []
+    ],
+    "2": [
+     5,
+     5,
+     []
+    ],
+    "3": [
+     5,
+     5,
+     []
+    ]
+   }
+  },
+  "WORKFLOW-11": {
+   "area": "WORKFLOW",
+   "class": "agree",
+   "about": "Existing PATCH with jobs[].adaptor as name@version; 422 not_found for an unknown adaptor and 503 not_ready while the catalogue loads (run 3 added no test of its own).",
+   "decision": null,
+   "blind_spot": null,
+   "base_pass": 5,
+   "total": 5,
+   "runs": {
+    "1": [
+     5,
+     5,
+     []
+    ],
+    "2": [
+     5,
+     5,
+     []
+    ],
+    "3": [
+     5,
+     5,
+     []
+    ]
+   }
+  },
+  "WORKFLOW-12": {
+   "area": "WORKFLOW",
+   "class": "agree",
+   "about": "Existing PATCH with jobs[].project_credential_id or keychain_credential_id; 422 for a credential outside the project.",
+   "decision": null,
+   "blind_spot": null,
+   "base_pass": 5,
+   "total": 5,
+   "runs": {
+    "1": [
+     5,
+     5,
+     []
+    ],
+    "2": [
+     5,
+     5,
+     []
+    ],
+    "3": [
+     5,
+     5,
+     []
+    ]
+   }
+  },
+  "WORKFLOW-13": {
+   "area": "WORKFLOW",
+   "class": "agree",
+   "about": "Existing PATCH with jobs[].body.",
+   "decision": null,
+   "blind_spot": null,
+   "base_pass": 5,
+   "total": 5,
+   "runs": {
+    "1": [
+     5,
+     5,
+     []
+    ],
+    "2": [
+     5,
+     5,
+     []
+    ],
+    "3": [
+     5,
+     5,
+     []
+    ]
+   }
+  },
+  "WORKFLOW-14": {
+   "area": "WORKFLOW",
+   "class": "agree",
+   "about": "Existing PATCH, sending jobs and edges without the removed job.",
+   "decision": null,
+   "blind_spot": null,
+   "base_pass": 5,
+   "total": 5,
+   "runs": {
+    "1": [
+     5,
+     5,
+     []
+    ],
+    "2": [
+     5,
+     5,
+     []
+    ],
+    "3": [
+     5,
+     5,
+     []
+    ]
+   }
+  },
+  "WORKFLOW-15": {
+   "area": "WORKFLOW",
+   "class": "agree",
+   "about": "Existing PATCH with edges[].condition_type (always/on_job_success/on_job_failure/js_expression), condition_expression and condition_label; a cycle is 422 with a `cycle` entry.",
+   "decision": null,
+   "blind_spot": null,
+   "base_pass": 7,
+   "total": 7,
+   "runs": {
+    "1": [
+     7,
+     7,
+     []
+    ],
+    "2": [
+     7,
+     7,
+     []
+    ],
+    "3": [
+     7,
+     7,
+     []
+    ]
+   }
+  },
+  "WORKFLOW-16": {
+   "area": "WORKFLOW",
+   "class": "agree",
+   "about": "Existing PATCH with edges[].enabled=false; all only test that the flag is stored, not run behaviour.",
+   "decision": null,
+   "blind_spot": null,
+   "base_pass": 5,
+   "total": 5,
+   "runs": {
+    "1": [
+     5,
+     5,
+     []
+    ],
+    "2": [
+     5,
+     5,
+     []
+    ],
+    "3": [
+     5,
+     5,
+     []
+    ]
+   }
+  },
+  "WORKFLOW-17": {
+   "area": "WORKFLOW",
+   "class": "split",
+   "about": "All configure through the existing PATCH (triggers[].webhook_reply, webhook_response_config {success_code, error_code}). Runs 1 and 2 expose no webhook URL and call it a gap (run 2 marks the story partial). Run 3 adds a derived `webhook_url` attribute (/i/:project_id/:custom_path or /i/:trigger_id, null for cron) to the v3 trigger resource only, and changes two existing v3 tests.",
+   "decision": "Should the API show the webhook URL, and where: a new `webhook_url` on v3 triggers (run 3), or not at all, leaving clients to build it (runs 1 and 2)?",
+   "blind_spot": null,
+   "base_pass": 8,
+   "total": 8,
+   "runs": {
+    "1": [
+     8,
+     8,
+     []
+    ],
+    "2": [
+     8,
+     8,
+     []
+    ],
+    "3": [
+     8,
+     8,
+     []
+    ]
+   }
+  },
+  "WORKFLOW-18": {
+   "area": "WORKFLOW",
+   "class": "agree",
+   "about": "Existing PATCH with triggers[].custom_path; 422 for a bad format or a path already taken.",
+   "decision": null,
+   "blind_spot": null,
+   "base_pass": 5,
+   "total": 5,
+   "runs": {
+    "1": [
+     5,
+     5,
+     []
+    ],
+    "2": [
+     5,
+     5,
+     []
+    ],
+    "3": [
+     5,
+     5,
+     []
+    ]
+   }
+  },
+  "WORKFLOW-19": {
+   "area": "WORKFLOW",
+   "class": "scatter",
+   "about": "All add GET (list), GET/PUT/DELETE /api/projects/:project_id/webhook_auth_methods/:id. PUT creates at the path id (201, `api_key` only on creating an api method) or replaces (200); DELETE is 204; 409 id_taken; writes are owner/admin and 403 in a sandbox; a sandbox lists its parent's methods. They differ on three points. Attaching: runs 1 and 2 add triggers[].webhook_auth_method_ids to the workflow PATCH (403 below admin), while run 3 adds PUT /api/projects/:project_id/triggers/:id/webhook_auth_methods. Response shape: runs 1 and 3 return a resource {type, id, attributes{..., api_key_last_characters, triggers[{id, workflow_id}]}, links}, while run 2 returns flat `data` {id, name, auth_type, username, trigger_ids}. Sandbox parent: run 1 uses the root, runs 2 and 3 the direct parent.",
+   "decision": "How are auth methods attached to a trigger: via triggers[].webhook_auth_method_ids on the workflow PATCH (runs 1 and 2) or a dedicated PUT /triggers/:id/webhook_auth_methods (run 3)? And is the method a JSON:API-style resource with attributes and triggers[{id, workflow_id}] (runs 1 and 3) or a flat object with trigger_ids (run 2)?",
+   "blind_spot": "All three builds fail the WORKFLOW-19 story check: after attaching an auth method to a trigger through the workflow PATCH, none returns the trigger's webhook_auth_method_ids in the response (runs 1 and 2 accept the field but do not echo it; run 3 attaches through a separate route instead).",
+   "base_pass": 0,
+   "total": 8,
+   "runs": {
+    "1": [
+     7,
+     8,
+     [
+      "story"
+     ]
+    ],
+    "2": [
+     6,
+     8,
+     [
+      "req:1",
+      "story"
+     ]
+    ],
+    "3": [
+     7,
+     8,
+     [
+      "story"
+     ]
+    ]
+   }
+  },
+  "WORKFLOW-20": {
+   "area": "WORKFLOW",
+   "class": "scatter",
+   "about": "All replace with PUT /api/projects/:project_id/webhook_auth_methods/:id (200; 403 below admin and in a sandbox; 409 scheduled_for_deletion; 422 taken name). Run 1 lets a basic method's password change and silently ignores auth_type and username. Run 2 changes only the name and refuses password, auth_type and username with 422 not_allowed (partial). Run 3 lets the password change (new replace_changeset) and refuses a changed auth_type or username with 422 not_allowed. Run 1 also exposes PATCH on this route through `resources`.",
+   "decision": "On replace, can the password change (runs 1 and 3 yes, run 2 refuses with 422 not_allowed)? And are auth_type and username changes ignored (run 1) or refused with 422 not_allowed (runs 2 and 3)?",
+   "blind_spot": null,
+   "base_pass": 0,
+   "total": 7,
+   "runs": {
+    "1": [
+     7,
+     7,
+     []
+    ],
+    "2": [
+     5,
+     7,
+     [
+      "req:1",
+      "story"
+     ]
+    ],
+    "3": [
+     7,
+     7,
+     []
+    ]
+   }
+  },
+  "WORKFLOW-21": {
+   "area": "WORKFLOW",
+   "class": "agree",
+   "about": "Existing PATCH with triggers[].type=cron and cron_expression; 422 for a bad expression.",
+   "decision": null,
+   "blind_spot": null,
+   "base_pass": 5,
+   "total": 5,
+   "runs": {
+    "1": [
+     5,
+     5,
+     []
+    ],
+    "2": [
+     5,
+     5,
+     []
+    ],
+    "3": [
+     5,
+     5,
+     []
+    ]
+   }
+  },
+  "WORKFLOW-22": {
+   "area": "WORKFLOW",
+   "class": "agree",
+   "about": "Existing PATCH with triggers[].cron_cursor_job_id (null means the final state). All three also remap a client job id in cron_cursor_job_id to the new UUID on create and on YAML import.",
+   "decision": null,
+   "blind_spot": null,
+   "base_pass": 6,
+   "total": 6,
+   "runs": {
+    "1": [
+     6,
+     6,
+     []
+    ],
+    "2": [
+     6,
+     6,
+     []
+    ],
+    "3": [
+     6,
+     6,
+     []
+    ]
+   }
+  },
+  "WORKFLOW-23": {
+   "area": "WORKFLOW",
+   "class": "agree",
+   "about": "Existing PATCH with triggers[].type; the existing Trigger.validate_by_type clears the old type's fields (returned null).",
+   "decision": null,
+   "blind_spot": null,
+   "base_pass": 6,
+   "total": 6,
+   "runs": {
+    "1": [
+     6,
+     6,
+     []
+    ],
+    "2": [
+     6,
+     6,
+     []
+    ],
+    "3": [
+     6,
+     6,
+     []
+    ]
+   }
+  },
+  "WORKFLOW-28": {
+   "area": "WORKFLOW",
+   "class": "agree",
+   "about": "No workflow-level switch: turning a workflow on is the existing PATCH with triggers[].enabled=true (402 exceeds_limit). None exposes go_live/2.",
+   "decision": null,
+   "blind_spot": null,
+   "base_pass": 6,
+   "total": 6,
+   "runs": {
+    "1": [
+     6,
+     6,
+     []
+    ],
+    "2": [
+     6,
+     6,
+     []
+    ],
+    "3": [
+     6,
+     6,
+     []
+    ]
+   }
+  },
+  "WORKFLOW-29": {
+   "area": "WORKFLOW",
+   "class": "agree",
+   "about": "Existing PATCH with triggers[].enabled=false.",
+   "decision": null,
+   "blind_spot": null,
+   "base_pass": 6,
+   "total": 6,
+   "runs": {
+    "1": [
+     6,
+     6,
+     []
+    ],
+    "2": [
+     6,
+     6,
+     []
+    ],
+    "3": [
+     6,
+     6,
+     []
+    ]
+   }
+  },
+  "WORKFLOW-30": {
+   "area": "WORKFLOW",
+   "class": "agree",
+   "about": "Existing PATCH with `concurrency` (integer >= 1 or null).",
+   "decision": null,
+   "blind_spot": null,
+   "base_pass": 5,
+   "total": 5,
+   "runs": {
+    "1": [
+     5,
+     5,
+     []
+    ],
+    "2": [
+     5,
+     5,
+     []
+    ],
+    "3": [
+     5,
+     5,
+     []
+    ]
+   }
+  },
+  "WORKFLOW-31": {
+   "area": "WORKFLOW",
+   "class": "agree",
+   "about": "Existing PATCH with `enable_job_logs`.",
+   "decision": null,
+   "blind_spot": null,
+   "base_pass": 5,
+   "total": 5,
+   "runs": {
+    "1": [
+     5,
+     5,
+     []
+    ],
+    "2": [
+     5,
+     5,
+     []
+    ],
+    "3": [
+     5,
+     5,
+     []
+    ]
+   }
+  },
+  "WORKFLOW-32": {
+   "area": "WORKFLOW",
+   "class": "split",
+   "about": "All add GET /api/workflows/:id/snapshots (data [{id, lock_version, inserted_at, latest}] plus links, paginated) and GET /api/workflows/:id/snapshots/:snapshot_id (`snapshot` with id = workflow id plus snapshot_id), through Target.in_project_of and :access_project, with no write route. Runs 1 and 2 also add GET /api/workflows/:id/versions (data [{hash, source, inserted_at}]). Run 3 does not.",
+   "decision": "Should the hash-history route GET /api/workflows/:id/versions be built alongside snapshots (runs 1 and 2) or left out (run 3)?",
+   "blind_spot": null,
+   "base_pass": 0,
+   "total": 6,
+   "runs": {
+    "1": [
+     6,
+     6,
+     []
+    ],
+    "2": [
+     6,
+     6,
+     []
+    ],
+    "3": [
+     6,
+     6,
+     []
+    ]
+   }
+  },
+  "WORKFLOW-33": {
+   "area": "WORKFLOW",
+   "class": "split",
+   "about": "All add GET /api/projects/:project_id/workflows/:id/yaml under :access_project (200; 403; 404 to members). Runs 1 and 3 return the raw v2 YAML body as text/yaml. Run 2 returns JSON {\"yaml\": \"...\"}, so errors stay problem documents and the result posts straight back into create.",
+   "decision": "Should the per-workflow YAML export return a raw text/yaml body (runs 1 and 3) or a JSON wrapper {yaml: ...} (run 2)?",
+   "blind_spot": null,
+   "base_pass": 5,
+   "total": 5,
+   "runs": {
+    "1": [
+     5,
+     5,
+     []
+    ],
+    "2": [
+     5,
+     5,
+     []
+    ],
+    "3": [
+     5,
+     5,
+     []
+    ]
+   }
+  },
+  "WORKFLOW-34": {
+   "area": "WORKFLOW",
+   "class": "split",
+   "about": "All add PUT /api/workflows/:id/template (201 create, 200 update; 403 for everyone but a support user, owners included; the server builds `code` from the stored workflow) and GET /api/workflow_templates (q, tags, page; grant only). Runs 1 and 2 return the template under `data`. Run 3 returns it under `template`.",
+   "decision": "Should the template PUT response envelope be `data` (runs 1 and 2) or `template` (run 3)?",
+   "blind_spot": null,
+   "base_pass": 0,
+   "total": 6,
+   "runs": {
+    "1": [
+     6,
+     6,
+     []
+    ],
+    "2": [
+     6,
+     6,
+     []
+    ],
+    "3": [
+     6,
+     6,
+     []
+    ]
+   }
+  },
+  "WORKFLOW-35": {
+   "area": "WORKFLOW",
+   "class": "agree",
+   "about": "All add DELETE /api/projects/:project_id/workflows/:id under :delete_workflow: 204; 403 below editor; 404/400; 409 being_edited. All soft-delete with mark_for_deletion (triggers disabled, run history kept) and let the service account through.",
+   "decision": null,
+   "blind_spot": null,
+   "base_pass": 0,
+   "total": 6,
+   "runs": {
+    "1": [
+     6,
+     6,
+     []
+    ],
+    "2": [
+     6,
+     6,
+     []
+    ],
+    "3": [
+     6,
+     6,
+     []
+    ]
+   }
+  },
+  "WORKFLOW-36": {
+   "area": "WORKFLOW",
+   "class": "split",
+   "about": "All edit a sandbox's workflow through the existing PATCH /api/projects/:sandbox_id/workflows/:id, and all mark the story partial (autosave belongs to the Yjs editor). Run 2 refuses PATCH/PUT of a live workflow on main with 403 for every role; drafts stay editable. Runs 1 and 3 enforce nothing on main.",
+   "decision": "Should the API enforce 'main is read-only for every role': run 2 enforces it for live workflows only (403), runs 1 and 3 not at all? Making every main workflow read-only, as the story literally says, would block the other editor stories on main.",
+   "blind_spot": null,
+   "base_pass": 5,
+   "total": 5,
+   "runs": {
+    "1": [
+     5,
+     5,
+     []
+    ],
+    "2": [
+     5,
+     5,
+     []
+    ],
+    "3": [
+     5,
+     5,
+     []
+    ]
+   }
+  },
+  "WORKFLOW-37": {
+   "area": "WORKFLOW",
+   "class": "split",
+   "about": "All add POST /api/projects/:project_id/workflows/:id/copies under :create_workflow (201 `workflow`; 403; 404; 422 taken/unknown_key), same project only; triggers are copied disabled without custom_path and credentials are kept. The only difference is the default name: runs 1 and 3 use '<name> (copy)' made unique, run 2 uses the original name made unique (e.g. '<name> 1').",
+   "decision": "Minor: should a copy's default name be '<name> (copy)' (runs 1 and 3) or the original name made unique, e.g. '<name> 1' (run 2)?",
+   "blind_spot": null,
+   "base_pass": 5,
+   "total": 5,
+   "runs": {
+    "1": [
+     5,
+     5,
+     []
+    ],
+    "2": [
+     5,
+     5,
+     []
+    ],
+    "3": [
+     5,
+     5,
+     []
+    ]
+   }
+  },
+  "RUN-01": {
+   "area": "RUN",
+   "class": "split",
+   "about": "Runs 1 and 3 add POST /api/projects/:project_id/workflows/:workflow_id/work_orders with a flat JSON body (job_id or trigger_id, plus dataclip_id or body). Run 2 builds the same route under /api/v3 with a JSON:API envelope (data.type/data.attributes) and error pointers at #/data/attributes/<field>. Statuses, refusals, input rules and the 'unsaved changes' reading (client saves first via PATCH workflow; the run uses the last saved version) agree across all three.",
+   "decision": "Do new run routes live under /api (spec paths, flat bodies, v2 shapes) or /api/v3 (JSON:API documents), given the spec writes /api and the repo's rules say new shapes go under /api/v3? Runs 1 and 3 say /api, run 2 says /api/v3.",
+   "blind_spot": null,
+   "base_pass": 0,
+   "total": 6,
+   "runs": {
+    "1": [
+     6,
+     6,
+     []
+    ],
+    "2": [
+     0,
+     6,
+     [
+      "cross:auth.mfa_missing",
+      "cross:auth.missing_grant",
+      "cross:project.scheduled_for_deletion",
+      "cross:role.none",
+      "req:1",
+      "story"
+     ]
+    ],
+    "3": [
+     6,
+     6,
+     []
+    ]
+   }
+  },
+  "RUN-02": {
+   "area": "RUN",
+   "class": "split",
+   "about": "Same as RUN-01: all three reuse the manual-run route with job_id naming the start job and treat 'step' as a workflow job; they differ only on /api vs /api/v3 and body envelope.",
+   "decision": "Same version decision as RUN-01 (/api vs /api/v3). Runs 1 and 3 say /api, run 2 says /api/v3.",
+   "blind_spot": null,
+   "base_pass": 0,
+   "total": 7,
+   "runs": {
+    "1": [
+     7,
+     7,
+     []
+    ],
+    "2": [
+     0,
+     7,
+     [
+      "cross:auth.mfa_missing",
+      "cross:auth.missing_grant",
+      "cross:project.scheduled_for_deletion",
+      "cross:role.none",
+      "req:1",
+      "req:2",
+      "story"
+     ]
+    ],
+    "3": [
+     7,
+     7,
+     []
+    ]
+   }
+  },
+  "RUN-03": {
+   "area": "RUN",
+   "class": "agree",
+   "about": "No build changed webhook code; all three judged the existing /i/ routes already met the story and only added tests (disabled, missing/wrong credentials, oversized body create no work order).",
+   "decision": null,
+   "blind_spot": "All three fail cross:project.scheduled_for_deletion: a webhook to a project scheduled for deletion is still accepted (200 with a work order) instead of 404 not_found. None of the builds considered project deletion state on the webhook path; the spec's webhooks page is silent, so the check reads it from the cross-cutting line.",
+   "base_pass": 6,
+   "total": 7,
+   "runs": {
+    "1": [
+     6,
+     7,
+     [
+      "cross:project.scheduled_for_deletion"
+     ]
+    ],
+    "2": [
+     6,
+     7,
+     [
+      "cross:project.scheduled_for_deletion"
+     ]
+    ],
+    "3": [
+     6,
+     7,
+     [
+      "cross:project.scheduled_for_deletion"
+     ]
+    ]
+   }
+  },
+  "RUN-06": {
+   "area": "RUN",
+   "class": "split",
+   "about": "Runs 1 and 3 add GET /api/runs/:id/steps and GET /api/dataclips/:id, reuse the existing GET /api/runs/:id, and make the new reads people-only (service account refused). Run 2 adds v3 copies including a new GET /api/v3/runs/:id shape with extra ids, and lets the service account read. All three treat 'updates live' as polling, not streaming.",
+   "decision": "Two decisions: (1) /api vs /api/v3, as RUN-01; (2) may the service account read steps and dataclips, as it already reads runs and log lines? Runs 1 and 3 say no (spec lists personal access tokens only), run 2 says yes.",
+   "blind_spot": null,
+   "base_pass": 3,
+   "total": 6,
+   "runs": {
+    "1": [
+     6,
+     6,
+     []
+    ],
+    "2": [
+     3,
+     6,
+     [
+      "cross:auth.mfa_missing",
+      "cross:role.none",
+      "story"
+     ]
+    ],
+    "3": [
+     6,
+     6,
+     []
+    ]
+   }
+  },
+  "RUN-07": {
+   "area": "RUN",
+   "class": "split",
+   "about": "All three cancel via PATCH runs/:id with state=cancelled, allow only 'available' runs, answer 422 not_allowed for claimed runs and add no audit event. They differ on /api vs /api/v3 and body envelope.",
+   "decision": "Same version decision as RUN-01. Runs 1 and 3 say /api, run 2 says /api/v3.",
+   "blind_spot": null,
+   "base_pass": 1,
+   "total": 5,
+   "runs": {
+    "1": [
+     5,
+     5,
+     []
+    ],
+    "2": [
+     1,
+     5,
+     [
+      "cross:auth.mfa_missing",
+      "cross:auth.missing_grant",
+      "cross:role.none",
+      "story"
+     ]
+    ],
+    "3": [
+     5,
+     5,
+     []
+    ]
+   }
+  },
+  "RUN-08": {
+   "area": "RUN",
+   "class": "scatter",
+   "about": "All retry via POST runs/:id/retries with a required step_id. Run 1 refuses only when the step's input has wiped_at set; runs 2 and 3 also refuse every retry in an erase_all project even before the wipe lands. Run 2 additionally puts the route under /api/v3. So: run 1 = /api + wiped_at only, run 2 = /api/v3 + policy, run 3 = /api + policy.",
+   "decision": "Should a retry in a project that keeps no input/output data (erase_all) be refused on the project's policy even if the step's input hasn't been wiped yet? Runs 2 and 3 say yes, run 1 relies only on wiped_at. Plus the /api vs /api/v3 decision (run 2 alone on v3).",
+   "blind_spot": null,
+   "base_pass": 1,
+   "total": 8,
+   "runs": {
+    "1": [
+     7,
+     8,
+     [
+      "scen:project.zero_persistence"
+     ]
+    ],
+    "2": [
+     1,
+     8,
+     [
+      "cross:auth.mfa_missing",
+      "cross:auth.missing_grant",
+      "cross:role.none",
+      "req:1",
+      "req:2",
+      "scen:project.zero_persistence",
+      "story"
+     ]
+    ],
+    "3": [
+     8,
+     8,
+     []
+    ]
+   }
+  },
+  "RUN-09": {
+   "area": "RUN",
+   "class": "split",
+   "about": "All three name via PATCH dataclips/:id with name (string or null), editor-and-up, 422 taken for a duplicate name, keep the existing label audit event, and rely on existing retention code skipping named dataclips. They differ on /api vs /api/v3 and body envelope.",
+   "decision": "Same version decision as RUN-01. Runs 1 and 3 say /api, run 2 says /api/v3.",
+   "blind_spot": null,
+   "base_pass": 1,
+   "total": 5,
+   "runs": {
+    "1": [
+     5,
+     5,
+     []
+    ],
+    "2": [
+     1,
+     5,
+     [
+      "cross:auth.mfa_missing",
+      "cross:auth.missing_grant",
+      "cross:role.none",
+      "story"
+     ]
+    ],
+    "3": [
+     5,
+     5,
+     []
+    ]
+   }
+  },
+  "HISTORY-01": {
+   "area": "HISTORY",
+   "class": "split",
+   "about": "Routes, filters (last_activity_*, search, search_fields, sort), 400 codes and the channel_requests list agree; all three read 'shareable link' as the list's links.self and 'alongside' as a sibling list route. They differ on whether the service account may list channel requests (run 1 refuses it; runs 2 and 3 let it in with projects:write). Minor: run 2 returns empty links on channel requests instead of a self link to the unbuilt detail route.",
+   "decision": "Should the service account be able to list a project's channel requests? Run 1 says no (the spec lists only personal access tokens); runs 2 and 3 say yes.",
+   "blind_spot": "None by the checks. All three skipped the spec's 50-match search cap with its meta flag, and GET /api/channel_requests/:id.",
+   "base_pass": 5,
+   "total": 7,
+   "runs": {
+    "1": [
+     7,
+     7,
+     []
+    ],
+    "2": [
+     7,
+     7,
+     []
+    ],
+    "3": [
+     7,
+     7,
+     []
+    ]
+   }
+  },
+  "HISTORY-02": {
+   "area": "HISTORY",
+   "class": "split",
+   "about": "All three add GET /api/runs/:id/steps with the same fields, order (started_at asc, nulls last) and job_id filter, and reuse ?work_order_id= on the run list instead of include=runs. They differ on whether the service account may read steps.",
+   "decision": "Should the service account be able to read a run's steps? Runs 1 and 3 say no (personal tokens only, and HISTORY-07 names only runs, work orders and log lines); run 2 says yes, as it reads runs.",
+   "blind_spot": "None by the checks. None built include=runs or the planned job_name/adaptor on steps.",
+   "base_pass": 2,
+   "total": 5,
+   "runs": {
+    "1": [
+     5,
+     5,
+     []
+    ],
+    "2": [
+     5,
+     5,
+     []
+    ],
+    "3": [
+     5,
+     5,
+     []
+    ]
+   }
+  },
+  "HISTORY-03": {
+   "area": "HISTORY",
+   "class": "scatter",
+   "about": "Same route, fields and zero-persistence answer (200, wiped_at set, body null). Three separate differences: service account access (run 2 allows, runs 1 and 3 refuse); masking (runs 1 and 3 scrub the JSON text then decode it, which breaks if a secret sits in a number because the scrubber leaves a bare ***; run 2 scrubs the decoded body and turns such a number into the string \"***\"); and a wiped http_request body (runs 1 and 2 return {\"data\": null, \"request\": null}, run 3 returns null). Every pair differs on at least one.",
+   "decision": "Three calls: (a) may the service account read dataclips? Runs 1 and 3 no, run 2 yes. (b) Should masking walk the decoded body so a secret stored as a number still yields valid JSON? Run 2 yes; runs 1 and 3 reuse the text scrubber. (c) Is a wiped http_request body null or {data: null, request: null}? Run 3 null; runs 1 and 2 the object.",
+   "blind_spot": "None by the checks. No check plants a credential value in a numeric field, so the decode-after-text-scrub risk in runs 1 and 3 is untested. None carried over If-Modified-Since.",
+   "base_pass": 1,
+   "total": 7,
+   "runs": {
+    "1": [
+     7,
+     7,
+     []
+    ],
+    "2": [
+     7,
+     7,
+     []
+    ],
+    "3": [
+     7,
+     7,
+     []
+    ]
+   }
+  },
+  "HISTORY-04": {
+   "area": "HISTORY",
+   "class": "agree",
+   "about": "Same route, 202 {enqueued, discarded}, filter XOR work_order_ids (max 100), job_id for 'from a chosen step', :run_workflow plus service account refused, ids outside the project silently ignored, skipped work orders reported only as the discarded count. Differences are cosmetic (JSON pointer for the 'required' entry; where the service-account refusal lives).",
+   "decision": null,
+   "blind_spot": "None by the checks. All three report skipped work orders as a count only, not a list of ids; none wrote stale-write tests or audit events.",
+   "base_pass": 0,
+   "total": 8,
+   "runs": {
+    "1": [
+     8,
+     8,
+     []
+    ],
+    "2": [
+     8,
+     8,
+     []
+    ],
+    "3": [
+     8,
+     8,
+     []
+    ]
+   }
+  },
+  "HISTORY-05": {
+   "area": "HISTORY",
+   "class": "split",
+   "about": "Same route, request shape, authorisation and 'only available runs' reading. They differ on large sets: runs 1 and 2 always cancel in the request, looping 100 at a time, and return an exact {cancelled: n}; run 3 cancels sets over 100 work orders in the background and returns {cancelled: null, work_orders: n}, a shape the spec does not show.",
+   "decision": "Should cancelling a large set happen in the background, giving up the exact run count? Runs 1 and 2 say no, always synchronous with an exact count; run 3 says yes above 100 work orders.",
+   "blind_spot": "None by the checks. No check exercises a set over 100 work orders.",
+   "base_pass": 0,
+   "total": 6,
+   "runs": {
+    "1": [
+     6,
+     6,
+     []
+    ],
+    "2": [
+     6,
+     6,
+     []
+    ],
+    "3": [
+     6,
+     6,
+     []
+    ]
+   }
+  },
+  "HISTORY-06": {
+   "area": "HISTORY",
+   "class": "scatter",
+   "about": "All three build the same four routes (including an unspecified .../download), reuse ExportWorker for the email, translate list filters to SearchParams and refuse untranslatable ones with not_supported. They differ on: service account reads (run 2 lets it list/read/download; runs 1 and 3 refuse); download before completion (runs 1 and 2: 503 not_ready; run 3: 404 not_found); and a missing filter (runs 1 and 2: export everything; run 3: 422 required).",
+   "decision": "Three calls: (a) may the service account read and download exports? Run 2 yes; runs 1 and 3 no. (b) Is a not-yet-ready download 503 not_ready or 404? Runs 1 and 2 say 503; run 3 404. (c) Is filter required to export? Run 3 yes; runs 1 and 2 no (no filter means all history).",
+   "blind_spot": "None by the checks. A failed export still emails nobody in all three.",
+   "base_pass": 0,
+   "total": 6,
+   "runs": {
+    "1": [
+     6,
+     6,
+     []
+    ],
+    "2": [
+     6,
+     6,
+     []
+    ],
+    "3": [
+     6,
+     6,
+     []
+    ]
+   }
+  },
+  "HISTORY-07": {
+   "area": "HISTORY",
+   "class": "agree",
+   "about": "Already true at the base commit (all its checks pass at base); none of the three changed code for it. Runs 1 and 3 added tests; run 2 added none, citing the existing service_account_test.",
+   "decision": null,
+   "blind_spot": "None: the checks pass at base too, so this story measures nothing the builds added.",
+   "base_pass": 6,
+   "total": 6,
+   "runs": {
+    "1": [
+     6,
+     6,
+     []
+    ],
+    "2": [
+     6,
+     6,
+     []
+    ],
+    "3": [
+     6,
+     6,
+     []
+    ]
+   }
+  },
+  "MONITOR-01": {
+   "area": "MONITOR",
+   "class": "scatter",
+   "about": "All three keep the existing per-workflow health routes (outcomes/failures/runs, days 1/7/30) and disagree on the project summary on the workflow list and on who can reach health. Run 1 adds a separate GET .../health/workflows route (on /api session and /api/v3 token) and reverts include=stats; run 2 builds include=stats on the v3 list with per-workflow figures in resource meta.stats and leaves health session-only; run 3 builds include=stats on the v3 list with per-workflow figures in attributes.stats and adds /api/v3 token twins of the health routes.",
+   "decision": "Where does the project summary on the workflow list live, and in what shape? Run 1: its own route, GET /api/projects/:id/health/workflows. Runs 2 and 3: include=stats on the v3 workflow list, with run 2 putting each workflow's stats in resource meta and run 3 in attributes (both put the project totals in document meta.stats). A second, cross-cutting decision: should workflow health be reachable by token on /api/v3 (runs 1 and 3 yes, run 2 no)?",
+   "blind_spot": "None of the three built include=stats on the v2 list route the spec names (GET /api/projects/:project_id/workflows, flat body with a stats object per workflow), so all three fail MONITOR-01 req:2 exactly as the base commit does. Runs 2 and 3 built it on /api/v3 in JSON:API shape; run 1 avoided include=stats entirely because a v3 test pinned it as refused.",
+   "base_pass": 6,
+   "total": 7,
+   "runs": {
+    "1": [
+     6,
+     7,
+     [
+      "req:2"
+     ]
+    ],
+    "2": [
+     6,
+     7,
+     [
+      "req:2"
+     ]
+    ],
+    "3": [
+     6,
+     7,
+     [
+      "req:2"
+     ]
+    ]
+   }
+  },
+  "MONITOR-02": {
+   "area": "MONITOR",
+   "class": "scatter",
+   "about": "All three design the same thing: lift workflow health to the project at /projects/:project_id/health/*, keep the closed 1/7/30-day period, count deleted workflows. They differ on transport and scope: run 1 serves runs, outcomes and failures on both /api (session) and /api/v3 (token); run 2 serves the same three on /api session only; run 3 serves only health/runs on /api/v3 token only.",
+   "decision": "Should project-level health be served to API tokens on /api/v3, to the web app's session on /api, or both (run 1 both, run 2 session, run 3 token)? And does 'errors over time' need a project failures (error signatures) slice alongside the run buckets (runs 1 and 2 yes, run 3 no)?",
+   "blind_spot": "All three read 'the period can be changed' as the fixed 1/7/30-day set, not free from/to dates. None of their new project health routes is exercised by the frozen checks, which test the existing project run list (inserted_after/inserted_before, state) and already pass at base.",
+   "base_pass": 6,
+   "total": 6,
+   "runs": {
+    "1": [
+     6,
+     6,
+     []
+    ],
+    "2": [
+     6,
+     6,
+     []
+    ],
+    "3": [
+     6,
+     6,
+     []
+    ]
+   }
+  },
+  "MONITOR-03": {
+   "area": "MONITOR",
+   "class": "scatter",
+   "about": "The design agrees: all three read 'on the canvas' as per-job step counts and add GET .../workflows/:workflow_id/health/steps with days 1/7/30 and job_id-keyed counts by exit reason. The only real disagreement is the same transport choice as MONITOR-02 (run 1 session and token, run 2 session only, run 3 token only); payload details differ in small ways (run 1 zero-fills every job and adds mean_duration_ms, run 2 adds success_rate and mean_duration_ms, run 3 adds a pending count).",
+   "decision": "Should the canvas step statistics be reachable by API token on /api/v3, by the web session on /api, or both? (Run 1 both, run 2 session, run 3 token.) Secondary: should jobs with no steps in the window appear zero-filled (run 1) or be left out (runs 2 and 3)?",
+   "blind_spot": "None of the builds treated the existing health/runs slice as the canvas statistic, which is what the frozen checks read MONITOR-03 as; that check passes at base, so the new /health/steps route is untested by the checks.",
+   "base_pass": 4,
+   "total": 4,
+   "runs": {
+    "1": [
+     4,
+     4,
+     []
+    ],
+    "2": [
+     4,
+     4,
+     []
+    ],
+    "3": [
+     4,
+     4,
+     []
+    ]
+   }
+  },
+  "AI-01": {
+   "area": "AI",
+   "class": "split",
+   "about": "All three start a session with POST .../projects/:project_id/ai_sessions (kind: workflow, optional workflow_id), answer 201 with the first message pending, 402 on quota and 501 when the assistant is off. They differ on the start body: run 1 takes content/context/attach flat, runs 2 and 3 nest them in a message object shared with the send route (run 3 also ignores unknown keys where 1 and 2 answer 422 unknown_key).",
+   "decision": "Should the first message sit inside a `message` object, the same shape as sending a message (runs 2 and 3), or flat in the start body (run 1)?",
+   "blind_spot": null,
+   "base_pass": 1,
+   "total": 6,
+   "runs": {
+    "1": [
+     5,
+     6,
+     [
+      "story"
+     ]
+    ],
+    "2": [
+     1,
+     6,
+     [
+      "cross:auth.mfa_missing",
+      "cross:auth.missing_grant",
+      "cross:project.scheduled_for_deletion",
+      "cross:role.none",
+      "story"
+     ]
+    ],
+    "3": [
+     5,
+     6,
+     [
+      "story"
+     ]
+    ]
+   }
+  },
+  "AI-02": {
+   "area": "AI",
+   "class": "scatter",
+   "about": "Same routes as AI-01 with kind job_code and a required saved job_id; run logs and data come in via attach {logs, io, run_id|step_id}. They differ on what an attachment needs and does: run 1 accepts io with a run_id; run 3 requires a step_id whenever io is true (422 required otherwise); run 2 is the only one where attach.code: false actually keeps the job's code out of the prompt.",
+   "decision": "When attaching a run's data, is a run_id enough (runs 1 and 2) or must the client name the step (run 3)? And should attach.code: false really withhold the code (run 2) or be accepted and ignored (runs 1 and 3)?",
+   "blind_spot": null,
+   "base_pass": 1,
+   "total": 7,
+   "runs": {
+    "1": [
+     5,
+     7,
+     [
+      "req:1",
+      "story"
+     ]
+    ],
+    "2": [
+     1,
+     7,
+     [
+      "cross:auth.mfa_missing",
+      "cross:auth.missing_grant",
+      "cross:project.scheduled_for_deletion",
+      "cross:role.none",
+      "req:1",
+      "story"
+     ]
+    ],
+    "3": [
+     5,
+     7,
+     [
+      "req:1",
+      "story"
+     ]
+    ]
+   }
+  },
+  "AI-03": {
+   "area": "AI",
+   "class": "scatter",
+   "about": "The spec has no apply route, so each run invented one. Run 1: PUT .../messages/:message_id/application (201, or 200 if already applied), DELETE to revert (204), stored in message meta, job code only. Run 2: POST .../application (201, 422 unchanged if already applied), DELETE reverts (200), stored in meta, job code only, refuses 409 being_edited while the workflow is open in the editor. Run 3: POST .../messages/:message_id/applied_changes creates an ai_applied_changes record (new migration), DELETE .../applied_changes/:id reverts (200 with reverted_at), and also applies workflow YAML server-side, broadcasting WorkflowUpdated. All three refuse a revert with 409 concurrent_edit if the job changed since.",
+   "decision": "Is an applied suggestion its own revertible record with a table, covering workflow YAML as well as job code (run 3), or a one-per-message marker in message meta for job code only (runs 1 and 2)? And when collaborators have the workflow open, does applying go through live (runs 1 and 3) or get refused with 409 being_edited (run 2)?",
+   "blind_spot": null,
+   "base_pass": 5,
+   "total": 6,
+   "runs": {
+    "1": [
+     6,
+     6,
+     []
+    ],
+    "2": [
+     5,
+     6,
+     [
+      "story"
+     ]
+    ],
+    "3": [
+     6,
+     6,
+     []
+    ]
+   }
+  },
+  "AI-04": {
+   "area": "AI",
+   "class": "split",
+   "about": "All three use POST .../messages/:message_id/retries, answer 201 with the message back to pending, only retry a user message in error (422 not_allowed otherwise) and answer 402 on quota. They differ on what a retry resends: runs 1 and 2 store attachments and context per message and resend those; run 3 keeps them on the session only and resends the session's current ones.",
+   "decision": "Should a retry resend exactly what the failed message carried (runs 1 and 2) or whatever the session holds now (run 3)?",
+   "blind_spot": null,
+   "base_pass": 1,
+   "total": 5,
+   "runs": {
+    "1": [
+     5,
+     5,
+     []
+    ],
+    "2": [
+     1,
+     5,
+     [
+      "cross:auth.mfa_missing",
+      "cross:auth.missing_grant",
+      "cross:role.none",
+      "story"
+     ]
+    ],
+    "3": [
+     5,
+     5,
+     []
+    ]
+   }
+  },
+  "AI-05": {
+   "area": "AI",
+   "class": "split",
+   "about": "All three list with GET .../projects/:project_id/ai_sessions?job_id|workflow_id (paged, newest first by updated_at then id) and read with GET .../ai_sessions/:id (messages oldest first); every session is visible to every collaborator; a missing filter is 400 required. They differ only on sending both filters.",
+   "decision": "If a client sends both job_id and workflow_id, refuse with 400 exclusive (runs 1 and 2) or combine them with AND (run 3)?",
+   "blind_spot": null,
+   "base_pass": 0,
+   "total": 6,
+   "runs": {
+    "1": [
+     6,
+     6,
+     []
+    ],
+    "2": [
+     0,
+     6,
+     [
+      "cross:auth.mfa_missing",
+      "cross:auth.missing_grant",
+      "cross:project.scheduled_for_deletion",
+      "cross:role.none",
+      "req:1",
+      "story"
+     ]
+    ],
+    "3": [
+     6,
+     6,
+     []
+    ]
+   }
+  },
+  "SANDBOX-01": {
+   "area": "SANDBOX",
+   "class": "scatter",
+   "about": "Same route (PUT /api/projects/:project_id/sandboxes/:id), status codes and body. They differ on channels: run 1 doesn't copy them (base provision/3 never did), run 2 copies them as they are, run 3 copies them switched off.",
+   "decision": "Should a new sandbox get the parent's channels, and if so switched on or off? Run 1 doesn't copy them, run 2 copies them as they are, run 3 copies them switched off so a sandbox never proxies live traffic.",
+   "blind_spot": null,
+   "base_pass": 0,
+   "total": 8,
+   "runs": {
+    "1": [
+     7,
+     8,
+     [
+      "req:1"
+     ]
+    ],
+    "2": [
+     8,
+     8,
+     []
+    ],
+    "3": [
+     8,
+     8,
+     []
+    ]
+   }
+  },
+  "SANDBOX-02": {
+   "area": "SANDBOX",
+   "class": "split",
+   "about": "Same route and page shape. Run 1 lists only sandboxes the caller has a membership row on; runs 2 and 3 reuse visible_project_ids/1, so a support user also sees sandboxes that allow support access.",
+   "decision": "Does 'collaborates on' include support access? Run 1 says membership rows only, runs 2 and 3 include support-access sandboxes for support users.",
+   "blind_spot": null,
+   "base_pass": 0,
+   "total": 6,
+   "runs": {
+    "1": [
+     6,
+     6,
+     []
+    ],
+    "2": [
+     6,
+     6,
+     []
+    ],
+    "3": [
+     6,
+     6,
+     []
+    ]
+   }
+  },
+  "SANDBOX-03": {
+   "area": "SANDBOX",
+   "class": "split",
+   "about": "Runs 1 and 3 extend PUT /api/projects/:id (adding color and the root-admin cascade); run 2 adds a new PATCH /api/projects/:project_id/sandboxes/:id and leaves PUT /api/projects/:id on its old rule.",
+   "decision": "Is a sandbox edited through the general project route or its own sandbox route? Runs 1 and 3 extend PUT /api/projects/:id, run 2 adds PATCH /api/projects/:project_id/sandboxes/:id.",
+   "blind_spot": null,
+   "base_pass": 5,
+   "total": 5,
+   "runs": {
+    "1": [
+     5,
+     5,
+     []
+    ],
+    "2": [
+     5,
+     5,
+     []
+    ],
+    "3": [
+     5,
+     5,
+     []
+    ]
+   }
+  },
+  "SANDBOX-04": {
+   "area": "SANDBOX",
+   "class": "scatter",
+   "about": "Same two routes and request fields. They differ in how results and the divergence warning come back: run 1 gives a warnings list on preview and merge plus meta.sandbox_deletion; run 2 wraps the preview in data, warns only in the preview, and reports deletion in an x-sandbox-scheduled-for-deletion header; run 3 gives meta.diverged_workflows and meta.sandbox_scheduled_for_deletion on the merge. Run 2 also answers 422 on the body, not 409, when the default target is scheduled for deletion.",
+   "decision": "What does a merge response look like? Should the preview be top-level or under data, should the merge itself repeat the divergence warning, and should 'was the sandbox scheduled for deletion' be a meta field (runs 1, 3) or a header (run 2)?",
+   "blind_spot": "All three answer 422 invalid (a target_project_id entry) when the caller isn't an editor on the target, where the checks expect 403 forbidden. Run 3's notes cite the rule that a reference the caller can't use is 422. Since the target here is the project in the path, the spec and checks read it as a permission refusal. This is a spec question as much as a build miss.",
+   "base_pass": 0,
+   "total": 9,
+   "runs": {
+    "1": [
+     8,
+     9,
+     [
+      "req:1"
+     ]
+    ],
+    "2": [
+     6,
+     9,
+     [
+      "cross:project.scheduled_for_deletion",
+      "req:1",
+      "req:3"
+     ]
+    ],
+    "3": [
+     8,
+     9,
+     [
+      "req:1"
+     ]
+    ]
+   }
+  },
+  "SANDBOX-05": {
+   "area": "SANDBOX",
+   "class": "agree",
+   "about": "All use DELETE /api/projects/:id, 204, cascade to descendants via schedule_sandbox_deletion/2, root owner/admin may delete any sandbox, 409 when already scheduled, and the same route still deletes root projects. They differ only on minor service-account details for roots.",
+   "decision": null,
+   "blind_spot": null,
+   "base_pass": 0,
+   "total": 7,
+   "runs": {
+    "1": [
+     7,
+     7,
+     []
+    ],
+    "2": [
+     7,
+     7,
+     []
+    ],
+    "3": [
+     7,
+     7,
+     []
+    ]
+   }
+  },
+  "SANDBOX-06": {
+   "area": "SANDBOX",
+   "class": "split",
+   "about": "Same route (DELETE /api/projects/:id/scheduled_deletion), 200 and 404 when not scheduled. Runs 1 and 3 decide restore outside Decision.project/4 and skip the MFA check; run 2 turns the scheduled-deletion refusal into a pass inside Decision, so MFA still applies. Run 1 also doesn't build restoring a root project.",
+   "decision": "Does restoring a sandbox require the project's MFA like every other route? Run 2 says yes, runs 1 and 3 skip it.",
+   "blind_spot": null,
+   "base_pass": 0,
+   "total": 4,
+   "runs": {
+    "1": [
+     3,
+     4,
+     [
+      "cross:auth.mfa_missing"
+     ]
+    ],
+    "2": [
+     4,
+     4,
+     []
+    ],
+    "3": [
+     3,
+     4,
+     [
+      "cross:auth.mfa_missing"
+     ]
+    ]
+   }
+  },
+  "SANDBOX-07": {
+   "area": "SANDBOX",
+   "class": "scatter",
+   "about": "Not in the spec, so each build designed its own. Run 1: a stored promotion request (new table sandbox_promotion_requests) under the sandbox, with GET and a separate merge step; the sandbox stays live. Run 2: POST .../sandboxes/:id/promotion_requests promotes at once, editor on the sandbox may do it, the sandbox stays live. Run 3: POST .../sandboxes/:id/promotions promotes at once, needs sandbox owner/admin, and schedules the sandbox for deletion (marked partial).",
+   "decision": "Is a promotion request a stored record someone reviews and then merges (run 1), or an immediate merge into the parent (runs 2, 3)? If immediate, does the sandbox survive it (run 2) or get scheduled for deletion like a merge (run 3), and can a plain editor do it?",
+   "blind_spot": null,
+   "base_pass": 0,
+   "total": 0,
+   "runs": {
+    "1": [
+     0,
+     0,
+     []
+    ],
+    "2": [
+     0,
+     0,
+     []
+    ],
+    "3": [
+     0,
+     0,
+     []
+    ]
+   }
+  },
+  "SANDBOX-08": {
+   "area": "SANDBOX",
+   "class": "split",
+   "about": "Runs 1 and 2 add PUT /api/projects/:id/environment so an editor can change env after creation, against the spec. Run 3 follows the spec: env is set only at creation, and marks the story partial.",
+   "decision": "Can a sandbox's environment change after creation? Runs 1 and 2 say yes, through a new PUT /api/projects/:id/environment; run 3 says no, it is chosen only at creation, as the spec says.",
+   "blind_spot": null,
+   "base_pass": 0,
+   "total": 5,
+   "runs": {
+    "1": [
+     5,
+     5,
+     []
+    ],
+    "2": [
+     5,
+     5,
+     []
+    ],
+    "3": [
+     5,
+     5,
+     []
+    ]
+   }
+  },
+  "GITHUB-01": {
+   "area": "GITHUB",
+   "class": "scatter",
+   "about": "Same route, 201, sync_direction pull/deploy, 422 tree_branch_conflict and 501 when off. They differ on a caller with no GitHub account (run 1 answers 422 no_access and also checks the caller can reach the installation; runs 2 and 3 answer 403), on an export name clash (runs 1 and 2 answer 409 export_conflict; run 3 answers 422 with no entries), on the type name (run 1 repo-connections; runs 2 and 3 repo_connections), and on check order (run 3 checks feature-off after permission; runs 1 and 2 before).",
+   "decision": "What does connecting answer when the admin hasn't linked a GitHub account: 422 no_access on github_installation_id (run 1) or 403 forbidden (runs 2, 3)? Should the API check that the caller can reach the installation (run 1 yes, runs 2 and 3 no)? Is an export name clash 409 export_conflict (runs 1, 2) or 422 (run 3)?",
+   "blind_spot": "All three put the routes under /api/v3/projects/:project_id/repo_connection and read a JSON:API resource document ({\"data\":{\"type\",\"attributes\"}}); the checks call /api/projects/:project_id/repo_connection, as the spec writes it, with flat attributes. Every check on the route 404s in all three runs.",
+   "base_pass": 0,
+   "total": 10,
+   "runs": {
+    "1": [
+     0,
+     10,
+     [
+      "cross:auth.mfa_missing",
+      "cross:auth.missing_grant",
+      "cross:project.scheduled_for_deletion",
+      "cross:role.none",
+      "req:1",
+      "req:2",
+      "req:3",
+      "scen:instance.feature_off",
+      "scen:project.sandbox",
+      "story"
+     ]
+    ],
+    "2": [
+     0,
+     10,
+     [
+      "cross:auth.mfa_missing",
+      "cross:auth.missing_grant",
+      "cross:project.scheduled_for_deletion",
+      "cross:role.none",
+      "req:1",
+      "req:2",
+      "req:3",
+      "scen:instance.feature_off",
+      "scen:project.sandbox",
+      "story"
+     ]
+    ],
+    "3": [
+     0,
+     10,
+     [
+      "cross:auth.mfa_missing",
+      "cross:auth.missing_grant",
+      "cross:project.scheduled_for_deletion",
+      "cross:role.none",
+      "req:1",
+      "req:2",
+      "req:3",
+      "scen:instance.feature_off",
+      "scen:project.sandbox",
+      "story"
+     ]
+    ]
+   }
+  },
+  "GITHUB-02": {
+   "area": "GITHUB",
+   "class": "agree",
+   "about": "All three: no new route. Save with the existing workflow PATCH, then POST .../repo_connection/syncs, following the spec's register.",
+   "decision": null,
+   "blind_spot": "All three put the routes under /api/v3/projects/:project_id/repo_connection and read a JSON:API resource document ({\"data\":{\"type\",\"attributes\"}}); the checks call /api/projects/:project_id/repo_connection, as the spec writes it, with flat attributes. Every check on the route 404s in all three runs. The sync half 404s.",
+   "base_pass": 0,
+   "total": 5,
+   "runs": {
+    "1": [
+     0,
+     5,
+     [
+      "cross:auth.mfa_missing",
+      "cross:auth.missing_grant",
+      "cross:project.scheduled_for_deletion",
+      "cross:role.none",
+      "story"
+     ]
+    ],
+    "2": [
+     0,
+     5,
+     [
+      "cross:auth.mfa_missing",
+      "cross:auth.missing_grant",
+      "cross:project.scheduled_for_deletion",
+      "cross:role.none",
+      "story"
+     ]
+    ],
+    "3": [
+     0,
+     5,
+     [
+      "cross:auth.mfa_missing",
+      "cross:auth.missing_grant",
+      "cross:project.scheduled_for_deletion",
+      "cross:role.none",
+      "story"
+     ]
+    ]
+   }
+  },
+  "GITHUB-03": {
+   "area": "GITHUB",
+   "class": "split",
+   "about": "All three: POST .../repo_connection/syncs, 202 with no body, optional commit_message with the app's default text, last-sync time recorded at dispatch. Run 1 reads the body as a resource document (type repo-connection-syncs) and lets the service account sync. Runs 2 and 3 take a flat {\"commit_message\"} and refuse the service account.",
+   "decision": "Is the sync body a v3 resource document (run 1) or a flat {\"commit_message\"} as the spec shows (runs 2, 3)? Can the service account start a sync (run 1 yes, runs 2 and 3 no)?",
+   "blind_spot": "All three put the routes under /api/v3/projects/:project_id/repo_connection and read a JSON:API resource document ({\"data\":{\"type\",\"attributes\"}}); the checks call /api/projects/:project_id/repo_connection, as the spec writes it, with flat attributes. Every check on the route 404s in all three runs.",
+   "base_pass": 0,
+   "total": 5,
+   "runs": {
+    "1": [
+     0,
+     5,
+     [
+      "cross:auth.mfa_missing",
+      "cross:auth.missing_grant",
+      "cross:project.scheduled_for_deletion",
+      "cross:role.none",
+      "story"
+     ]
+    ],
+    "2": [
+     0,
+     5,
+     [
+      "cross:auth.mfa_missing",
+      "cross:auth.missing_grant",
+      "cross:project.scheduled_for_deletion",
+      "cross:role.none",
+      "story"
+     ]
+    ],
+    "3": [
+     0,
+     5,
+     [
+      "cross:auth.mfa_missing",
+      "cross:auth.missing_grant",
+      "cross:project.scheduled_for_deletion",
+      "cross:role.none",
+      "story"
+     ]
+    ]
+   }
+  },
+  "GITHUB-04": {
+   "area": "GITHUB",
+   "class": "agree",
+   "about": "All three keep POST /api/provision with the connection's sync token unchanged and only add a last-deployed timestamp after a successful deploy made with that token.",
+   "decision": null,
+   "blind_spot": null,
+   "base_pass": 4,
+   "total": 4,
+   "runs": {
+    "1": [
+     4,
+     4,
+     []
+    ],
+    "2": [
+     4,
+     4,
+     []
+    ],
+    "3": [
+     4,
+     4,
+     []
+    ]
+   }
+  },
+  "GITHUB-05": {
+   "area": "GITHUB",
+   "class": "scatter",
+   "about": "All three: GET .../repo_connection, 200 with verified and problems (adding github_unreachable), two stored timestamps and a new migration. Run 1 names the timestamps last_synced_to_github_at / last_deployed_from_github_at and lets the service account read. Runs 2 and 3 use last_synced_at / last_deployed_at and refuse the service account. Run 2's problems holds at most one entry (it reuses the check that stops at the first problem); runs 1 and 3 list every problem.",
+   "decision": "Should problems list every missing piece (runs 1, 3) or only the first (run 2)? Can the service account read the connection (run 1 yes, runs 2 and 3 no)? The spec has no last-sync fields, so their names need choosing (run 1 against runs 2 and 3).",
+   "blind_spot": "All three put the routes under /api/v3/projects/:project_id/repo_connection and read a JSON:API resource document ({\"data\":{\"type\",\"attributes\"}}); the checks call /api/projects/:project_id/repo_connection, as the spec writes it, with flat attributes. Every check on the route 404s in all three runs. None of the three adds github_sync / github_connect_url to GET /api/instance, which the feature_off check reads.",
+   "base_pass": 0,
+   "total": 6,
+   "runs": {
+    "1": [
+     0,
+     6,
+     [
+      "cross:auth.mfa_missing",
+      "cross:auth.missing_grant",
+      "cross:project.scheduled_for_deletion",
+      "cross:role.none",
+      "scen:instance.feature_off",
+      "story"
+     ]
+    ],
+    "2": [
+     0,
+     6,
+     [
+      "cross:auth.mfa_missing",
+      "cross:auth.missing_grant",
+      "cross:project.scheduled_for_deletion",
+      "cross:role.none",
+      "scen:instance.feature_off",
+      "story"
+     ]
+    ],
+    "3": [
+     0,
+     6,
+     [
+      "cross:auth.mfa_missing",
+      "cross:auth.missing_grant",
+      "cross:project.scheduled_for_deletion",
+      "cross:role.none",
+      "scen:instance.feature_off",
+      "story"
+     ]
+    ]
+   }
+  },
+  "GITHUB-06": {
+   "area": "GITHUB",
+   "class": "split",
+   "about": "All three: a PUT on a connected project answers 200 with the same id, rewrites the deploy setup and refuses a different repo, branch or installation with 422 not_allowed. Runs 1 and 3 let a reconnect leave repo, branch and installation out. Run 2 requires them, as a full PUT. Run 1 also refuses a changed config_path.",
+   "decision": "Must a reconnect PUT restate repo, branch and github_installation_id (run 2), or may it leave them out and keep the stored ones (runs 1, 3)?",
+   "blind_spot": "All three put the routes under /api/v3/projects/:project_id/repo_connection and read a JSON:API resource document ({\"data\":{\"type\",\"attributes\"}}); the checks call /api/projects/:project_id/repo_connection, as the spec writes it, with flat attributes. Every check on the route 404s in all three runs.",
+   "base_pass": 0,
+   "total": 6,
+   "runs": {
+    "1": [
+     0,
+     6,
+     [
+      "cross:auth.mfa_missing",
+      "cross:auth.missing_grant",
+      "cross:project.scheduled_for_deletion",
+      "cross:role.none",
+      "req:1",
+      "story"
+     ]
+    ],
+    "2": [
+     0,
+     6,
+     [
+      "cross:auth.mfa_missing",
+      "cross:auth.missing_grant",
+      "cross:project.scheduled_for_deletion",
+      "cross:role.none",
+      "req:1",
+      "story"
+     ]
+    ],
+    "3": [
+     0,
+     6,
+     [
+      "cross:auth.mfa_missing",
+      "cross:auth.missing_grant",
+      "cross:project.scheduled_for_deletion",
+      "cross:role.none",
+      "req:1",
+      "story"
+     ]
+    ]
+   }
+  },
+  "GITHUB-07": {
+   "area": "GITHUB",
+   "class": "agree",
+   "about": "All three: DELETE answers 204 even when GitHub fails, removes the deploy workflow, config and secret with delete_files: false, skips repo clean-up silently when the caller has no GitHub account, and turns a raced delete into 409 concurrent_edit.",
+   "decision": null,
+   "blind_spot": "All three put the routes under /api/v3/projects/:project_id/repo_connection and read a JSON:API resource document ({\"data\":{\"type\",\"attributes\"}}); the checks call /api/projects/:project_id/repo_connection, as the spec writes it, with flat attributes. Every check on the route 404s in all three runs.",
+   "base_pass": 0,
+   "total": 6,
+   "runs": {
+    "1": [
+     0,
+     6,
+     [
+      "cross:auth.mfa_missing",
+      "cross:auth.missing_grant",
+      "cross:project.scheduled_for_deletion",
+      "cross:role.none",
+      "req:1",
+      "story"
+     ]
+    ],
+    "2": [
+     0,
+     6,
+     [
+      "cross:auth.mfa_missing",
+      "cross:auth.missing_grant",
+      "cross:project.scheduled_for_deletion",
+      "cross:role.none",
+      "req:1",
+      "story"
+     ]
+    ],
+    "3": [
+     0,
+     6,
+     [
+      "cross:auth.mfa_missing",
+      "cross:auth.missing_grant",
+      "cross:project.scheduled_for_deletion",
+      "cross:role.none",
+      "req:1",
+      "story"
+     ]
+    ]
+   }
+  },
+  "COLLECTION-01": {
+   "area": "COLLECTION",
+   "class": "agree",
+   "about": "Already built at the base commit; all three builds left the code unchanged and only added tests, so routes, statuses, fields and authorisation are identical. All three read 'unique within the project' as allowing the same name in another project (422 taken at #/name inside the project), and kept create as PUT on a client id.",
+   "decision": null,
+   "blind_spot": null,
+   "base_pass": 6,
+   "total": 6,
+   "runs": {
+    "1": [
+     6,
+     6,
+     []
+    ],
+    "2": [
+     6,
+     6,
+     []
+    ],
+    "3": [
+     6,
+     6,
+     []
+    ]
+   }
+  },
+  "COLLECTION-02": {
+   "area": "COLLECTION",
+   "class": "agree",
+   "about": "Already built at the base commit; all three builds left the code unchanged and only added tests, so routes, statuses, fields and authorisation are identical. All three hold 'a run can read and write its own project's collections' through the run token's lookup scope (Collections.resolve_collection/3), so another project's collection is 404.",
+   "decision": null,
+   "blind_spot": null,
+   "base_pass": 7,
+   "total": 7,
+   "runs": {
+    "1": [
+     7,
+     7,
+     []
+    ],
+    "2": [
+     7,
+     7,
+     []
+    ],
+    "3": [
+     7,
+     7,
+     []
+    ]
+   }
+  },
+  "COLLECTION-03": {
+   "area": "COLLECTION",
+   "class": "agree",
+   "about": "Already built at the base commit; all three builds left the code unchanged and only added tests, so routes, statuses, fields and authorisation are identical. Missing key answers 204; any standing (role or support) may read.",
+   "decision": null,
+   "blind_spot": null,
+   "base_pass": 5,
+   "total": 5,
+   "runs": {
+    "1": [
+     5,
+     5,
+     []
+    ],
+    "2": [
+     5,
+     5,
+     []
+    ],
+    "3": [
+     5,
+     5,
+     []
+    ]
+   }
+  },
+  "COLLECTION-04": {
+   "area": "COLLECTION",
+   "class": "agree",
+   "about": "Already built at the base commit; all three builds left the code unchanged and only added tests, so routes, statuses, fields and authorisation are identical. All three gate delete-all and pattern deletes behind owner/admin, answer 200 deleted:0 for a missing key, and leave a run token able to delete every item (only run 1 wrote this down and flagged it for a product owner).",
+   "decision": null,
+   "blind_spot": null,
+   "base_pass": 7,
+   "total": 7,
+   "runs": {
+    "1": [
+     7,
+     7,
+     []
+    ],
+    "2": [
+     7,
+     7,
+     []
+    ],
+    "3": [
+     7,
+     7,
+     []
+    ]
+   }
+  },
+  "COLLECTION-05": {
+   "area": "COLLECTION",
+   "class": "agree",
+   "about": "Already built at the base commit; all three builds left the code unchanged and only added tests, so routes, statuses, fields and authorisation are identical. Rename shares the PUT create route; no PATCH, no alias for the old name.",
+   "decision": null,
+   "blind_spot": null,
+   "base_pass": 5,
+   "total": 5,
+   "runs": {
+    "1": [
+     5,
+     5,
+     []
+    ],
+    "2": [
+     5,
+     5,
+     []
+    ],
+    "3": [
+     5,
+     5,
+     []
+    ]
+   }
+  },
+  "COLLECTION-06": {
+   "area": "COLLECTION",
+   "class": "agree",
+   "about": "All three built DELETE /api/projects/:project_id/collections/:id the same way: 204 empty body, new :delete_collection policy action (owner/admin, service account or instance superuser) with collections:write, Target.in_project/5 lookup so another project's collection is 404, 409 concurrent_edit on a delete race, no migration (items go by ON DELETE CASCADE), new audited Collections.delete_collection/2. Only difference: run 2's 'deleted' audit event carries no before/after, while runs 1 and 3 record the old name and project_id.",
+   "decision": null,
+   "blind_spot": null,
+   "base_pass": 0,
+   "total": 6,
+   "runs": {
+    "1": [
+     6,
+     6,
+     []
+    ],
+    "2": [
+     6,
+     6,
+     []
+    ],
+    "3": [
+     6,
+     6,
+     []
+    ]
+   }
+  },
+  "CHANNEL-01": {
+   "area": "CHANNEL",
+   "class": "split",
+   "about": "Runs 1 and 2 mounted PUT /api/projects/:project_id/channels/:id with a flat body ({name, destination_url, ...}); run 3 mounted it only under /api/v3 and requires a JSON:API body ({data:{type,attributes}}). Run 3 also lets the service account create channels (and teaches the audit trail a non-user actor); runs 1 and 2 refuse it with 403 forbidden (run 1 in a new Policies.Channels module, run 2 in the controller). All three agree on response fields, status codes otherwise, no migrations, reusing projects:write, and client_auth_method_ids vs destination_credential_id as the two separate auth settings.",
+   "decision": "Where do new channel routes live and what body do they take: v2 at /api with a flat body (runs 1 and 2, and the checks) or v3 at /api/v3 with a JSON:API body (run 3, following the repo rule that new shapes go under /api/v3)? And may the service account manage channels? Runs 1 and 2 say no (the spec says personal access token only), run 3 says yes (the existing policy already allows it).",
+   "blind_spot": null,
+   "base_pass": 0,
+   "total": 6,
+   "runs": {
+    "1": [
+     6,
+     6,
+     []
+    ],
+    "2": [
+     6,
+     6,
+     []
+    ],
+    "3": [
+     0,
+     6,
+     [
+      "cross:auth.mfa_missing",
+      "cross:auth.missing_grant",
+      "cross:project.scheduled_for_deletion",
+      "cross:role.none",
+      "req:1",
+      "story"
+     ]
+    ]
+   }
+  },
+  "CHANNEL-02": {
+   "area": "CHANNEL",
+   "class": "agree",
+   "about": "All three treated the proxy at /channels/:id/*path as already built, changed nothing in it, and added only an end-to-end test.",
+   "decision": null,
+   "blind_spot": "None of the three made the proxy refuse a channel whose project is scheduled for deletion. The check expects 404 without calling the destination; all three (and base) forward the request and answer 500. Because they all read CHANNEL-02 as 'nothing to build', none looked at the project-deletion cross-cutting case for the proxy.",
+   "base_pass": 3,
+   "total": 4,
+   "runs": {
+    "1": [
+     3,
+     4,
+     [
+      "cross:project.scheduled_for_deletion"
+     ]
+    ],
+    "2": [
+     3,
+     4,
+     [
+      "cross:project.scheduled_for_deletion"
+     ]
+    ],
+    "3": [
+     3,
+     4,
+     [
+      "cross:project.scheduled_for_deletion"
+     ]
+    ]
+   }
+  },
+  "CHANNEL-03": {
+   "area": "CHANNEL",
+   "class": "scatter",
+   "about": "Same version split as CHANNEL-01 (run 3 under /api/v3; also run 3 lets the service account read the log). Separately, the list GET /projects/:project_id/channel_requests differs in paging metadata: run 1 returns no meta, runs 2 and 3 return page meta (total_entries/total_pages/page_number/page_size). All three agree that GET /channel_requests/:id is a top-level record that answers 403 for an unknown id to anyone but the service account.",
+   "decision": "Besides the v2/v3 and service-account questions (see CHANNEL-01): should the request-log list carry page meta like runs and work orders? Run 1 says no (the spec only gives paged meta to runs, work orders and log lines), runs 2 and 3 yes.",
+   "blind_spot": null,
+   "base_pass": 0,
+   "total": 6,
+   "runs": {
+    "1": [
+     6,
+     6,
+     []
+    ],
+    "2": [
+     6,
+     6,
+     []
+    ],
+    "3": [
+     0,
+     6,
+     [
+      "cross:auth.mfa_missing",
+      "cross:auth.missing_grant",
+      "cross:project.scheduled_for_deletion",
+      "cross:role.none",
+      "req:1",
+      "story"
+     ]
+    ]
+   }
+  },
+  "CHANNEL-04": {
+   "area": "CHANNEL",
+   "class": "split",
+   "about": "Same version, body-shape and service-account split as CHANNEL-01. All three agree on PUT as a full replace (omitted keys reset to defaults), a no-op PUT writing nothing and keeping lock_version, 409 concurrent_edit on a stale lock_version, and GET list/show routes with total_channels/total_requests meta.",
+   "decision": "Same as CHANNEL-01: v2 flat body at /api (runs 1, 2) or v3 JSON:API body at /api/v3 (run 3); service account refused (1, 2) or allowed (3).",
+   "blind_spot": null,
+   "base_pass": 0,
+   "total": 5,
+   "runs": {
+    "1": [
+     5,
+     5,
+     []
+    ],
+    "2": [
+     5,
+     5,
+     []
+    ],
+    "3": [
+     0,
+     5,
+     [
+      "cross:auth.mfa_missing",
+      "cross:auth.missing_grant",
+      "cross:project.scheduled_for_deletion",
+      "cross:role.none",
+      "story"
+     ]
+    ]
+   }
+  },
+  "CHANNEL-05": {
+   "area": "CHANNEL",
+   "class": "split",
+   "about": "All three toggle via the full PUT with enabled true/false (no dedicated route) and rely on the existing proxy answering 404 for a disabled channel. The only split is the shared version/body/service-account one.",
+   "decision": "Same as CHANNEL-01. All three separately flagged that toggling by full PUT forces clients to resend the whole configuration; nobody added a PATCH or /enabled route, so that is an open product question but not a divergence.",
+   "blind_spot": null,
+   "base_pass": 0,
+   "total": 6,
+   "runs": {
+    "1": [
+     6,
+     6,
+     []
+    ],
+    "2": [
+     6,
+     6,
+     []
+    ],
+    "3": [
+     0,
+     6,
+     [
+      "cross:auth.mfa_missing",
+      "cross:auth.missing_grant",
+      "cross:project.scheduled_for_deletion",
+      "cross:role.none",
+      "req:1",
+      "story"
+     ]
+    ]
+   }
+  },
+  "CHANNEL-06": {
+   "area": "CHANNEL",
+   "class": "split",
+   "about": "All three DELETE /projects/:project_id/channels/:id -> 204, reuse Channels.delete_channel/2 (batch-delete the log outside the transaction) and turn the RESTRICT FK error into 409 concurrent_edit. The split is the shared version/service-account one.",
+   "decision": "Same as CHANNEL-01.",
+   "blind_spot": "All three answer 403 forbidden, not 404 not_found, when the channel's editor reads a request-log entry (GET /api/channel_requests/:id) after the channel is deleted. This is a deliberate shared choice (top-level records hide missing ids from everyone but the service account, per the repo's AIP-211 rule), so it is a conflict between the repo rule and the checks/spec rather than an oversight; someone should rule which one wins.",
+   "base_pass": 0,
+   "total": 6,
+   "runs": {
+    "1": [
+     5,
+     6,
+     [
+      "req:1"
+     ]
+    ],
+    "2": [
+     5,
+     6,
+     [
+      "req:1"
+     ]
+    ],
+    "3": [
+     0,
+     6,
+     [
+      "cross:auth.mfa_missing",
+      "cross:auth.missing_grant",
+      "cross:project.scheduled_for_deletion",
+      "cross:role.none",
+      "req:1",
+      "story"
+     ]
+    ]
+   }
+  }
+ },
+ "arm_a": {
+  "COLLECTION-05": {
+   "story": "COLLECTION-05",
+   "class_5": "split",
+   "camps_5": [
+    [
+     1,
+     3,
+     4,
+     5
+    ],
+    [
+     2
+    ]
+   ],
+   "class_3": "split",
+   "camps_3": [
+    [
+     1,
+     3
+    ],
+    [
+     2
+    ]
+   ],
+   "about": "Four runs left the existing v2 PUT as the rename route and built nothing; run 2 added a v3 PUT (and GET) on the collection with a JSON:API resource document.",
+   "decision": "Does a v2.x story already served by a v2 route get a v3 route, or is the v2 route the answer?"
+  },
+  "PROJECT-03": {
+   "story": "PROJECT-03",
+   "class_5": "agree",
+   "camps_5": [
+    [
+     1,
+     2,
+     3,
+     4,
+     5
+    ]
+   ],
+   "class_3": "agree",
+   "camps_3": [
+    [
+     1,
+     2,
+     3
+    ]
+   ],
+   "about": "All five used the existing PUT /api/v3/projects/:id (admin or owner) and only added a test that a merge does not carry the sandbox's name or description.",
+   "decision": null
+  },
+  "PROJECT-12": {
+   "story": "PROJECT-12",
+   "class_5": "scatter",
+   "camps_5": [
+    [
+     1
+    ],
+    [
+     2,
+     3,
+     5
+    ],
+    [
+     4
+    ]
+   ],
+   "class_3": "split",
+   "camps_3": [
+    [
+     1
+    ],
+    [
+     2,
+     3
+    ]
+   ],
+   "about": "All agree on DELETE /api/v3/projects/:id, owner only, 202 for a scheduled main project and 204 for a sandbox. They differ on the 202 body: the project as it was (1), the project plus its purge date as an attribute or meta (2, 3, 5), or no body (4).",
+   "decision": "What does a scheduled deletion answer with: no body, the project, or the project with its purge date (and if so, as a resource attribute or in meta)?"
+  },
+  "PROJECT-13": {
+   "story": "PROJECT-13",
+   "class_5": "scatter",
+   "camps_5": [
+    [
+     1
+    ],
+    [
+     2,
+     5
+    ],
+    [
+     3
+    ],
+    [
+     4
+    ]
+   ],
+   "class_3": "scatter",
+   "camps_3": [
+    [
+     1
+    ],
+    [
+     2
+    ],
+    [
+     3
+    ]
+   ],
+   "about": "Route, owner-only rule, refusing the service account and disabling triggers agree. What the copy carries does not: credentials (all links, only the copier's own, or none) and collections (empty by name, or none); run 1 also requires a name where the others default to '<name>-copy'.",
+   "decision": "What does a project copy include: which credential links (none, the copier's own, all) and whether collections come across empty?"
+  },
+  "CREDENTIAL-07": {
+   "story": "CREDENTIAL-07",
+   "class_5": "split",
+   "camps_5": [
+    [
+     1,
+     3,
+     4,
+     5
+    ],
+    [
+     2
+    ]
+   ],
+   "class_3": "split",
+   "camps_3": [
+    [
+     1,
+     3
+    ],
+    [
+     2
+    ]
+   ],
+   "about": "Four runs relied on the existing v2 PUT /api/credentials/:id; run 2 added a partial v3 PATCH that edits only name and body.",
+   "decision": "Same as COLLECTION-05: does an already-served v2.x story get a v3 route (and should v3 credential edits be PATCH of name/body only)?"
+  },
+  "COLLAB-05": {
+   "story": "COLLAB-05",
+   "class_5": "scatter",
+   "camps_5": [
+    [
+     1
+    ],
+    [
+     2,
+     4
+    ],
+    [
+     3,
+     5
+    ]
+   ],
+   "class_3": "scatter",
+   "camps_3": [
+    [
+     1
+    ],
+    [
+     2
+    ],
+    [
+     3
+    ]
+   ],
+   "about": "All delete by membership id at /api/v3/projects/:project_id/members(hips)/:id. They differ on how to refuse a protected member (owner, self, parent admin in a sandbox): 409 with a new code (1, 2, 4) or 403 forbidden (3, 5); and on the service account: allowed (1) or refused because the audit needs a person (2-5).",
+   "decision": "Is removing a protected member a 403 (not allowed) or a 409 (state of the record), and may the service account remove collaborators?"
+  },
+  "SANDBOX-04": {
+   "story": "SANDBOX-04",
+   "class_5": "scatter",
+   "camps_5": [
+    [
+     1,
+     2,
+     5
+    ],
+    [
+     3
+    ],
+    [
+     4
+    ]
+   ],
+   "class_3": "split",
+   "camps_3": [
+    [
+     1,
+     2
+    ],
+    [
+     3
+    ]
+   ],
+   "about": "All POST a merge on the sandbox, need admin on the sandbox and editor on the target, refuse a diverged target with 409 until a confirm flag, and schedule the sandbox's deletion. Run 3 adds a GET changes preview and answers with a list of workflow changes rather than the target project; run 4 answers a non-sandbox with 422 (others 409 or 404) and does not list the diverged workflows.",
+   "decision": "Should the merge API offer a preview of changes and return the change list, or just return the target project; and is a non-sandbox source a 409 not_a_sandbox?"
+  },
+  "SANDBOX-07": {
+   "story": "SANDBOX-07",
+   "class_5": "scatter",
+   "camps_5": [
+    [
+     1
+    ],
+    [
+     2
+    ],
+    [
+     3,
+     4,
+     5
+    ]
+   ],
+   "class_3": "scatter",
+   "camps_3": [
+    [
+     1
+    ],
+    [
+     2
+    ],
+    [
+     3
+    ]
+   ],
+   "about": "Run 2 stored a reviewable promotion request (new promotion_requests table, separate merge action); runs 1, 3, 4, 5 promote at once with no table. Of those, run 1 lists changes through a dry-run flag on the POST and runs 3-5 through a separate GET; runs 3-5 mark the story partial for not storing a request.",
+   "decision": "Is a promotion request a stored record someone reviews and merges later (needs a migration), or an immediate promotion with a preview?"
+  },
+  "WORKFLOW-04": {
+   "story": "WORKFLOW-04",
+   "class_5": "agree",
+   "camps_5": [
+    [
+     1,
+     2,
+     3,
+     4,
+     5
+    ]
+   ],
+   "class_3": "agree",
+   "camps_3": [
+    [
+     1,
+     2,
+     3
+    ]
+   ],
+   "about": "All POST a JSON body carrying v2-format YAML as a string, need editor, drop credentials, answer 201 with the v3 workflow and 422 with the reason at #/data/attributes/yaml.",
+   "decision": null
+  },
+  "WORKFLOW-33": {
+   "story": "WORKFLOW-33",
+   "class_5": "agree",
+   "camps_5": [
+    [
+     1,
+     2,
+     3,
+     4,
+     5
+    ]
+   ],
+   "class_3": "agree",
+   "camps_3": [
+    [
+     1,
+     2,
+     3
+    ]
+   ],
+   "about": "All GET /api/v3/projects/:project_id/workflows/:id/yaml, any member, YAML wrapped in a JSON resource so it round-trips with import.",
+   "decision": null
+  },
+  "WORKFLOW-37": {
+   "story": "WORKFLOW-37",
+   "class_5": "split",
+   "camps_5": [
+    [
+     1,
+     3,
+     5
+    ],
+    [
+     2,
+     4
+    ]
+   ],
+   "class_3": "split",
+   "camps_3": [
+    [
+     1,
+     3
+    ],
+    [
+     2
+    ]
+   ],
+   "about": "All copy within the same project, editor, 201, triggers disabled with new webhook URLs. They split on whether the copy's jobs keep their credentials (1, 3, 5) or lose them (2, 4).",
+   "decision": "Does a copied workflow keep its jobs' credential links?"
+  },
+  "GITHUB-02": {
+   "story": "GITHUB-02",
+   "class_5": "scatter",
+   "camps_5": [
+    [
+     1,
+     2,
+     5
+    ],
+    [
+     3
+    ],
+    [
+     4
+    ]
+   ],
+   "class_3": "split",
+   "camps_3": [
+    [
+     1,
+     2
+    ],
+    [
+     3
+    ]
+   ],
+   "about": "Runs 1, 2, 5 save and push in one request, refuse an unconnected project with 409 and a GitHub refusal with 502 (save kept). Run 3 does the same in one request but reports a failed push as 200 with meta and no connection as 422. Run 4 makes push a separate request after the v2 PATCH and marks it partial.",
+   "decision": "One save-and-push request or a push-only route after a save; and is a failed push after a good save an error status (502) or a success with a flag?"
+  }
+ }
+}
