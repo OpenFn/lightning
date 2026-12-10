@@ -63,6 +63,10 @@ defmodule LightningWeb.API.SandboxController do
   plug AuthorizeAction, {:sandboxes, :restore} when action == :restore
 
   plug AuthorizeAction,
+       {:sandboxes, :promote_sandbox}
+       when action == :promote
+
+  plug AuthorizeAction,
        {:sandboxes, :choose_environment}
        when action == :set_environment
 
@@ -250,6 +254,58 @@ defmodule LightningWeb.API.SandboxController do
     end
   end
 
+  @doc """
+  Creates a promotion request: everything the sandbox changes against its
+  parent, merged into the parent as a new version, including the workflows
+  the sandbox removed. Open to an editor of the sandbox who is also an editor
+  of the parent. The sandbox stays live. Takes no body.
+  """
+  def promote(conn, _params) do
+    scope = conn.assigns.scope
+
+    with {:ok, sandbox} <- sandbox(conn, {:sandboxes, :promote_sandbox}),
+         :ok <- Request.check_object(conn.body_params),
+         :ok <- Errors.refuse(unknown_keys(conn.body_params, [])),
+         {:ok, parent_scope} <- Scope.fetch(scope, sandbox.parent_id),
+         :ok <-
+           Permissions.permit(
+             :sandboxes,
+             :merge_sandbox,
+             parent_scope,
+             parent_scope.project
+           ) do
+      case Sandboxes.promote(sandbox, scope.actor) do
+        {:ok, parent, changes} ->
+          conn
+          |> put_status(:created)
+          |> json(%{
+            data: %{
+              type: "promotion-requests",
+              attributes: %{
+                source_project_id: sandbox.id,
+                target_project_id: parent.id,
+                changes: changes
+              }
+            }
+          })
+
+        {:error, :unchanged} ->
+          Errors.refuse([
+            Errors.entry(
+              {:path, "id"},
+              {"changes nothing against its parent", code: :unchanged}
+            )
+          ])
+
+        {:error, %Lightning.Extensions.Message{} = message} ->
+          {:error, :exceeds_limit, message}
+
+        {:error, :merge_failed} ->
+          {:error, :concurrent_edit}
+      end
+    end
+  end
+
   @doc "Schedules a project, or a sandbox and its own sandboxes, for deletion."
   def delete(conn, _params) do
     scope = conn.assigns.scope
@@ -380,15 +436,15 @@ defmodule LightningWeb.API.SandboxController do
          changeset =
            {%{}, @merge_types}
            |> cast(conn.body_params, Map.keys(@merge_types)),
-         unknown = unknown_keys(conn.body_params),
+         unknown = unknown_keys(conn.body_params, Map.keys(@merge_types)),
          :ok <- Errors.refuse(unknown ++ Errors.from_changeset(changeset)),
          {:ok, target} <- merge_target(conn, sandbox, changeset) do
       {:ok, sandbox, target, merge_opts(changeset, sandbox, target)}
     end
   end
 
-  defp unknown_keys(body) do
-    accepted = Enum.map(Map.keys(@merge_types), &Atom.to_string/1)
+  defp unknown_keys(body, accepted) do
+    accepted = Enum.map(accepted, &Atom.to_string/1)
 
     for key <- Map.keys(body), key not in accepted do
       Errors.entry(

@@ -36,6 +36,7 @@ defmodule Lightning.Policies.Sandboxes do
           :delete
           | :restore
           | :choose_environment
+          | :promote_sandbox
           | :delete_sandbox
           | :update_sandbox
           | :provision_sandbox
@@ -188,6 +189,12 @@ defmodule Lightning.Policies.Sandboxes do
     do: false
 
   defp judge(:choose_environment, scope),
+    do: person?(scope) and Scope.holds_role?(scope, @editor_roles)
+
+  defp judge(:promote_sandbox, %Scope{project: %Project{parent_id: nil}}),
+    do: false
+
+  defp judge(:promote_sandbox, scope),
     do: person?(scope) and Scope.holds_role?(scope, @editor_roles)
 
   defp judge(:delete, scope), do: judge(:delete_sandbox, scope)

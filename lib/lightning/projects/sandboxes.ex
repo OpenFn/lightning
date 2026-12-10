@@ -271,6 +271,50 @@ defmodule Lightning.Projects.Sandboxes do
   end
 
   @doc """
+  Promotes everything `sandbox` changes against its parent into the parent as
+  a new version: its new and changed workflows, and the deletion of the
+  parent's workflows it removed. Unlike `merge_and_retire/4` the sandbox stays
+  live, and the parent records a `:promote` release. Callers must authorise
+  `:promote_sandbox` on the sandbox and `:merge_sandbox` on the parent first.
+
+  Returns `{:ok, parent, changes}`, where `changes` are the preview's rows that
+  weren't `unchanged`, `{:error, :unchanged}` when there is nothing to promote,
+  or `merge/4`'s error.
+  """
+  @spec promote(Project.t(), User.t()) ::
+          {:ok, Project.t(), [map()]} | {:error, :unchanged | merge_error()}
+  def promote(%Project{parent_id: parent_id} = sandbox, %User{} = actor)
+      when not is_nil(parent_id) do
+    parent = Lightning.Projects.get_project!(parent_id)
+
+    changes =
+      sandbox
+      |> merge_preview(parent)
+      |> Map.fetch!(:workflows)
+      |> Enum.reject(&(&1.change == "unchanged"))
+
+    {deleted, promoted} = Enum.split_with(changes, &(&1.change == "deleted"))
+
+    if changes == [] do
+      {:error, :unchanged}
+    else
+      sync_to_repo(parent, "pre-promotion commit")
+
+      with {:ok, parent} <-
+             merge(sandbox, parent, actor, %{
+               selected_workflow_ids:
+                 Enum.map(promoted, & &1.source_workflow_id),
+               deleted_target_workflow_ids:
+                 Enum.map(deleted, & &1.target_workflow_id),
+               record_release: :promote
+             }) do
+        sync_to_repo(parent, "Promoted sandbox #{sandbox.name}")
+        {:ok, parent, changes}
+      end
+    end
+  end
+
+  @doc """
   Merges `source` into `target` as the sandbox merge does end to end: a
   GitHub-connected target is synced to its repo before and after, and once the
   merge has landed the sandbox is scheduled for deletion.
