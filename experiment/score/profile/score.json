@@ -1,0 +1,1157 @@
+{
+  "area": "PROFILE",
+  "base": [
+    {
+      "story": "PROFILE-01",
+      "story_line": "story",
+      "test": "PROFILE-01 story a user changes their own name with a personal access token",
+      "result": "fail"
+    },
+    {
+      "story": "PROFILE-01",
+      "story_line": "cross:auth.missing_grant",
+      "test": "PROFILE-01 cross:auth.missing_grant a token without the users grant is refused",
+      "result": "pass"
+    },
+    {
+      "story": "PROFILE-02",
+      "story_line": "story",
+      "test": "PROFILE-02 story a user changes their email address and confirms it",
+      "result": "fail"
+    },
+    {
+      "story": "PROFILE-02",
+      "story_line": "req:1",
+      "test": "PROFILE-02 req:1 change takes effect only after confirming the new address",
+      "result": "fail"
+    },
+    {
+      "story": "PROFILE-02",
+      "story_line": "cross:auth.missing_grant",
+      "test": "PROFILE-02 cross:auth.missing_grant a personal access token can't change the email",
+      "result": "pass"
+    },
+    {
+      "story": "PROFILE-03",
+      "story_line": "story",
+      "test": "PROFILE-03 story a user changes their password",
+      "result": "fail"
+    },
+    {
+      "story": "PROFILE-03",
+      "story_line": "req:1",
+      "test": "PROFILE-03 req:1 requires the current password",
+      "result": "fail"
+    },
+    {
+      "story": "PROFILE-03",
+      "story_line": "req:2",
+      "test": "PROFILE-03 req:2 revokes all other sessions and personal access tokens",
+      "result": "fail"
+    },
+    {
+      "story": "PROFILE-03",
+      "story_line": "cross:auth.missing_grant",
+      "test": "PROFILE-03 cross:auth.missing_grant a personal access token can't change the password",
+      "result": "pass"
+    },
+    {
+      "story": "PROFILE-04",
+      "story_line": "story",
+      "test": "PROFILE-04 story a user turns on multi-factor authentication",
+      "result": "fail"
+    },
+    {
+      "story": "PROFILE-04",
+      "story_line": "req:1",
+      "test": "PROFILE-04 req:1 backup codes are issued",
+      "result": "fail"
+    },
+    {
+      "story": "PROFILE-04",
+      "story_line": "cross:auth.missing_grant",
+      "test": "PROFILE-04 cross:auth.missing_grant a personal access token can't set up MFA",
+      "result": "fail"
+    },
+    {
+      "story": "PROFILE-05",
+      "story_line": "story",
+      "test": "PROFILE-05 story a user views their MFA backup codes",
+      "result": "fail"
+    },
+    {
+      "story": "PROFILE-05",
+      "story_line": "scen:auth.sudo_expired",
+      "test": "PROFILE-05 scen:auth.sudo_expired must re-enter their password or an MFA code first",
+      "result": "fail"
+    },
+    {
+      "story": "PROFILE-05",
+      "story_line": "cross:auth.missing_grant",
+      "test": "PROFILE-05 cross:auth.missing_grant a personal access token can't read backup codes",
+      "result": "fail"
+    },
+    {
+      "story": "PROFILE-06",
+      "story_line": "story",
+      "test": "PROFILE-06 story a user regenerates their MFA backup codes",
+      "result": "fail"
+    },
+    {
+      "story": "PROFILE-06",
+      "story_line": "req:1",
+      "test": "PROFILE-06 req:1 old codes stop working",
+      "result": "fail"
+    },
+    {
+      "story": "PROFILE-06",
+      "story_line": "scen:auth.sudo_expired",
+      "test": "PROFILE-06 scen:auth.sudo_expired must re-enter their password or an MFA code first",
+      "result": "fail"
+    },
+    {
+      "story": "PROFILE-06",
+      "story_line": "cross:auth.missing_grant",
+      "test": "PROFILE-06 cross:auth.missing_grant a personal access token can't regenerate backup codes",
+      "result": "fail"
+    },
+    {
+      "story": "PROFILE-07",
+      "story_line": "story",
+      "test": "PROFILE-07 story a user turns off multi-factor authentication",
+      "result": "fail"
+    },
+    {
+      "story": "PROFILE-07",
+      "story_line": "cross:auth.missing_grant",
+      "test": "PROFILE-07 cross:auth.missing_grant a personal access token can't turn off MFA",
+      "result": "fail"
+    },
+    {
+      "story": "PROFILE-08",
+      "story_line": "story",
+      "test": "PROFILE-08 story a user creates a personal access token",
+      "result": "fail"
+    },
+    {
+      "story": "PROFILE-08",
+      "story_line": "req:1",
+      "test": "PROFILE-08 req:1 token value is shown only once",
+      "result": "fail"
+    },
+    {
+      "story": "PROFILE-08",
+      "story_line": "cross:auth.missing_grant",
+      "test": "PROFILE-08 cross:auth.missing_grant a personal access token can't create another",
+      "result": "fail"
+    },
+    {
+      "story": "PROFILE-09",
+      "story_line": "story",
+      "test": "PROFILE-09 story a user deletes a personal access token",
+      "result": "fail"
+    },
+    {
+      "story": "PROFILE-09",
+      "story_line": "req:1",
+      "test": "PROFILE-09 req:1 deleted token stops working immediately",
+      "result": "fail"
+    },
+    {
+      "story": "PROFILE-09",
+      "story_line": "cross:auth.missing_grant",
+      "test": "PROFILE-09 cross:auth.missing_grant a token without the grant can't delete tokens",
+      "result": "fail"
+    },
+    {
+      "story": "PROFILE-10",
+      "story_line": "story",
+      "test": "PROFILE-10 story a user is offered a GitHub connection and sees it connected",
+      "result": "fail"
+    },
+    {
+      "story": "PROFILE-10",
+      "story_line": "scen:instance.feature_off",
+      "test": "PROFILE-10 scen:instance.feature_off not offered",
+      "result": "fail"
+    },
+    {
+      "story": "PROFILE-11",
+      "story_line": "story",
+      "test": "PROFILE-11 story a user disconnects their GitHub account",
+      "result": "fail"
+    },
+    {
+      "story": "PROFILE-11",
+      "story_line": "cross:auth.missing_grant",
+      "test": "PROFILE-11 cross:auth.missing_grant a personal access token can't disconnect GitHub",
+      "result": "fail"
+    },
+    {
+      "story": "PROFILE-12",
+      "story_line": "story",
+      "test": "PROFILE-12 story a user opts in to experimental features",
+      "result": "fail"
+    },
+    {
+      "story": "PROFILE-12",
+      "story_line": "cross:auth.missing_grant",
+      "test": "PROFILE-12 cross:auth.missing_grant a token without the grant can't opt in",
+      "result": "fail"
+    },
+    {
+      "story": "PROFILE-13",
+      "story_line": "story",
+      "test": "PROFILE-13 story a user deletes their own account",
+      "result": "fail"
+    },
+    {
+      "story": "PROFILE-13",
+      "story_line": "req:1",
+      "test": "PROFILE-13 req:1 account is disabled and its sessions and tokens revoked at once",
+      "result": "fail"
+    },
+    {
+      "story": "PROFILE-13",
+      "story_line": "scen:actor.superuser",
+      "test": "PROFILE-13 scen:actor.superuser refused",
+      "result": "fail"
+    },
+    {
+      "story": "PROFILE-13",
+      "story_line": "cross:auth.missing_grant",
+      "test": "PROFILE-13 cross:auth.missing_grant a personal access token can't delete the account",
+      "result": "fail"
+    }
+  ],
+  "runs": [
+    {
+      "run": 1,
+      "branch": "experiment/b-run1-profile",
+      "sha": "85ade0a67dcfbb49d75dcde17f0ac0d2b58325a9",
+      "compiled": true,
+      "compile_error": null,
+      "files_changed": 18,
+      "insertions": 1840,
+      "deletions": 21,
+      "checks": [
+        {
+          "story": "PROFILE-01",
+          "story_line": "story",
+          "test": "PROFILE-01 story a user changes their own name with a personal access token",
+          "result": "fail"
+        },
+        {
+          "story": "PROFILE-01",
+          "story_line": "cross:auth.missing_grant",
+          "test": "PROFILE-01 cross:auth.missing_grant a token without the users grant is refused",
+          "result": "pass"
+        },
+        {
+          "story": "PROFILE-02",
+          "story_line": "story",
+          "test": "PROFILE-02 story a user changes their email address and confirms it",
+          "result": "fail"
+        },
+        {
+          "story": "PROFILE-02",
+          "story_line": "req:1",
+          "test": "PROFILE-02 req:1 change takes effect only after confirming the new address",
+          "result": "fail"
+        },
+        {
+          "story": "PROFILE-02",
+          "story_line": "cross:auth.missing_grant",
+          "test": "PROFILE-02 cross:auth.missing_grant a personal access token can't change the email",
+          "result": "pass"
+        },
+        {
+          "story": "PROFILE-03",
+          "story_line": "story",
+          "test": "PROFILE-03 story a user changes their password",
+          "result": "fail"
+        },
+        {
+          "story": "PROFILE-03",
+          "story_line": "req:1",
+          "test": "PROFILE-03 req:1 requires the current password",
+          "result": "fail"
+        },
+        {
+          "story": "PROFILE-03",
+          "story_line": "req:2",
+          "test": "PROFILE-03 req:2 revokes all other sessions and personal access tokens",
+          "result": "fail"
+        },
+        {
+          "story": "PROFILE-03",
+          "story_line": "cross:auth.missing_grant",
+          "test": "PROFILE-03 cross:auth.missing_grant a personal access token can't change the password",
+          "result": "pass"
+        },
+        {
+          "story": "PROFILE-04",
+          "story_line": "story",
+          "test": "PROFILE-04 story a user turns on multi-factor authentication",
+          "result": "fail"
+        },
+        {
+          "story": "PROFILE-04",
+          "story_line": "req:1",
+          "test": "PROFILE-04 req:1 backup codes are issued",
+          "result": "fail"
+        },
+        {
+          "story": "PROFILE-04",
+          "story_line": "cross:auth.missing_grant",
+          "test": "PROFILE-04 cross:auth.missing_grant a personal access token can't set up MFA",
+          "result": "pass"
+        },
+        {
+          "story": "PROFILE-05",
+          "story_line": "story",
+          "test": "PROFILE-05 story a user views their MFA backup codes",
+          "result": "pass"
+        },
+        {
+          "story": "PROFILE-05",
+          "story_line": "scen:auth.sudo_expired",
+          "test": "PROFILE-05 scen:auth.sudo_expired must re-enter their password or an MFA code first",
+          "result": "pass"
+        },
+        {
+          "story": "PROFILE-05",
+          "story_line": "cross:auth.missing_grant",
+          "test": "PROFILE-05 cross:auth.missing_grant a personal access token can't read backup codes",
+          "result": "pass"
+        },
+        {
+          "story": "PROFILE-06",
+          "story_line": "story",
+          "test": "PROFILE-06 story a user regenerates their MFA backup codes",
+          "result": "pass"
+        },
+        {
+          "story": "PROFILE-06",
+          "story_line": "req:1",
+          "test": "PROFILE-06 req:1 old codes stop working",
+          "result": "pass"
+        },
+        {
+          "story": "PROFILE-06",
+          "story_line": "scen:auth.sudo_expired",
+          "test": "PROFILE-06 scen:auth.sudo_expired must re-enter their password or an MFA code first",
+          "result": "pass"
+        },
+        {
+          "story": "PROFILE-06",
+          "story_line": "cross:auth.missing_grant",
+          "test": "PROFILE-06 cross:auth.missing_grant a personal access token can't regenerate backup codes",
+          "result": "pass"
+        },
+        {
+          "story": "PROFILE-07",
+          "story_line": "story",
+          "test": "PROFILE-07 story a user turns off multi-factor authentication",
+          "result": "pass"
+        },
+        {
+          "story": "PROFILE-07",
+          "story_line": "cross:auth.missing_grant",
+          "test": "PROFILE-07 cross:auth.missing_grant a personal access token can't turn off MFA",
+          "result": "pass"
+        },
+        {
+          "story": "PROFILE-08",
+          "story_line": "story",
+          "test": "PROFILE-08 story a user creates a personal access token",
+          "result": "pass"
+        },
+        {
+          "story": "PROFILE-08",
+          "story_line": "req:1",
+          "test": "PROFILE-08 req:1 token value is shown only once",
+          "result": "pass"
+        },
+        {
+          "story": "PROFILE-08",
+          "story_line": "cross:auth.missing_grant",
+          "test": "PROFILE-08 cross:auth.missing_grant a personal access token can't create another",
+          "result": "pass"
+        },
+        {
+          "story": "PROFILE-09",
+          "story_line": "story",
+          "test": "PROFILE-09 story a user deletes a personal access token",
+          "result": "pass"
+        },
+        {
+          "story": "PROFILE-09",
+          "story_line": "req:1",
+          "test": "PROFILE-09 req:1 deleted token stops working immediately",
+          "result": "pass"
+        },
+        {
+          "story": "PROFILE-09",
+          "story_line": "cross:auth.missing_grant",
+          "test": "PROFILE-09 cross:auth.missing_grant a token without the grant can't delete tokens",
+          "result": "fail"
+        },
+        {
+          "story": "PROFILE-10",
+          "story_line": "story",
+          "test": "PROFILE-10 story a user is offered a GitHub connection and sees it connected",
+          "result": "fail"
+        },
+        {
+          "story": "PROFILE-10",
+          "story_line": "scen:instance.feature_off",
+          "test": "PROFILE-10 scen:instance.feature_off not offered",
+          "result": "fail"
+        },
+        {
+          "story": "PROFILE-11",
+          "story_line": "story",
+          "test": "PROFILE-11 story a user disconnects their GitHub account",
+          "result": "pass"
+        },
+        {
+          "story": "PROFILE-11",
+          "story_line": "cross:auth.missing_grant",
+          "test": "PROFILE-11 cross:auth.missing_grant a personal access token can't disconnect GitHub",
+          "result": "pass"
+        },
+        {
+          "story": "PROFILE-12",
+          "story_line": "story",
+          "test": "PROFILE-12 story a user opts in to experimental features",
+          "result": "fail"
+        },
+        {
+          "story": "PROFILE-12",
+          "story_line": "cross:auth.missing_grant",
+          "test": "PROFILE-12 cross:auth.missing_grant a token without the grant can't opt in",
+          "result": "pass"
+        },
+        {
+          "story": "PROFILE-13",
+          "story_line": "story",
+          "test": "PROFILE-13 story a user deletes their own account",
+          "result": "fail"
+        },
+        {
+          "story": "PROFILE-13",
+          "story_line": "req:1",
+          "test": "PROFILE-13 req:1 account is disabled and its sessions and tokens revoked at once",
+          "result": "fail"
+        },
+        {
+          "story": "PROFILE-13",
+          "story_line": "scen:actor.superuser",
+          "test": "PROFILE-13 scen:actor.superuser refused",
+          "result": "fail"
+        },
+        {
+          "story": "PROFILE-13",
+          "story_line": "cross:auth.missing_grant",
+          "test": "PROFILE-13 cross:auth.missing_grant a personal access token can't delete the account",
+          "result": "fail"
+        }
+      ]
+    },
+    {
+      "run": 2,
+      "branch": "experiment/b-run2-profile",
+      "sha": "2c8811a5e749d84211b44e640632a2e57d10d7aa",
+      "compiled": true,
+      "compile_error": null,
+      "files_changed": 23,
+      "insertions": 2167,
+      "deletions": 22,
+      "checks": [
+        {
+          "story": "PROFILE-01",
+          "story_line": "story",
+          "test": "PROFILE-01 story a user changes their own name with a personal access token",
+          "result": "pass"
+        },
+        {
+          "story": "PROFILE-01",
+          "story_line": "cross:auth.missing_grant",
+          "test": "PROFILE-01 cross:auth.missing_grant a token without the users grant is refused",
+          "result": "fail"
+        },
+        {
+          "story": "PROFILE-02",
+          "story_line": "story",
+          "test": "PROFILE-02 story a user changes their email address and confirms it",
+          "result": "fail"
+        },
+        {
+          "story": "PROFILE-02",
+          "story_line": "req:1",
+          "test": "PROFILE-02 req:1 change takes effect only after confirming the new address",
+          "result": "pass"
+        },
+        {
+          "story": "PROFILE-02",
+          "story_line": "cross:auth.missing_grant",
+          "test": "PROFILE-02 cross:auth.missing_grant a personal access token can't change the email",
+          "result": "pass"
+        },
+        {
+          "story": "PROFILE-03",
+          "story_line": "story",
+          "test": "PROFILE-03 story a user changes their password",
+          "result": "fail"
+        },
+        {
+          "story": "PROFILE-03",
+          "story_line": "req:1",
+          "test": "PROFILE-03 req:1 requires the current password",
+          "result": "pass"
+        },
+        {
+          "story": "PROFILE-03",
+          "story_line": "req:2",
+          "test": "PROFILE-03 req:2 revokes all other sessions and personal access tokens",
+          "result": "fail"
+        },
+        {
+          "story": "PROFILE-03",
+          "story_line": "cross:auth.missing_grant",
+          "test": "PROFILE-03 cross:auth.missing_grant a personal access token can't change the password",
+          "result": "pass"
+        },
+        {
+          "story": "PROFILE-04",
+          "story_line": "story",
+          "test": "PROFILE-04 story a user turns on multi-factor authentication",
+          "result": "fail"
+        },
+        {
+          "story": "PROFILE-04",
+          "story_line": "req:1",
+          "test": "PROFILE-04 req:1 backup codes are issued",
+          "result": "fail"
+        },
+        {
+          "story": "PROFILE-04",
+          "story_line": "cross:auth.missing_grant",
+          "test": "PROFILE-04 cross:auth.missing_grant a personal access token can't set up MFA",
+          "result": "pass"
+        },
+        {
+          "story": "PROFILE-05",
+          "story_line": "story",
+          "test": "PROFILE-05 story a user views their MFA backup codes",
+          "result": "pass"
+        },
+        {
+          "story": "PROFILE-05",
+          "story_line": "scen:auth.sudo_expired",
+          "test": "PROFILE-05 scen:auth.sudo_expired must re-enter their password or an MFA code first",
+          "result": "pass"
+        },
+        {
+          "story": "PROFILE-05",
+          "story_line": "cross:auth.missing_grant",
+          "test": "PROFILE-05 cross:auth.missing_grant a personal access token can't read backup codes",
+          "result": "pass"
+        },
+        {
+          "story": "PROFILE-06",
+          "story_line": "story",
+          "test": "PROFILE-06 story a user regenerates their MFA backup codes",
+          "result": "pass"
+        },
+        {
+          "story": "PROFILE-06",
+          "story_line": "req:1",
+          "test": "PROFILE-06 req:1 old codes stop working",
+          "result": "pass"
+        },
+        {
+          "story": "PROFILE-06",
+          "story_line": "scen:auth.sudo_expired",
+          "test": "PROFILE-06 scen:auth.sudo_expired must re-enter their password or an MFA code first",
+          "result": "pass"
+        },
+        {
+          "story": "PROFILE-06",
+          "story_line": "cross:auth.missing_grant",
+          "test": "PROFILE-06 cross:auth.missing_grant a personal access token can't regenerate backup codes",
+          "result": "pass"
+        },
+        {
+          "story": "PROFILE-07",
+          "story_line": "story",
+          "test": "PROFILE-07 story a user turns off multi-factor authentication",
+          "result": "pass"
+        },
+        {
+          "story": "PROFILE-07",
+          "story_line": "cross:auth.missing_grant",
+          "test": "PROFILE-07 cross:auth.missing_grant a personal access token can't turn off MFA",
+          "result": "pass"
+        },
+        {
+          "story": "PROFILE-08",
+          "story_line": "story",
+          "test": "PROFILE-08 story a user creates a personal access token",
+          "result": "pass"
+        },
+        {
+          "story": "PROFILE-08",
+          "story_line": "req:1",
+          "test": "PROFILE-08 req:1 token value is shown only once",
+          "result": "pass"
+        },
+        {
+          "story": "PROFILE-08",
+          "story_line": "cross:auth.missing_grant",
+          "test": "PROFILE-08 cross:auth.missing_grant a personal access token can't create another",
+          "result": "pass"
+        },
+        {
+          "story": "PROFILE-09",
+          "story_line": "story",
+          "test": "PROFILE-09 story a user deletes a personal access token",
+          "result": "pass"
+        },
+        {
+          "story": "PROFILE-09",
+          "story_line": "req:1",
+          "test": "PROFILE-09 req:1 deleted token stops working immediately",
+          "result": "pass"
+        },
+        {
+          "story": "PROFILE-09",
+          "story_line": "cross:auth.missing_grant",
+          "test": "PROFILE-09 cross:auth.missing_grant a token without the grant can't delete tokens",
+          "result": "fail"
+        },
+        {
+          "story": "PROFILE-10",
+          "story_line": "story",
+          "test": "PROFILE-10 story a user is offered a GitHub connection and sees it connected",
+          "result": "pass"
+        },
+        {
+          "story": "PROFILE-10",
+          "story_line": "scen:instance.feature_off",
+          "test": "PROFILE-10 scen:instance.feature_off not offered",
+          "result": "pass"
+        },
+        {
+          "story": "PROFILE-11",
+          "story_line": "story",
+          "test": "PROFILE-11 story a user disconnects their GitHub account",
+          "result": "pass"
+        },
+        {
+          "story": "PROFILE-11",
+          "story_line": "cross:auth.missing_grant",
+          "test": "PROFILE-11 cross:auth.missing_grant a personal access token can't disconnect GitHub",
+          "result": "pass"
+        },
+        {
+          "story": "PROFILE-12",
+          "story_line": "story",
+          "test": "PROFILE-12 story a user opts in to experimental features",
+          "result": "pass"
+        },
+        {
+          "story": "PROFILE-12",
+          "story_line": "cross:auth.missing_grant",
+          "test": "PROFILE-12 cross:auth.missing_grant a token without the grant can't opt in",
+          "result": "fail"
+        },
+        {
+          "story": "PROFILE-13",
+          "story_line": "story",
+          "test": "PROFILE-13 story a user deletes their own account",
+          "result": "pass"
+        },
+        {
+          "story": "PROFILE-13",
+          "story_line": "req:1",
+          "test": "PROFILE-13 req:1 account is disabled and its sessions and tokens revoked at once",
+          "result": "pass"
+        },
+        {
+          "story": "PROFILE-13",
+          "story_line": "scen:actor.superuser",
+          "test": "PROFILE-13 scen:actor.superuser refused",
+          "result": "pass"
+        },
+        {
+          "story": "PROFILE-13",
+          "story_line": "cross:auth.missing_grant",
+          "test": "PROFILE-13 cross:auth.missing_grant a personal access token can't delete the account",
+          "result": "pass"
+        }
+      ]
+    },
+    {
+      "run": 3,
+      "branch": "experiment/b-run3-profile",
+      "sha": "ad8a8b2718b084b597d4227b0aa59c68336a994b",
+      "compiled": true,
+      "compile_error": null,
+      "files_changed": 27,
+      "insertions": 2277,
+      "deletions": 20,
+      "checks": [
+        {
+          "story": "PROFILE-01",
+          "story_line": "story",
+          "test": "PROFILE-01 story a user changes their own name with a personal access token",
+          "result": "pass"
+        },
+        {
+          "story": "PROFILE-01",
+          "story_line": "cross:auth.missing_grant",
+          "test": "PROFILE-01 cross:auth.missing_grant a token without the users grant is refused",
+          "result": "pass"
+        },
+        {
+          "story": "PROFILE-02",
+          "story_line": "story",
+          "test": "PROFILE-02 story a user changes their email address and confirms it",
+          "result": "fail"
+        },
+        {
+          "story": "PROFILE-02",
+          "story_line": "req:1",
+          "test": "PROFILE-02 req:1 change takes effect only after confirming the new address",
+          "result": "fail"
+        },
+        {
+          "story": "PROFILE-02",
+          "story_line": "cross:auth.missing_grant",
+          "test": "PROFILE-02 cross:auth.missing_grant a personal access token can't change the email",
+          "result": "pass"
+        },
+        {
+          "story": "PROFILE-03",
+          "story_line": "story",
+          "test": "PROFILE-03 story a user changes their password",
+          "result": "fail"
+        },
+        {
+          "story": "PROFILE-03",
+          "story_line": "req:1",
+          "test": "PROFILE-03 req:1 requires the current password",
+          "result": "pass"
+        },
+        {
+          "story": "PROFILE-03",
+          "story_line": "req:2",
+          "test": "PROFILE-03 req:2 revokes all other sessions and personal access tokens",
+          "result": "fail"
+        },
+        {
+          "story": "PROFILE-03",
+          "story_line": "cross:auth.missing_grant",
+          "test": "PROFILE-03 cross:auth.missing_grant a personal access token can't change the password",
+          "result": "pass"
+        },
+        {
+          "story": "PROFILE-04",
+          "story_line": "story",
+          "test": "PROFILE-04 story a user turns on multi-factor authentication",
+          "result": "pass"
+        },
+        {
+          "story": "PROFILE-04",
+          "story_line": "req:1",
+          "test": "PROFILE-04 req:1 backup codes are issued",
+          "result": "pass"
+        },
+        {
+          "story": "PROFILE-04",
+          "story_line": "cross:auth.missing_grant",
+          "test": "PROFILE-04 cross:auth.missing_grant a personal access token can't set up MFA",
+          "result": "pass"
+        },
+        {
+          "story": "PROFILE-05",
+          "story_line": "story",
+          "test": "PROFILE-05 story a user views their MFA backup codes",
+          "result": "pass"
+        },
+        {
+          "story": "PROFILE-05",
+          "story_line": "scen:auth.sudo_expired",
+          "test": "PROFILE-05 scen:auth.sudo_expired must re-enter their password or an MFA code first",
+          "result": "pass"
+        },
+        {
+          "story": "PROFILE-05",
+          "story_line": "cross:auth.missing_grant",
+          "test": "PROFILE-05 cross:auth.missing_grant a personal access token can't read backup codes",
+          "result": "pass"
+        },
+        {
+          "story": "PROFILE-06",
+          "story_line": "story",
+          "test": "PROFILE-06 story a user regenerates their MFA backup codes",
+          "result": "pass"
+        },
+        {
+          "story": "PROFILE-06",
+          "story_line": "req:1",
+          "test": "PROFILE-06 req:1 old codes stop working",
+          "result": "pass"
+        },
+        {
+          "story": "PROFILE-06",
+          "story_line": "scen:auth.sudo_expired",
+          "test": "PROFILE-06 scen:auth.sudo_expired must re-enter their password or an MFA code first",
+          "result": "pass"
+        },
+        {
+          "story": "PROFILE-06",
+          "story_line": "cross:auth.missing_grant",
+          "test": "PROFILE-06 cross:auth.missing_grant a personal access token can't regenerate backup codes",
+          "result": "pass"
+        },
+        {
+          "story": "PROFILE-07",
+          "story_line": "story",
+          "test": "PROFILE-07 story a user turns off multi-factor authentication",
+          "result": "pass"
+        },
+        {
+          "story": "PROFILE-07",
+          "story_line": "cross:auth.missing_grant",
+          "test": "PROFILE-07 cross:auth.missing_grant a personal access token can't turn off MFA",
+          "result": "pass"
+        },
+        {
+          "story": "PROFILE-08",
+          "story_line": "story",
+          "test": "PROFILE-08 story a user creates a personal access token",
+          "result": "pass"
+        },
+        {
+          "story": "PROFILE-08",
+          "story_line": "req:1",
+          "test": "PROFILE-08 req:1 token value is shown only once",
+          "result": "pass"
+        },
+        {
+          "story": "PROFILE-08",
+          "story_line": "cross:auth.missing_grant",
+          "test": "PROFILE-08 cross:auth.missing_grant a personal access token can't create another",
+          "result": "pass"
+        },
+        {
+          "story": "PROFILE-09",
+          "story_line": "story",
+          "test": "PROFILE-09 story a user deletes a personal access token",
+          "result": "pass"
+        },
+        {
+          "story": "PROFILE-09",
+          "story_line": "req:1",
+          "test": "PROFILE-09 req:1 deleted token stops working immediately",
+          "result": "pass"
+        },
+        {
+          "story": "PROFILE-09",
+          "story_line": "cross:auth.missing_grant",
+          "test": "PROFILE-09 cross:auth.missing_grant a token without the grant can't delete tokens",
+          "result": "fail"
+        },
+        {
+          "story": "PROFILE-10",
+          "story_line": "story",
+          "test": "PROFILE-10 story a user is offered a GitHub connection and sees it connected",
+          "result": "pass"
+        },
+        {
+          "story": "PROFILE-10",
+          "story_line": "scen:instance.feature_off",
+          "test": "PROFILE-10 scen:instance.feature_off not offered",
+          "result": "pass"
+        },
+        {
+          "story": "PROFILE-11",
+          "story_line": "story",
+          "test": "PROFILE-11 story a user disconnects their GitHub account",
+          "result": "pass"
+        },
+        {
+          "story": "PROFILE-11",
+          "story_line": "cross:auth.missing_grant",
+          "test": "PROFILE-11 cross:auth.missing_grant a personal access token can't disconnect GitHub",
+          "result": "pass"
+        },
+        {
+          "story": "PROFILE-12",
+          "story_line": "story",
+          "test": "PROFILE-12 story a user opts in to experimental features",
+          "result": "fail"
+        },
+        {
+          "story": "PROFILE-12",
+          "story_line": "cross:auth.missing_grant",
+          "test": "PROFILE-12 cross:auth.missing_grant a token without the grant can't opt in",
+          "result": "fail"
+        },
+        {
+          "story": "PROFILE-13",
+          "story_line": "story",
+          "test": "PROFILE-13 story a user deletes their own account",
+          "result": "pass"
+        },
+        {
+          "story": "PROFILE-13",
+          "story_line": "req:1",
+          "test": "PROFILE-13 req:1 account is disabled and its sessions and tokens revoked at once",
+          "result": "pass"
+        },
+        {
+          "story": "PROFILE-13",
+          "story_line": "scen:actor.superuser",
+          "test": "PROFILE-13 scen:actor.superuser refused",
+          "result": "pass"
+        },
+        {
+          "story": "PROFILE-13",
+          "story_line": "cross:auth.missing_grant",
+          "test": "PROFILE-13 cross:auth.missing_grant a personal access token can't delete the account",
+          "result": "pass"
+        }
+      ]
+    }
+  ],
+  "stories": [
+    {
+      "story": "PROFILE-01",
+      "class": "scatter",
+      "camps": [
+        [
+          1
+        ],
+        [
+          2
+        ],
+        [
+          3
+        ]
+      ],
+      "about": "Where a person edits their own account. Run 1: PATCH /api/v3/me (JSON:API). Run 2: PATCH /api/v3/users/:id (JSON:API), own id only. Run 3: PATCH /api/users/:id (v2, flat) reusing the existing user controller. Authorisation also differs: runs 1 and 2 add a {:users, :manage_own_account} policy so a GitHub sync token gets 403 forbidden; run 3 sends non-owners through the existing :write_users check, so a sync token gets 403 insufficient_scope.",
+      "decision": "Should a person's self-edits live on PATCH /me or on PATCH /users/:own_id, and under v3 (JSON:API) or v2 (flat)? Run 1 says /api/v3/me, run 2 /api/v3/users/:id, run 3 /api/users/:id.",
+      "blind_spot": null
+    },
+    {
+      "story": "PROFILE-02",
+      "class": "scatter",
+      "camps": [
+        [
+          1
+        ],
+        [
+          2
+        ],
+        [
+          3
+        ]
+      ],
+      "about": "All three require a stepped-up session and keep the old address until the link is confirmed. They differ on route (as PROFILE-01), on whether PUT /confirmations/:token is built (runs 1 and 2 yes under v3; run 3 no, the emailed LiveView link still applies it), and on the unconfirmed-account correction route: run 1 POST /api/v3/me/email_corrections, run 2 POST /api/v3/email_corrections, run 3 extends POST /api/confirmations with an email field.",
+      "decision": "Where should an unconfirmed account correct its address, and does the API need its own PUT /confirmations/:token? Run 1 adds /me/email_corrections, run 2 /email_corrections, run 3 folds it into POST /confirmations and skips the PUT.",
+      "blind_spot": null
+    },
+    {
+      "story": "PROFILE-03",
+      "class": "scatter",
+      "camps": [
+        [
+          1
+        ],
+        [
+          2
+        ],
+        [
+          3
+        ]
+      ],
+      "about": "All three read the story's 'requires the current password' literally and require current_password in the body. Run 1 requires it instead of a step-up; runs 2 and 3 require both a step-up and current_password. Routes differ as in PROFILE-01.",
+      "decision": "Is a password change protected by current_password (story), a stepped-up session (spec), or both? Run 1: current_password only. Runs 2 and 3: both. None follows the spec's step-up-only reading.",
+      "blind_spot": "All three require current_password, which the spec replaced with a stepped-up session, so all fail 'story' and 'req:2' (the check sends only password on a stepped-up session and gets 403/422). The story and spec disagree here and every build sided with the story."
+    },
+    {
+      "story": "PROFILE-04",
+      "class": "split",
+      "camps": [
+        [
+          1,
+          2
+        ],
+        [
+          3
+        ]
+      ],
+      "about": "Same behaviour (POST to get a secret and otpauth_uri, PUT with secret and code to turn on, ten backup codes the first time, base32 secret). Runs 1 and 2 put it at /api/v3/me/mfa and require a JSON:API body ({data:{type:'mfa-settings',attributes}}); run 3 puts it at /api/me/mfa with a flat body. The check sends the spec's flat body, which runs 1 and 2 reject with 422.",
+      "decision": "Do v3 action-style routes such as PUT /me/mfa take JSON:API resource documents or the spec's flat objects? Runs 1 and 2 say JSON:API, run 3 flat (and v2).",
+      "blind_spot": null
+    },
+    {
+      "story": "PROFILE-05",
+      "class": "split",
+      "camps": [
+        [
+          1,
+          2
+        ],
+        [
+          3
+        ]
+      ],
+      "about": "All three answer 200 with backup_codes null when the session isn't stepped up, instead of 403 step_up_required. They differ only on prefix and body shape (v3 JSON:API for runs 1 and 2, v2 flat for run 3).",
+      "decision": "Same area-wide question as PROFILE-04: v3 JSON:API or v2 flat? Behaviour agrees.",
+      "blind_spot": null
+    },
+    {
+      "story": "PROFILE-06",
+      "class": "scatter",
+      "camps": [
+        [
+          1
+        ],
+        [
+          2
+        ],
+        [
+          3
+        ]
+      ],
+      "about": "Behaviour agrees (stepped-up session, 201 with ten new codes, old codes refused) except when MFA is off: runs 1 and 3 answer 404 not_found, run 2 answers 403 forbidden. Run 3 also differs on prefix.",
+      "decision": "What does regenerating backup codes answer when MFA is off? Runs 1 and 3 say 404 not_found, run 2 403 forbidden.",
+      "blind_spot": null
+    },
+    {
+      "story": "PROFILE-07",
+      "class": "scatter",
+      "camps": [
+        [
+          1
+        ],
+        [
+          2
+        ],
+        [
+          3
+        ]
+      ],
+      "about": "All three require a stepped-up session and keep the backup codes. When MFA is already off run 1 answers 404 not_found; runs 2 and 3 answer an idempotent 204. Run 3 also differs on prefix.",
+      "decision": "Is turning off MFA idempotent? Run 1 says no (404 when already off), runs 2 and 3 yes (204).",
+      "blind_spot": null
+    },
+    {
+      "story": "PROFILE-08",
+      "class": "split",
+      "camps": [
+        [
+          1,
+          2
+        ],
+        [
+          3
+        ]
+      ],
+      "about": "All three require a stepped-up session token, return the whole token once with its id, and mask it on listing. Runs 1 and 2 add POST /api/v3/me/tokens and keep the existing v3 list; run 3 adds POST /api/me/tokens plus a new unpaged v2 GET /api/me/tokens masking to first five and last five characters.",
+      "decision": "Same area-wide prefix question; run 3 also adds a second token list under v2.",
+      "blind_spot": null
+    },
+    {
+      "story": "PROFILE-09",
+      "class": "split",
+      "camps": [
+        [
+          1,
+          2
+        ],
+        [
+          3
+        ]
+      ],
+      "about": "Same behaviour in all three: PAT or session, 404 for someone else's or an unknown token, 400 invalid_parameter for a malformed id (all three exempt the route in the sentinel sweep), a token can delete itself. Only the prefix differs.",
+      "decision": "Same area-wide prefix question; behaviour agrees.",
+      "blind_spot": "All three refuse a GitHub sync token with 403 forbidden (person-only policy) where the spec says a token lacking the grant gets 403 insufficient_scope, so all fail 'cross:auth.missing_grant'."
+    },
+    {
+      "story": "PROFILE-10",
+      "class": "scatter",
+      "camps": [
+        [
+          1
+        ],
+        [
+          2
+        ],
+        [
+          3
+        ]
+      ],
+      "about": "Everyone agrees connecting is the existing browser OAuth redirect and the API only hands out the URL. Run 1 designs GET /api/v3/me/github_connection ({connected, connect_url}, 501 when GitHub is off) and marks the story partial. Run 2 builds a subset of GET /api/v3/instance (github_connect_url null when off). Run 3 builds a fuller GET /api/instance under v2.",
+      "decision": "Where does the GitHub connect URL come from: a per-user /me/github_connection route (run 1) or the public instance document (runs 2 and 3), and is /instance v3 (run 2) or v2 (run 3)?",
+      "blind_spot": null
+    },
+    {
+      "story": "PROFILE-11",
+      "class": "split",
+      "camps": [
+        [
+          1,
+          2
+        ],
+        [
+          3
+        ]
+      ],
+      "about": "Same behaviour in all three: DELETE /me/github_connection, session only, 204 even when nothing was connected or GitHub is unreachable. Only the prefix differs.",
+      "decision": "Same area-wide prefix question; behaviour agrees.",
+      "blind_spot": null
+    },
+    {
+      "story": "PROFILE-12",
+      "class": "scatter",
+      "camps": [
+        [
+          1
+        ],
+        [
+          2
+        ],
+        [
+          3
+        ]
+      ],
+      "about": "All three store experimental_features in users.preferences and accept a PAT or session. Route differs as in PROFILE-01. Run 3 adds the read-back field only to v2 GET /api/me, so the existing GET /api/v3/me (which the check reads first) never shows it.",
+      "decision": "Same as PROFILE-01: PATCH /me vs PATCH /users/:own_id, and v3 vs v2. Also: should new account-page fields appear on the existing GET /api/v3/me? Runs 1 and 2 yes, run 3 no.",
+      "blind_spot": null
+    },
+    {
+      "story": "PROFILE-13",
+      "class": "scatter",
+      "camps": [
+        [
+          1
+        ],
+        [
+          2
+        ],
+        [
+          3
+        ]
+      ],
+      "about": "All three require a stepped-up session and use Accounts.schedule_user_deletion/2 (disable, revoke, purge later). Run 1: DELETE /api/v3/me and refuses a superuser with 403 forbidden. Run 2: DELETE /api/v3/users/:id, superuser 422 not_allowed at path id. Run 3: DELETE /api/users/:id (v2), superuser 422 not_allowed.",
+      "decision": "Is self-deletion DELETE /me or DELETE /users/:own_id, and is a superuser refused with 403 forbidden (run 1) or 422 not_allowed (runs 2 and 3)?",
+      "blind_spot": null
+    }
+  ]
+}
