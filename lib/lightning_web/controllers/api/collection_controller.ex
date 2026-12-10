@@ -5,8 +5,18 @@ defmodule LightningWeb.API.CollectionController do
 
       GET /api/projects/:project_id/collections/:id
       PUT /api/projects/:project_id/collections/:id  {"name": "patients"}
+      DELETE /api/projects/:project_id/collections/:id
+      GET /api/projects/:project_id/collections
+      GET /api/collections
 
-  Both answer `{"data": {"id", "project_id", "name"}}`.
+  `GET` and `PUT` on one collection answer
+  `{"data": {"id", "project_id", "name"}}`. The lists are paged, take `sort`
+  (`name`, the default, or `byte_size_sum`, `-` for descending), and give each
+  collection `byte_size_sum` too; the instance-wide list adds `project_name`.
+
+  A project's owners and admins manage its collections. Superusers and the
+  service account manage every project's, and only they may list every
+  collection on the instance.
   """
   use LightningWeb, :controller
 
@@ -15,6 +25,8 @@ defmodule LightningWeb.API.CollectionController do
   alias Lightning.Projects.Project
   alias LightningWeb.API.Errors
   alias LightningWeb.API.FallbackController
+  alias LightningWeb.API.Filters
+  alias LightningWeb.API.Problem
   alias LightningWeb.API.Request
   alias LightningWeb.API.Target
   alias LightningWeb.Plugs.AuthorizeAction
@@ -23,10 +35,102 @@ defmodule LightningWeb.API.CollectionController do
 
   plug AuthorizeAction,
        {:collections, :manage_collection}
-       when action in [:show, :update]
+       when action in [:show, :update, :delete, :project_index]
+
+  plug AuthorizeAction,
+       {:collections, :administer_collections}
+       when action == :index
 
   @accepted [:id, :name]
-  @manage_collection {:collections, :manage_collection}
+  @manage_collection [
+    {:collections, :manage_collection},
+    {:collections, :administer_collections}
+  ]
+  @sorts ~w(name -name byte_size_sum -byte_size_sum)
+
+  @spec index(Plug.Conn.t(), map()) :: Plug.Conn.t() | {:error, term()}
+  def index(conn, params) do
+    with :ok <-
+           Lightning.Policies.Permissions.permit(
+             :collections,
+             :administer_collections,
+             conn.assigns.scope,
+             nil
+           ),
+         {:ok, sort} <- sort(params) do
+      page = Collections.paginate_collections([sort: sort], Filters.page(params))
+      render_page(conn, page, sort, true)
+    end
+  end
+
+  @spec project_index(Plug.Conn.t(), map()) :: Plug.Conn.t() | {:error, term()}
+  def project_index(conn, params) do
+    with {:ok, project} <-
+           Target.project(
+             conn.assigns.scope,
+             Request.param(conn, "project_id"),
+             @manage_collection
+           ),
+         {:ok, sort} <- sort(params) do
+      page =
+        Collections.paginate_collections(
+          [sort: sort, project_id: project.id],
+          Filters.page(params)
+        )
+
+      render_page(conn, page, sort, false)
+    end
+  end
+
+  @spec delete(Plug.Conn.t(), map()) :: Plug.Conn.t() | {:error, term()}
+  def delete(conn, _params) do
+    with {:ok, collection} <-
+           Target.in_project(
+             conn.assigns.scope,
+             Request.param(conn, "project_id"),
+             @manage_collection,
+             Request.param(conn, "id"),
+             &Collections.get_collection_for_project/2
+           ),
+         {:ok, _collection} <-
+           Collections.delete_collection(
+             collection,
+             conn.assigns.current_resource
+           ) do
+      send_resp(conn, :no_content, "")
+    end
+  end
+
+  defp sort(%{"sort" => sort}) when sort in @sorts, do: {:ok, sort}
+
+  defp sort(%{"sort" => _sort}),
+    do:
+      {:error,
+       Problem.new(:invalid_parameter,
+         errors: [
+           Errors.entry({:parameter, "sort"}, {"is invalid", code: :invalid})
+         ]
+       )}
+
+  defp sort(_params), do: {:ok, "name"}
+
+  defp render_page(conn, page, sort, with_project_name?) do
+    filters = if sort == "name", do: %{}, else: %{sort: sort}
+
+    json(conn, %{
+      data:
+        Enum.map(page.entries, fn collection ->
+          collection
+          |> Map.take([:id, :project_id, :name, :byte_size_sum])
+          |> then(fn data ->
+            if with_project_name?,
+              do: Map.put(data, :project_name, collection.project.name),
+              else: data
+          end)
+        end),
+      links: LightningWeb.API.Helpers.pagination_links(conn, page, filters)
+    })
+  end
 
   @spec show(Plug.Conn.t(), map()) :: Plug.Conn.t() | {:error, term()}
   def show(conn, _params) do

@@ -169,7 +169,17 @@ defmodule LightningWeb.Router do
     get "/credentials/:id", API.CredentialController, :show
     put "/credentials/:id", API.CredentialController, :update
 
+    get "/collections", API.CollectionController, :index
+
+    get "/projects/:project_id/collections",
+        API.CollectionController,
+        :project_index
+
     get "/projects/:project_id/collections/:id", API.CollectionController, :show
+
+    delete "/projects/:project_id/collections/:id",
+           API.CollectionController,
+           :delete
 
     put "/projects/:project_id/collections/:id",
         API.CollectionController,

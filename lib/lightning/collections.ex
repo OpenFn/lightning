@@ -270,6 +270,73 @@ defmodule Lightning.Collections do
     end
   end
 
+  @doc """
+  Deletes `collection` and every item in it, recording a `deleted` audit event
+  for `actor`. A collection deleted meanwhile is `{:error, :concurrent_edit}`.
+  """
+  @spec delete_collection(Collection.t(), Lightning.Actor.t()) ::
+          {:ok, Collection.t()} | {:error, :concurrent_edit | Changeset.t()}
+  def delete_collection(%Collection{} = collection, actor) do
+    Multi.new()
+    |> Multi.run(:hook, fn _repo, _changes ->
+      :ok =
+        CollectionHook.handle_delete(
+          collection.project_id,
+          collection.byte_size_sum
+        )
+
+      {:ok, nil}
+    end)
+    |> Multi.delete(:delete, Changeset.change(collection),
+      stale_error_field: :id
+    )
+    |> Multi.insert(
+      :audit,
+      Audit.event("deleted", collection.id, actor, %{
+        before: %{name: collection.name, project_id: collection.project_id},
+        after: nil
+      })
+    )
+    |> Repo.transaction()
+    |> case do
+      {:ok, %{delete: collection}} ->
+        {:ok, collection}
+
+      {:error, :delete, %Changeset{errors: [id: {_, stale: true}]}, _} ->
+        {:error, :concurrent_edit}
+
+      {:error, _step, changeset, _changes} ->
+        {:error, changeset}
+    end
+  end
+
+  @doc """
+  A page of collections, each with its project preloaded, across every project
+  or, given `project_id`, one project's. `sort` is `name` or `byte_size_sum`,
+  with a `-` prefix for descending.
+  """
+  @spec paginate_collections(keyword(), map()) :: Scrivener.Page.t()
+  def paginate_collections(filters, page) do
+    sort = Keyword.get(filters, :sort, "name")
+
+    Collection
+    |> then(fn query ->
+      case Keyword.get(filters, :project_id) do
+        nil -> query
+        project_id -> where(query, project_id: ^project_id)
+      end
+    end)
+    |> order_by(^collection_order(sort))
+    |> preload(:project)
+    |> Repo.paginate(page)
+  end
+
+  defp collection_order("-" <> field),
+    do: [{:desc, String.to_existing_atom(field)}, asc: :id]
+
+  defp collection_order(field),
+    do: [{:asc, String.to_existing_atom(field)}, asc: :id]
+
   @spec get(Collection.t(), String.t()) :: Item.t() | nil
   def get(%{id: collection_id}, key) do
     Repo.get_by(Item, collection_id: collection_id, key: key)
