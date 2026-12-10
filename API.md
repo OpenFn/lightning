@@ -169,14 +169,14 @@ with 403 `forbidden`.
 | `GET`    | `/api/v3/me/memberships`       | Lists the signed-in person's project memberships and abilities                 | Not open to the service account |
 | `GET`    | `/api/v3/me/tokens`            | Lists the signed-in person's personal access tokens, masked                    | Not open to the service account |
 | `PATCH`  | `/api/v3/me`                   | Changes the signed-in person's names, email, password or experimental features | Not open to the service account |
-| `DELETE` | `/api/v3/me`                   | Schedules the signed-in person's account for deletion                          | Session only, stepped up        |
-| `POST`   | `/api/v3/me/tokens`            | Creates a personal access token, shown once                                    | Session only, stepped up        |
+| `DELETE` | `/api/v3/me`                   | Schedules the signed-in person's account for deletion                          | Session only                    |
+| `POST`   | `/api/v3/me/tokens`            | Creates a personal access token, shown once                                    | Session only                    |
 | `DELETE` | `/api/v3/me/tokens/:id`        | Revokes one of the signed-in person's personal access tokens                   | Not open to the service account |
 | `GET`    | `/api/v3/me/mfa`               | Reads MFA settings, with backup codes when stepped up                          | Session only                    |
 | `POST`   | `/api/v3/me/mfa`               | Starts setting up MFA                                                          | Session only                    |
 | `PUT`    | `/api/v3/me/mfa`               | Turns MFA on                                                                   | Session only                    |
-| `DELETE` | `/api/v3/me/mfa`               | Turns MFA off                                                                  | Session only, stepped up        |
-| `POST`   | `/api/v3/me/mfa/backup_codes`  | Replaces the MFA backup codes                                                  | Session only, stepped up        |
+| `DELETE` | `/api/v3/me/mfa`               | Turns MFA off                                                                  | Session only                    |
+| `POST`   | `/api/v3/me/mfa/backup_codes`  | Replaces the MFA backup codes                                                  | Session only                    |
 | `GET`    | `/api/v3/me/github_connection` | Reads the GitHub connection and where to connect it                            | Session only                    |
 | `DELETE` | `/api/v3/me/github_connection` | Disconnects GitHub                                                             | Session only                    |
 | `POST`   | `/api/v3/me/email_corrections` | Corrects an unconfirmed account's email address                                | Session only                    |

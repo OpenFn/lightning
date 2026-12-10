@@ -47,7 +47,9 @@ defmodule LightningWeb.API.V3.Me.ReadingTest do
                    "inserted_at" => DateTime.to_iso8601(user.inserted_at),
                    "contact_preference" => "critical",
                    "scheduled_deletion" => nil,
-                   "github_connected" => false
+                   "github_connected" => false,
+                   "experimental_features" => false,
+                   "pending_email" => nil
                  },
                  "relationships" => %{},
                  "links" => %{"self" => self}
@@ -87,7 +89,9 @@ defmodule LightningWeb.API.V3.Me.ReadingTest do
                "inserted_at" => DateTime.to_iso8601(user.inserted_at),
                "contact_preference" => "any",
                "scheduled_deletion" => nil,
-               "github_connected" => true
+               "github_connected" => true,
+               "experimental_features" => false,
+               "pending_email" => nil
              }
     end
   end
