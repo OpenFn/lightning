@@ -305,6 +305,17 @@ defmodule LightningWeb.API.SentinelSweepTest do
               attempt in [:planted, :array],
        do: @forbidden
 
+  # A sync acts on the project's repo connection, which the fixture project
+  # doesn't have, and a missing record answers before the body is read.
+  defp expected(
+         %{
+           verb: :post,
+           path: "/api/v3/projects/:project_id/repo_connection/syncs"
+         },
+         :array
+       ),
+       do: @not_found
+
   defp expected(%{pipeline: [:session_api], verb: verb, path: path}, _attempt),
     do: Map.fetch!(@session_api, {verb, path})
 

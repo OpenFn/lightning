@@ -17,6 +17,7 @@ defmodule LightningWeb.API.RepoConnectionController do
 
   alias Lightning.Accounts.User
   alias Lightning.Extensions.Message
+  alias Lightning.Scope
   alias Lightning.VersionControl
   alias Lightning.VersionControl.ProjectRepoConnection
   alias LightningWeb.API.Errors
@@ -71,9 +72,9 @@ defmodule LightningWeb.API.RepoConnectionController do
 
     with {:ok, project} <- project(conn, :write_repo_connection),
          :ok <- github_enabled(),
-         :ok <- github_account(user),
          {:ok, body} <-
-           Request.document(conn, "repo_connections", attributes: @attributes) do
+           Request.document(conn, "repo_connections", attributes: @attributes),
+         :ok <- github_account(user) do
       attrs = body.attributes
 
       case VersionControl.get_repo_connection_for_project(project.id) do
@@ -206,12 +207,18 @@ defmodule LightningWeb.API.RepoConnectionController do
   defp default_message(%User{email: email}),
     do: "user #{email} initiated a sync from Lightning"
 
+  # The service account is refused whatever project it names, so it never
+  # learns which exist: the part of the rule that needs no project goes first.
   defp project(conn, action) do
-    Target.project(
-      conn.assigns.scope,
-      Request.param(conn, "project_id"),
-      {:repo_connections, action}
-    )
+    if Scope.operator?(conn.assigns.scope) do
+      {:error, :forbidden}
+    else
+      Target.project(
+        conn.assigns.scope,
+        Request.param(conn, "project_id"),
+        {:repo_connections, action}
+      )
+    end
   end
 
   defp fetch(%{project_id: project_id}), do: fetch(%{id: project_id})
