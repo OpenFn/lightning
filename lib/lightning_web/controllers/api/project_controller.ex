@@ -73,6 +73,10 @@ defmodule LightningWeb.API.ProjectController do
        {:project_users, :delete_project}
        when action == :delete
 
+  plug AuthorizeAction,
+       {:project_users, :copy_project}
+       when action == :copy
+
   @accepted [:name, :description, :members]
   @member_types %{email: :string, role: ProjectUser.RolesEnum}
 
@@ -292,6 +296,65 @@ defmodule LightningWeb.API.ProjectController do
       end
     end
   end
+
+  @doc """
+  Copies a project, as its owner, into a new project in main that the caller
+  owns alone. Only `/api/v3` routes to it.
+
+  The body is a `projects` resource document whose `name` is required and
+  whose `description` defaults to the original's. `Lightning.Projects.Copy`
+  holds what the copy carries. The service account owns no project, so it is
+  refused. Answers 201 with the copy, and its URL in `location`.
+  """
+  @spec copy(Plug.Conn.t(), map()) :: Plug.Conn.t() | {:error, term()}
+  def copy(conn, _params) do
+    scope = conn.assigns.scope
+
+    with :ok <- person_only(scope),
+         {:ok, original} <-
+           Target.project(
+             scope,
+             Request.param(conn, "project_id"),
+             {:project_users, :copy_project}
+           ),
+         {:ok, body} <-
+           Request.document(conn, "projects", attributes: [:name, :description]),
+         changeset =
+           Project.changeset(%Project{}, %{
+             name: body.attributes["name"],
+             description:
+               Map.get(body.attributes, "description", original.description)
+           }),
+         :ok <-
+           Errors.refuse(
+             body.entries ++ from_changeset(changeset, body.attributes_under)
+           ) do
+      doc =
+        original
+        |> Lightning.Projects.Provisioner.preload_dependencies()
+        |> LightningWeb.API.ProvisioningJSON.as_json()
+        |> Jason.encode!()
+        |> Jason.decode!()
+        |> Lightning.Projects.Copy.document(body.attributes, scope.actor.email)
+
+      case Lightning.Projects.Provisioner.import_document(nil, scope.actor, doc) do
+        {:ok, copy} ->
+          conn
+          |> put_status(:created)
+          |> put_resp_header("location", ~p"/api/v3/projects/#{copy}")
+          |> render_project(copy)
+
+        {:error, %Ecto.Changeset{} = changeset} ->
+          {:error, problem(changeset, body.attributes_under)}
+
+        error ->
+          error
+      end
+    end
+  end
+
+  defp person_only(%Lightning.Scope{actor: %Lightning.Accounts.User{}}), do: :ok
+  defp person_only(_scope), do: {:error, :forbidden}
 
   defp replace(conn, project, fields, entries, under) do
     changeset = Project.changeset(project, fields)

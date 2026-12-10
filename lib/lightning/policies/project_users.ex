@@ -53,6 +53,7 @@ defmodule Lightning.Policies.ProjectUsers do
     :access_project,
     :list_project_credentials,
     :delete_project,
+    :copy_project,
     :publish_template
   ]
 
@@ -64,6 +65,7 @@ defmodule Lightning.Policies.ProjectUsers do
           :access_project
           | :list_project_credentials
           | :delete_project
+          | :copy_project
           | :publish_template
           | :run_workflow
           | :edit_workflow
@@ -162,6 +164,8 @@ defmodule Lightning.Policies.ProjectUsers do
        do: Scope.has_standing?(scope)
 
   defp judge(:delete_project, scope), do: Scope.holds_role?(scope, @owner_roles)
+
+  defp judge(:copy_project, scope), do: Scope.holds_role?(scope, @owner_roles)
 
   # Support-staff-only: a project owner cannot publish, and staff can publish
   # without holding a membership row. Needs both support fields separately, so

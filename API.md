@@ -186,6 +186,7 @@ with 403 `forbidden`.
 | `GET`    | `/api/v3/projects/:id`                      | Reads a project                                               | `projects:write`                |
 | `PUT`    | `/api/v3/projects/:id`                      | Creates or replaces a project                                 | `projects:write`                |
 | `DELETE` | `/api/v3/projects/:id`                      | Deletes a project: schedules main, removes a sandbox at once  | `projects:write`                |
+| `POST`   | `/api/v3/projects/:project_id/copies`       | Copies a project into a new one the caller owns               | Not open to the service account |
 | `DELETE` | `/api/v3/projects/:project_id/members/:id`  | Removes a collaborator from a project                         | `projects:write`                |
 | `POST`   | `/api/v3/projects/:project_id/merges`       | Merges a sandbox into a project of its workspace              | Not open to the service account |
 | `GET`    | `/api/provision/:id`                        | Reads a project as a [provisioning](PROVISIONING.md) document | `projects:write`                |
