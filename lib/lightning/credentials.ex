@@ -14,6 +14,7 @@ defmodule Lightning.Credentials do
   alias Lightning.Accounts
   alias Lightning.Accounts.User
   alias Lightning.Accounts.UserNotifier
+  alias Lightning.Adaptors.PackageName
   alias Lightning.AuthProviders.OauthHTTPClient
   alias Lightning.Credentials
   alias Lightning.Credentials.Audit
@@ -841,7 +842,7 @@ defmodule Lightning.Credentials do
         for %{has_schema: true, name: name} <- packages,
             do: %{
               name: name,
-              title: Lightning.Adaptors.PackageName.short_name(name)
+              title: PackageName.short_name(name)
             }
 
       {:ok, [%{name: "raw", title: "raw"} | Enum.sort_by(adaptors, & &1.name)]}
@@ -868,7 +869,7 @@ defmodule Lightning.Credentials do
       {:ok,
        %{
          name: resolved,
-         title: Lightning.Adaptors.PackageName.short_name(resolved),
+         title: PackageName.short_name(resolved),
          schema: schema
        }}
     else
@@ -2400,7 +2401,7 @@ defmodule Lightning.Credentials do
   """
   @spec update_keychain_credential(KeychainCredential.t(), map(), User.t()) ::
           {:ok, KeychainCredential.t()}
-          | {:error, Ecto.Changeset.t() | :unauthorized}
+          | {:error, Ecto.Changeset.t() | :unauthorized | :concurrent_edit}
   def update_keychain_credential(
         %KeychainCredential{} = keychain_credential,
         attrs,
@@ -2414,7 +2415,14 @@ defmodule Lightning.Credentials do
            ) do
       keychain_credential
       |> KeychainCredential.changeset(attrs)
-      |> Repo.update()
+      |> Repo.update(stale_error_field: :id)
+      |> case do
+        {:error, %Ecto.Changeset{errors: [id: {_, [stale: true]}]}} ->
+          {:error, :concurrent_edit}
+
+        result ->
+          result
+      end
     end
   end
 

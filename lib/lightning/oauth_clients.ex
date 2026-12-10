@@ -200,7 +200,7 @@ defmodule Lightning.OauthClients do
     changeset = OauthClient.changeset(client, attrs, opts)
 
     Multi.new()
-    |> Multi.update(:client, changeset)
+    |> Multi.update(:client, changeset, stale_error_field: :id)
     |> derive_events(changeset)
     |> Repo.transaction()
     |> handle_transaction_result()
@@ -209,6 +209,11 @@ defmodule Lightning.OauthClients do
   defp handle_transaction_result({:ok, %{client: client}}) do
     {:ok, client}
   end
+
+  defp handle_transaction_result(
+         {:error, :client, %Ecto.Changeset{errors: [id: {_, [stale: true]}]}, _}
+       ),
+       do: {:error, :concurrent_edit}
 
   defp handle_transaction_result({:error, _op, changeset, _changes}) do
     {:error, changeset}
