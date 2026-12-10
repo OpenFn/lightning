@@ -43,6 +43,7 @@ defmodule LightningWeb.API.ProjectController do
   alias Lightning.Projects
   alias Lightning.Projects.Project
   alias Lightning.Projects.ProjectUser
+  alias Lightning.Projects.Sandboxes
   alias LightningWeb.API.Errors
   alias LightningWeb.API.FallbackController
   alias LightningWeb.API.Filters
@@ -62,14 +63,22 @@ defmodule LightningWeb.API.ProjectController do
        when action in [:index, :show]
 
   plug AuthorizeAction,
-       {:project_users, :edit_project}
+       {:sandboxes, :edit_project}
        when action == :update
+
+  plug AuthorizeAction,
+       {:sandboxes, :schedule_deletion}
+       when action == :delete
+
+  plug AuthorizeAction,
+       {:sandboxes, :cancel_scheduled_deletion}
+       when action == :cancel_deletion
 
   plug AuthorizeAction,
        {:provisioning, :create_own_project}
        when action == :create
 
-  @accepted [:name, :description, :members]
+  @accepted [:name, :description, :color, :members]
   @member_types %{email: :string, role: ProjectUser.RolesEnum}
 
   # The project changeset reports member errors under `owner` and
@@ -215,7 +224,7 @@ defmodule LightningWeb.API.ProjectController do
            Target.project_or_new(
              conn.assigns.scope,
              param,
-             {:project_users, :edit_project},
+             {:sandboxes, :edit_project},
              {:provisioning, :create_project}
            ),
          {:ok, body} <-
@@ -233,10 +242,16 @@ defmodule LightningWeb.API.ProjectController do
         |> cast(body.meta, [:notify])
         |> validate_required(:notify)
 
-      fields = %{
-        name: attributes["name"],
-        description: attributes["description"]
-      }
+      fields =
+        Map.merge(
+          %{
+            name: attributes["name"],
+            description: attributes["description"]
+          },
+          # Only a colour sent is changed, so a replace that leaves it out
+          # keeps the one the project has.
+          Map.take(%{color: attributes["color"]}, color_key(attributes))
+        )
 
       entries =
         body.entries ++
@@ -252,6 +267,74 @@ defmodule LightningWeb.API.ProjectController do
         project ->
           replace(conn, project, fields, entries, under)
       end
+    end
+  end
+
+  defp color_key(attributes),
+    do: if(Map.has_key?(attributes, "color"), do: [:color], else: [])
+
+  @doc """
+  Schedules the project for deletion. A root project needs its owner, or the
+  service account. A sandbox needs its owner or admin, or its root's owner or
+  admin, and its own sandboxes go with it. Answers 204.
+  """
+  @spec delete(Plug.Conn.t(), map()) :: Plug.Conn.t() | {:error, term()}
+  def delete(conn, _params) do
+    scope = conn.assigns.scope
+
+    with {:ok, project} <-
+           Target.project(
+             scope,
+             Request.param(conn, "id"),
+             {:sandboxes, :schedule_deletion}
+           ),
+         {:ok, _project} <- schedule_deletion(project, scope.actor) do
+      send_resp(conn, :no_content, "")
+    end
+  end
+
+  defp schedule_deletion(%Project{parent_id: nil} = project, _actor),
+    do: Projects.schedule_project_deletion(project)
+
+  defp schedule_deletion(%Project{} = sandbox, actor) do
+    case Sandboxes.schedule_sandbox_deletion(sandbox, actor) do
+      {:error, :unauthorized} -> {:error, :forbidden}
+      result -> result
+    end
+  end
+
+  @doc """
+  Cancels a project's scheduled deletion. A root project needs a superuser or
+  the service account. A sandbox needs those who may delete it. Answers 200
+  with the project, or 404 `not_found` when it isn't scheduled.
+  """
+  @spec cancel_deletion(Plug.Conn.t(), map()) ::
+          Plug.Conn.t() | {:error, term()}
+  def cancel_deletion(conn, _params) do
+    scope = conn.assigns.scope
+
+    with {:ok, project} <-
+           Target.project(
+             scope,
+             Request.param(conn, "id"),
+             {:sandboxes, :cancel_scheduled_deletion}
+           ),
+         :ok <- scheduled(project),
+         {:ok, project} <- cancel(project, scope.actor) do
+      render_project(conn, project)
+    end
+  end
+
+  defp scheduled(%Project{scheduled_deletion: nil}), do: {:error, :not_found}
+  defp scheduled(%Project{}), do: :ok
+
+  defp cancel(%Project{parent_id: nil} = project, _actor),
+    do: Projects.cancel_scheduled_deletion(project.id)
+
+  defp cancel(%Project{} = sandbox, actor) do
+    case Sandboxes.cancel_scheduled_sandbox_deletion(sandbox, actor) do
+      {:error, :unauthorized} -> {:error, :forbidden}
+      result -> result
     end
   end
 

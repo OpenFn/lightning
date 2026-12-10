@@ -27,6 +27,7 @@ defmodule Lightning.Policies.Sandboxes do
   @behaviour Bodyguard.Policy
 
   alias Lightning.Accounts.User
+  alias Lightning.Policies.Decision
   alias Lightning.Projects
   alias Lightning.Projects.Project
   alias Lightning.Scope
@@ -44,6 +45,36 @@ defmodule Lightning.Policies.Sandboxes do
   # exceptions rather than the rule means a new action that nobody classifies is
   # refused on a root instead of admitted.
   @parent_subject_actions [:provision_sandbox, :merge_sandbox]
+
+  # Actions the API asks with a `%Scope{}`, decided by `Decision.project/4`.
+  #
+  #   * `:list_sandboxes` - any member of the parent.
+  #   * `:provision_sandbox` - editor or above on the parent, and a person:
+  #     `Sandboxes.provision/3` makes the actor the sandbox's owner.
+  #   * `:merge_sandbox` - on the target: editor or above, and a person.
+  #   * `:manage_sandbox` - on a sandbox: its owner or admin, or the owner or
+  #     admin of its root, and a person. Used to merge it as the source.
+  #   * `:edit_project` - on a root, owner or admin as
+  #     `ProjectUsers` `:edit_project`; on a sandbox, also the root's owners
+  #     and admins.
+  #   * `:schedule_deletion` - on a root, the owner (as `:delete_project`);
+  #     on a sandbox, `:manage_sandbox`.
+  @scope_actions [
+    :list_sandboxes,
+    :provision_sandbox,
+    :merge_sandbox,
+    :manage_sandbox,
+    :edit_project,
+    :schedule_deletion
+  ]
+
+  @type scope_actions ::
+          :list_sandboxes
+          | :provision_sandbox
+          | :merge_sandbox
+          | :manage_sandbox
+          | :edit_project
+          | :schedule_deletion
 
   @doc """
   Authorize sandbox operations based on the user's role on the project
@@ -80,7 +111,30 @@ defmodule Lightning.Policies.Sandboxes do
   - `project` - The sandbox project (for delete/update), parent project (for provision),
     or target project (for merge)
   """
-  @spec authorize(actions(), User.t(), Project.t()) :: boolean
+  @spec authorize(actions() | scope_actions(), User.t() | Scope.t(), term()) ::
+          boolean() | Decision.answer()
+
+  # The API asks with a `%Scope{}`. These clauses come first so a Scope never
+  # reaches the `%User{}` rules below.
+  def authorize(:cancel_scheduled_deletion, %Scope{} = scope, subject),
+    do:
+      Decision.instance(
+        scope,
+        subject,
+        "projects:write",
+        subject == :before_target or
+          judge_restore(scope, subject)
+      )
+
+  def authorize(action, %Scope{} = scope, subject)
+      when action in @scope_actions,
+      do:
+        Decision.project(
+          scope,
+          subject,
+          "projects:write",
+          judge(action, scope, subject)
+        )
 
   # Answered here rather than in each clause below, so no sandbox action can
   # forget it. A workspace root is not a sandbox, however the caller reached it.
@@ -175,6 +229,71 @@ defmodule Lightning.Policies.Sandboxes do
       &(&1.user_id == user_id and &1.role in [:owner, :admin])
     )
   end
+
+  # Rules over Scope facts. Decision has already checked the grant, standing,
+  # MFA and deletion.
+  defp judge(_action, _scope, :before_target), do: true
+
+  defp judge(:list_sandboxes, scope, _subject), do: Scope.has_standing?(scope)
+
+  defp judge(action, %Scope{actor: %User{}} = scope, _subject)
+       when action in [:provision_sandbox, :merge_sandbox],
+       do: Scope.holds_role?(scope, [:owner, :admin, :editor])
+
+  defp judge(:manage_sandbox, %Scope{actor: %User{}} = scope, _subject),
+    do: sandbox_admin?(scope)
+
+  defp judge(
+         :edit_project,
+         %Scope{project: %Project{parent_id: nil}} = scope,
+         _
+       ),
+       do: Scope.holds_role?(scope, [:owner, :admin])
+
+  defp judge(:edit_project, scope, _subject),
+    do: Scope.holds_role?(scope, [:owner, :admin]) or root_admin?(scope)
+
+  defp judge(
+         :schedule_deletion,
+         %Scope{project: %Project{parent_id: nil}} = scope,
+         _subject
+       ),
+       do: Scope.holds_role?(scope, [:owner])
+
+  defp judge(:schedule_deletion, %Scope{actor: %User{}} = scope, _subject),
+    do: sandbox_admin?(scope)
+
+  defp judge(_action, _scope, _subject), do: false
+
+  defp sandbox_admin?(%Scope{project: %Project{parent_id: nil}}), do: false
+
+  defp sandbox_admin?(scope),
+    do: scope.role in [:owner, :admin] or root_admin?(scope)
+
+  defp root_admin?(%Scope{actor: %User{} = user, project: %Project{} = project}) do
+    case Projects.root_of(project) do
+      %Project{id: id} when id == project.id -> false
+      root -> Scope.role_in?(user, root, [:owner, :admin])
+    end
+  end
+
+  defp root_admin?(_scope), do: false
+
+  # Restoring reads a project that is scheduled for deletion, which
+  # `Decision.project/4` refuses, so the rule is whole here. A root can only
+  # be restored by a superuser or the service account, since its members
+  # lost access when it was scheduled. A sandbox by the same people who may
+  # delete it, read from their rows directly as the `%User{}` clause does.
+  defp judge_restore(%Scope{project: %Project{parent_id: nil}} = scope, _),
+    do: Scope.instance_wide?(scope)
+
+  defp judge_restore(
+         %Scope{actor: %User{} = user, project: %Project{} = sandbox},
+         _subject
+       ),
+       do: authorize(:cancel_scheduled_deletion, user, sandbox)
+
+  defp judge_restore(_scope, _subject), do: false
 
   defp has_root_project_permission?(%Project{} = sandbox, %User{} = user) do
     root_project = Projects.root_of(sandbox)

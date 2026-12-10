@@ -1222,6 +1222,26 @@ defmodule Lightning.Projects do
     %{page | entries: preload_accessible(scope, page.entries, include)}
   end
 
+  @doc """
+  A page of the direct sandboxes of `parent_id` the caller may list
+  (`visible_project_ids/1`), by name. Sandboxes scheduled for deletion are
+  left out, so a person sees only live sandboxes they are a member of, and
+  the service account every live one.
+  """
+  @spec paginate_sandboxes_for(Scope.t(), Ecto.UUID.t(), keyword()) ::
+          Scrivener.Page.t()
+  def paginate_sandboxes_for(%Scope{} = scope, parent_id, page) do
+    visible = visible_project_ids(scope)
+
+    from(p in Project,
+      where:
+        p.parent_id == ^parent_id and is_nil(p.scheduled_deletion) and
+          p.id in subquery(visible),
+      order_by: [p.name, p.id]
+    )
+    |> Repo.paginate(page)
+  end
+
   defp preload_accessible(_scope, projects, []), do: projects
 
   defp preload_accessible(scope, projects, include) do

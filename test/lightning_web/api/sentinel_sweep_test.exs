@@ -347,6 +347,7 @@ defmodule LightningWeb.API.SentinelSweepTest do
   defp no_standing_on_parent?(%{path: path}, :planted) do
     path in [
       "/api/projects/:id",
+      "/api/projects/:id/scheduled_deletion",
       "/api/v3/projects/:id",
       "/api/provision/:id",
       "/api/workflows/:id",

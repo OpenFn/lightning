@@ -1027,13 +1027,14 @@ defmodule Lightning.Projects.Sandboxes do
       parent_with_data = load_parent_associations(parent)
 
       sandbox_attrs =
-        build_sandbox_project_attributes(
-          parent_with_data,
+        parent_with_data
+        |> build_sandbox_project_attributes(
           actor,
           sandbox_name,
           sandbox_color,
           sandbox_env
         )
+        |> put_client_id(Map.get(attrs, :id))
 
       case Lightning.Projects.create_sandbox(
              parent_with_data,
@@ -1061,6 +1062,11 @@ defmodule Lightning.Projects.Sandboxes do
         {:error, changeset}
     end
   end
+
+  # A client may choose the sandbox's id, so a create through `PUT` can be
+  # retried.
+  defp put_client_id(attrs, nil), do: attrs
+  defp put_client_id(attrs, id), do: Map.put(attrs, :id, id)
 
   defp load_parent_associations(parent) do
     Repo.preload(parent,
@@ -1415,12 +1421,221 @@ defmodule Lightning.Projects.Sandboxes do
     |> copy_selected_dataclips(parent.id, Map.get(original_attrs, :dataclip_ids))
     |> create_starting_dataclip(Map.get(original_attrs, :starting_dataclip))
     |> clone_collections_from_parent(parent)
+    |> clone_channels_from_parent(parent)
+  end
+
+  # Channels arrive switched off, as triggers do, so a sandbox never proxies
+  # live traffic until someone turns a channel on. Destination auth is
+  # re-pointed at the sandbox's link to the same credential; client auth
+  # shares the parent's webhook auth method rows, as triggers do.
+  defp clone_channels_from_parent(sandbox, parent) do
+    channels =
+      from(c in Lightning.Channels.Channel,
+        where: c.project_id == ^parent.id,
+        preload: [channel_auth_methods: :project_credential]
+      )
+      |> Repo.all()
+
+    Enum.each(channels, fn channel ->
+      sandbox_channel =
+        Repo.insert!(%Lightning.Channels.Channel{
+          project_id: sandbox.id,
+          name: channel.name,
+          destination_url: channel.destination_url,
+          enabled: false
+        })
+
+      channel.channel_auth_methods
+      |> Enum.flat_map(&sandbox_auth_method(&1, sandbox, sandbox_channel))
+      |> Enum.each(&Repo.insert!/1)
+    end)
+
+    sandbox
+  end
+
+  defp sandbox_auth_method(%{role: :client} = method, _sandbox, channel) do
+    [
+      %Lightning.Channels.ChannelAuthMethod{
+        channel_id: channel.id,
+        role: :client,
+        webhook_auth_method_id: method.webhook_auth_method_id
+      }
+    ]
+  end
+
+  defp sandbox_auth_method(%{role: :destination} = method, sandbox, channel) do
+    case Map.fetch(
+           Map.get(sandbox, :credential_id_mapping, %{}),
+           method.project_credential.credential_id
+         ) do
+      {:ok, project_credential_id} ->
+        [
+          %Lightning.Channels.ChannelAuthMethod{
+            channel_id: channel.id,
+            role: :destination,
+            project_credential_id: project_credential_id
+          }
+        ]
+
+      :error ->
+        []
+    end
   end
 
   defp clone_collections_from_parent(sandbox, parent) do
     parent_names = parent |> Collections.list_project_collections() |> names()
     insert_empty_collections(sandbox.id, parent_names)
     sandbox
+  end
+
+  @doc """
+  Whether `target` may receive a merge of `sandbox`: it is live, in the same
+  workspace, and neither the sandbox nor one of its own sandboxes.
+  """
+  @spec mergeable_target?(Project.t(), Project.t()) :: boolean()
+  def mergeable_target?(%Project{} = sandbox, %Project{} = target) do
+    is_nil(target.scheduled_deletion) and target.id != sandbox.id and
+      target.id not in Lightning.Projects.descendant_ids([sandbox.id]) and
+      Lightning.Projects.root_of(target).id ==
+        Lightning.Projects.root_of(sandbox).id
+  end
+
+  @doc """
+  What a merge of `sandbox` into `target` would do, without writing anything.
+
+  Workflows are paired by name. Each has a `change`: `:new` (only in the
+  sandbox), `:changed`, `:unchanged`, or `:deleted` (only in the target, and
+  created before the sandbox, so the sandbox removed it). `diverged` is true
+  when the target's workflow has moved on since the sandbox was made, so a
+  merge would overwrite someone else's work.
+
+  `credentials` are the sandbox's project credentials the target has no link
+  to, by the sandbox's project credential id, which `merge/4` takes.
+  `collections` are the names a merge would create empty in the target.
+  """
+  @spec merge_preview(Project.t(), Project.t()) :: %{
+          workflows: [map()],
+          credentials: [map()],
+          collections: [String.t()]
+        }
+  def merge_preview(%Project{} = sandbox, %Project{} = target) do
+    source_workflows = Repo.preload(sandbox, :workflows, force: true).workflows
+    target_workflows = Repo.preload(target, :workflows, force: true).workflows
+
+    diverged = MapSet.new(MergeProjects.diverged_workflows(sandbox, target))
+    changed = MapSet.new(MergeProjects.diverged_workflows(target, sandbox))
+    by_name = Map.new(target_workflows, &{&1.name, &1})
+    source_names = MapSet.new(source_workflows, & &1.name)
+
+    source_rows =
+      Enum.map(source_workflows, fn workflow ->
+        target_workflow = Map.get(by_name, workflow.name)
+
+        change =
+          cond do
+            is_nil(target_workflow) -> :new
+            MapSet.member?(changed, workflow.name) -> :changed
+            true -> :unchanged
+          end
+
+        %{
+          name: workflow.name,
+          source_workflow_id: workflow.id,
+          target_workflow_id: target_workflow && target_workflow.id,
+          change: change,
+          diverged: MapSet.member?(diverged, workflow.name)
+        }
+      end)
+
+    deleted_rows =
+      target_workflows
+      |> Enum.reject(
+        &(MapSet.member?(source_names, &1.name) or
+            DateTime.compare(&1.inserted_at, sandbox.inserted_at) == :gt)
+      )
+      |> Enum.map(
+        &%{
+          name: &1.name,
+          source_workflow_id: nil,
+          target_workflow_id: &1.id,
+          change: :deleted,
+          diverged: false
+        }
+      )
+
+    %{
+      workflows: Enum.sort_by(source_rows ++ deleted_rows, & &1.name),
+      credentials: sandbox_only_credentials(sandbox, target),
+      collections: preview_collections(sandbox, target).to_create
+    }
+  end
+
+  defp sandbox_only_credentials(sandbox, target) do
+    target_credential_ids =
+      from(pc in ProjectCredential,
+        where: pc.project_id == ^target.id,
+        select: pc.credential_id
+      )
+      |> Repo.all()
+      |> MapSet.new()
+
+    from(pc in ProjectCredential,
+      where: pc.project_id == ^sandbox.id,
+      preload: :credential
+    )
+    |> Repo.all()
+    |> Enum.reject(&MapSet.member?(target_credential_ids, &1.credential_id))
+    |> Enum.map(
+      &%{
+        project_credential_id: &1.id,
+        credential_id: &1.credential_id,
+        name: &1.credential.name
+      }
+    )
+    |> Enum.sort_by(& &1.name)
+  end
+
+  @doc """
+  Merges `sandbox` into `target` as the app's merge screen does, then
+  schedules the sandbox for deletion.
+
+  A target connected to GitHub is synced to its repo before and after the
+  merge. Workflows open in the editor on the target are reset to the merged
+  version by `merge/4`.
+
+  Returns `{:ok, target, scheduled?}`, where `scheduled?` says whether
+  scheduling the sandbox's deletion worked, or `merge/4`'s error.
+  """
+  @spec merge_and_retire(Project.t(), Project.t(), User.t(), map()) ::
+          {:ok, Project.t(), boolean()} | {:error, merge_error()}
+  def merge_and_retire(
+        %Project{} = sandbox,
+        %Project{} = target,
+        %User{} = actor,
+        opts
+      ) do
+    sync_to_github(target, "pre-merge commit")
+
+    case merge(sandbox, target, actor, opts) do
+      {:ok, updated_target} ->
+        sync_to_github(target, "Merged sandbox #{sandbox.name}")
+        SandboxPromExPlugin.fire_sandbox_merged_event()
+
+        scheduled? =
+          match?({:ok, _}, schedule_sandbox_deletion(sandbox, actor))
+
+        {:ok, updated_target, scheduled?}
+
+      {:error, _reason} = error ->
+        error
+    end
+  end
+
+  defp sync_to_github(project, message) do
+    with %{} = repo_connection <-
+           Lightning.VersionControl.get_repo_connection_for_project(project.id) do
+      Lightning.VersionControl.initiate_sync(repo_connection, message)
+    end
   end
 
   @doc """
