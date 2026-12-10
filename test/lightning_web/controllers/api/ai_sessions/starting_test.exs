@@ -227,22 +227,4 @@ defmodule LightningWeb.API.AiSessions.StartingTest do
       refute Repo.exists?(ChatSession)
     end
   end
-
-  defp insert_run(workflow) do
-    trigger = insert(:trigger, workflow: workflow)
-    dataclip = insert(:dataclip)
-
-    work_order =
-      insert(:workorder,
-        workflow: workflow,
-        trigger: trigger,
-        dataclip: dataclip
-      )
-
-    insert(:run,
-      work_order: work_order,
-      starting_trigger: trigger,
-      dataclip: dataclip
-    )
-  end
 end

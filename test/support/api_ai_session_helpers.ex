@@ -68,6 +68,32 @@ defmodule LightningWeb.ApiAiSessionHelpers do
     :ok
   end
 
+  @doc "A run of `workflow`, started by a new trigger."
+  def insert_run(workflow) do
+    trigger = insert(:trigger, workflow: workflow)
+    dataclip = insert(:dataclip)
+
+    work_order =
+      insert(:workorder,
+        workflow: workflow,
+        trigger: trigger,
+        dataclip: dataclip
+      )
+
+    insert(:run,
+      work_order: work_order,
+      starting_trigger: trigger,
+      dataclip: dataclip
+    )
+  end
+
+  @doc "A step of `job` in `run`."
+  def insert_step(run, job) do
+    step = insert(:step, job: job)
+    insert(:run_step, run: run, step: step)
+    step
+  end
+
   @doc "A timestamp as it appears in a JSON body."
   def json_time(at), do: at |> Jason.encode!() |> Jason.decode!()
 

@@ -25,7 +25,7 @@ defmodule LightningWeb.API.AiSessionJSON do
   end
 
   def render("message.json", %{message: message}),
-    do: %{data: message(message)}
+    do: %{data: message_resource(message)}
 
   @doc "A session's resource object, with its messages when `messages?`."
   @spec session(Plug.Conn.t(), ChatSession.t(), boolean()) :: map()
@@ -68,8 +68,8 @@ defmodule LightningWeb.API.AiSessionJSON do
   defp message_count(_session), do: 0
 
   @doc "A message's resource object."
-  @spec message(ChatMessage.t()) :: map()
-  def message(%ChatMessage{} = message) do
+  @spec message_resource(ChatMessage.t()) :: map()
+  def message_resource(%ChatMessage{} = message) do
     {id, attributes} = Map.pop(message_attributes(message), :id)
     %{type: "ai_messages", id: id, attributes: attributes}
   end
