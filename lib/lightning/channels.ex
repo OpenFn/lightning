@@ -367,6 +367,318 @@ defmodule Lightning.Channels do
     end
   end
 
+  # ---------------------------------------------------------------------------
+  # API: channels and their request log as resources
+  # ---------------------------------------------------------------------------
+
+  @api_preloads [
+    :client_auth_methods,
+    destination_auth_method: :project_credential
+  ]
+
+  @typedoc """
+  A channel as the API answers it: the channel, with its client auth methods
+  and destination auth method preloaded, and its request stats.
+  """
+  @type with_stats :: %{
+          channel: Channel.t(),
+          request_count: non_neg_integer(),
+          last_activity: DateTime.t() | nil
+        }
+
+  @doc """
+  A page of the project's channels, by name, each with its request stats and
+  its auth methods preloaded across the page.
+  """
+  @spec paginate_channels_for_project(Ecto.UUID.t(), keyword()) ::
+          Scrivener.Page.t()
+  def paginate_channels_for_project(project_id, page_opts) do
+    page =
+      from(c in Channel,
+        where: c.project_id == ^project_id,
+        order_by: [asc: c.name, asc: c.id]
+      )
+      |> Repo.paginate(page_opts)
+
+    channels = Repo.preload(page.entries, @api_preloads)
+    stats = request_stats(Enum.map(channels, & &1.id))
+
+    %{page | entries: Enum.map(channels, &with_stats(&1, stats))}
+  end
+
+  @doc """
+  The project's channel with that id, as `paginate_channels_for_project/2`
+  gives each entry. A channel in another project is `{:error, :not_found}`.
+  """
+  @spec fetch_channel_for_project(Ecto.UUID.t(), Ecto.UUID.t()) ::
+          {:ok, with_stats()} | {:error, :not_found}
+  def fetch_channel_for_project(project_id, id) do
+    case get_channel_for_project(project_id, id, include: @api_preloads) do
+      nil -> {:error, :not_found}
+      channel -> {:ok, with_stats(channel, request_stats([channel.id]))}
+    end
+  end
+
+  @doc """
+  Whether a channel has the id, in any project: `:free`, `{:held, channel}`
+  when the project's own channel holds it, or `:taken` when another project's
+  does.
+  """
+  @spec channel_id_holder(Ecto.UUID.t(), Ecto.UUID.t()) ::
+          :free | {:held, Channel.t()} | :taken
+  def channel_id_holder(project_id, id) do
+    case get_channel(id, include: @api_preloads) do
+      nil -> :free
+      %Channel{project_id: ^project_id} = channel -> {:held, channel}
+      %Channel{} -> :taken
+    end
+  end
+
+  defp request_stats([]), do: %{}
+
+  defp request_stats(channel_ids) do
+    from(cr in ChannelRequest,
+      where: cr.channel_id in ^channel_ids,
+      group_by: cr.channel_id,
+      select: {cr.channel_id, {count(cr.id), max(cr.started_at)}}
+    )
+    |> Repo.all()
+    |> Map.new()
+  end
+
+  defp with_stats(channel, stats) do
+    {count, last} = Map.get(stats, channel.id, {0, nil})
+    %{channel: channel, request_count: count, last_activity: last}
+  end
+
+  @doc """
+  Resolves the references an API body makes, within the project: each client
+  auth method id must be one of the project's webhook auth methods, and the
+  destination credential id one of the credentials linked to the project.
+
+  Answers `{:ok, project_credential_id | nil}`, or `{:error, refused}` listing
+  each reference that names nothing in the project: `{:client_auth_method_ids,
+  index}` or `:destination_credential_id`.
+  """
+  @spec resolve_api_references(
+          Ecto.UUID.t(),
+          [Ecto.UUID.t()],
+          Ecto.UUID.t() | nil
+        ) ::
+          {:ok, Ecto.UUID.t() | nil} | {:error, [term()]}
+  def resolve_api_references(project_id, wam_ids, credential_id) do
+    known =
+      from(w in Lightning.Workflows.WebhookAuthMethod,
+        where: w.project_id == ^project_id and w.id in ^wam_ids,
+        select: w.id
+      )
+      |> Repo.all()
+      |> MapSet.new()
+
+    refused_clients =
+      for {id, index} <- Enum.with_index(wam_ids),
+          not MapSet.member?(known, id),
+          do: {:client_auth_method_ids, index}
+
+    project_credential =
+      credential_id &&
+        Lightning.Projects.get_project_credential(project_id, credential_id)
+
+    refused_destination =
+      if credential_id && is_nil(project_credential),
+        do: [:destination_credential_id],
+        else: []
+
+    case refused_clients ++ refused_destination do
+      [] -> {:ok, project_credential && project_credential.id}
+      refused -> {:error, refused}
+    end
+  end
+
+  @doc """
+  Creates a channel under `id` in the project from an API body, whose
+  `client_auth_method_ids` and `project_credential_id` were resolved by
+  `resolve_api_references/3`.
+  """
+  @spec create_channel_from_api(Ecto.UUID.t(), Ecto.UUID.t(), map(), User.t()) ::
+          {:ok, Channel.t()} | {:error, Ecto.Changeset.t()}
+  def create_channel_from_api(project_id, id, attrs, actor) do
+    nested = %{
+      "project_id" => project_id,
+      "client_auth_methods" =>
+        Enum.map(
+          attrs.client_auth_method_ids,
+          &%{"webhook_auth_method_id" => &1}
+        ),
+      "destination_auth_method" =>
+        attrs.project_credential_id &&
+          %{"project_credential_id" => attrs.project_credential_id}
+    }
+
+    attrs
+    |> base_attrs()
+    |> Map.merge(nested)
+    |> Map.reject(fn {_k, v} -> is_nil(v) end)
+    |> then(&create_channel_with_id(id, &1, actor))
+  end
+
+  defp create_channel_with_id(id, attrs, actor) do
+    changeset = Channel.changeset(%Channel{id: id}, attrs)
+
+    Multi.new()
+    |> Multi.run(:credential_scope_check, fn _repo, _changes ->
+      credential_scope_check(changeset)
+    end)
+    |> Multi.insert(:channel, changeset)
+    |> Multi.run(:audit, fn _repo, %{channel: channel} ->
+      case Audit.event("created", channel.id, actor, changeset) do
+        :no_changes -> {:ok, :no_changes}
+        %Ecto.Changeset{} = audit_cs -> Repo.insert(audit_cs)
+      end
+    end)
+    |> Multi.merge(fn %{channel: channel} ->
+      Audit.audit_auth_method_changes(Multi.new(), channel, changeset, actor)
+    end)
+    |> Repo.transaction()
+    |> case do
+      {:ok, %{channel: channel}} -> {:ok, channel}
+      {:error, _step, %Ecto.Changeset{} = changeset, _} -> {:error, changeset}
+    end
+  end
+
+  @doc """
+  Replaces a channel's configuration from an API body: its name, destination
+  URL, `enabled`, the full set of client auth methods and the destination
+  credential. A body that changes nothing writes nothing and no audit event.
+
+  `lock_version`, when the body carries one, must match the channel's, or the
+  answer is `{:error, :concurrent_edit}`.
+  """
+  @spec replace_channel_from_api(Channel.t(), map(), User.t()) ::
+          {:ok, Channel.t()} | {:error, Ecto.Changeset.t() | :concurrent_edit}
+  def replace_channel_from_api(%Channel{} = channel, attrs, actor) do
+    cond do
+      is_integer(attrs[:lock_version]) and
+          attrs.lock_version != channel.lock_version ->
+        {:error, :concurrent_edit}
+
+      unchanged?(channel, attrs) ->
+        {:ok, channel}
+
+      true ->
+        channel = %{
+          channel
+          | lock_version: attrs[:lock_version] || channel.lock_version
+        }
+
+        update_channel(channel, replace_attrs(channel, attrs), actor: actor)
+    end
+  end
+
+  defp base_attrs(attrs) do
+    %{
+      "name" => attrs[:name],
+      "destination_url" => attrs[:destination_url],
+      "enabled" => Map.get(attrs, :enabled, true)
+    }
+  end
+
+  defp unchanged?(channel, attrs) do
+    current_wams =
+      channel.client_auth_methods |> Enum.map(& &1.webhook_auth_method_id)
+
+    current_pc =
+      channel.destination_auth_method &&
+        channel.destination_auth_method.project_credential_id
+
+    channel.name == attrs[:name] and
+      channel.destination_url == attrs[:destination_url] and
+      channel.enabled == Map.get(attrs, :enabled, true) and
+      MapSet.new(current_wams) == MapSet.new(attrs.client_auth_method_ids) and
+      current_pc == attrs.project_credential_id
+  end
+
+  defp replace_attrs(channel, attrs) do
+    wanted = MapSet.new(attrs.client_auth_method_ids)
+
+    existing =
+      Enum.map(channel.client_auth_methods, fn row ->
+        if MapSet.member?(wanted, row.webhook_auth_method_id),
+          do: %{"id" => row.id},
+          else: %{"id" => row.id, "delete" => true}
+      end)
+
+    kept = MapSet.new(channel.client_auth_methods, & &1.webhook_auth_method_id)
+
+    added =
+      for id <- Enum.uniq(attrs.client_auth_method_ids),
+          not MapSet.member?(kept, id),
+          do: %{"webhook_auth_method_id" => id}
+
+    destination =
+      case {channel.destination_auth_method, attrs.project_credential_id} do
+        {_any, nil} ->
+          nil
+
+        {%{project_credential_id: pc_id} = row, pc_id} ->
+          %{"id" => row.id, "project_credential_id" => pc_id}
+
+        {_any, pc_id} ->
+          %{"project_credential_id" => pc_id}
+      end
+
+    attrs
+    |> base_attrs()
+    |> Map.merge(%{
+      "client_auth_methods" => existing ++ added,
+      "destination_auth_method" => destination
+    })
+  end
+
+  @doc """
+  Deletes a channel and its request log for the API. A request recorded while
+  the delete runs leaves the channel in place and answers
+  `{:error, :concurrent_edit}`, so the caller can send the delete again.
+  """
+  @spec delete_channel_from_api(Channel.t(), User.t()) ::
+          {:ok, Channel.t()} | {:error, Ecto.Changeset.t() | :concurrent_edit}
+  def delete_channel_from_api(%Channel{} = channel, actor) do
+    delete_channel(channel, actor: actor)
+  rescue
+    Ecto.ConstraintError -> {:error, :concurrent_edit}
+  end
+
+  @doc """
+  The id of the project whose channel recorded the request, for the
+  top-level `GET /api/channel_requests/:id`.
+  """
+  @spec get_channel_request_project_id(Ecto.UUID.t()) ::
+          {:ok, Ecto.UUID.t()} | {:error, :not_found}
+  def get_channel_request_project_id(request_id) do
+    from(cr in ChannelRequest,
+      join: c in assoc(cr, :channel),
+      where: cr.id == ^request_id,
+      select: c.project_id
+    )
+    |> Repo.one()
+    |> case do
+      nil -> {:error, :not_found}
+      project_id -> {:ok, project_id}
+    end
+  end
+
+  @doc """
+  `get_channel_request_for_project/2` as a result tuple.
+  """
+  @spec fetch_channel_request_for_project(Ecto.UUID.t(), Ecto.UUID.t()) ::
+          {:ok, ChannelRequest.t()} | {:error, :not_found}
+  def fetch_channel_request_for_project(project_id, request_id) do
+    case get_channel_request_for_project(project_id, request_id) do
+      nil -> {:error, :not_found}
+      request -> {:ok, request}
+    end
+  end
+
   @doc """
   Get or create a snapshot for the channel's current lock_version.
 
