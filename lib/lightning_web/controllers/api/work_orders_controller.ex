@@ -67,6 +67,7 @@ defmodule LightningWeb.API.WorkOrdersController do
   alias LightningWeb.API.Errors
   alias LightningWeb.API.FallbackController
   alias LightningWeb.API.Filters
+  alias LightningWeb.API.People
   alias LightningWeb.API.Request
   alias LightningWeb.API.Target
   alias LightningWeb.API.WorkOrderSelection
@@ -173,7 +174,7 @@ defmodule LightningWeb.API.WorkOrdersController do
   def retries(conn, _params) do
     scope = conn.assigns.scope
 
-    with :ok <- LightningWeb.API.People.only(scope),
+    with :ok <- People.only(scope),
          {:ok, project} <-
            Target.project(
              scope,
@@ -210,7 +211,7 @@ defmodule LightningWeb.API.WorkOrdersController do
   def cancellations(conn, _params) do
     scope = conn.assigns.scope
 
-    with :ok <- LightningWeb.API.People.only(scope),
+    with :ok <- People.only(scope),
          {:ok, project} <-
            Target.project(
              scope,

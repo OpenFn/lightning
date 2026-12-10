@@ -60,6 +60,7 @@ defmodule LightningWeb.API.RunController do
   alias LightningWeb.API.Errors
   alias LightningWeb.API.FallbackController
   alias LightningWeb.API.Filters
+  alias LightningWeb.API.People
   alias LightningWeb.API.Request
   alias LightningWeb.API.Target
 
@@ -154,7 +155,7 @@ defmodule LightningWeb.API.RunController do
   """
   @spec steps(Plug.Conn.t(), map()) :: Plug.Conn.t() | {:error, term()}
   def steps(conn, params) do
-    with :ok <- LightningWeb.API.People.only(conn.assigns.scope),
+    with :ok <- People.only(conn.assigns.scope),
          {:ok, run} <-
            Target.in_project_of(
              conn.assigns.scope,

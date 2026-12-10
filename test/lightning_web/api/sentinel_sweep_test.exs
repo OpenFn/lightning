@@ -352,6 +352,8 @@ defmodule LightningWeb.API.SentinelSweepTest do
       "/api/workflows/:id",
       "/api/jobs/:id",
       "/api/runs/:id",
+      "/api/runs/:id/steps",
+      "/api/dataclips/:id",
       "/api/work_orders/:id"
     ] or String.contains?(path, ":project_id")
   end

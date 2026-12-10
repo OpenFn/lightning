@@ -5,14 +5,13 @@ defmodule LightningWeb.API.History.RetryAndCancelTest do
   """
   use LightningWeb.ConnCase, async: true
 
+  import Ecto.Query, only: [from: 2]
   import LightningWeb.API.ProblemHelpers
   import LightningWeb.ConnHelpers, only: [assign_bearer: 2]
   import Lightning.Factories
   import Lightning.ServiceAccountHelpers, only: [with_service_account: 2]
 
   alias Lightning.Repo
-  import Ecto.Query, only: [from: 2]
-
   alias Lightning.Run
 
   setup %{conn: conn} do
