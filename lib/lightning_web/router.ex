@@ -171,6 +171,14 @@ defmodule LightningWeb.Router do
 
     get "/collections", API.CollectionController, :index_all
     get "/audit_events", API.AuditEventController, :index
+    get "/auth_provider", API.AuthProviderController, :show
+    put "/auth_provider", API.AuthProviderController, :update
+    delete "/auth_provider", API.AuthProviderController, :delete
+
+    post "/auth_provider/connection_tests",
+         API.AuthProviderController,
+         :test
+
     get "/projects/:project_id/collections/:id", API.CollectionController, :show
 
     delete "/projects/:project_id/collections/:id",

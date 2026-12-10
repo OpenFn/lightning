@@ -309,6 +309,10 @@ defmodule LightningWeb.API.SentinelSweepTest do
               attempt in [:planted, :array],
        do: @forbidden
 
+  # The instance's sign-in provider is for superusers only, so a person who
+  # isn't one is refused before the action reads a body.
+  defp expected(%{path: "/api/auth_provider" <> _}, :array), do: @forbidden
+
   defp expected(%{pipeline: [:session_api], verb: verb, path: path}, _attempt),
     do: Map.fetch!(@session_api, {verb, path})
 
