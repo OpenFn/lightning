@@ -17,6 +17,11 @@ defmodule LightningWeb.Plugs.PersonOrServiceAccountAuth do
   it sent nothing. A write without the CSRF token is 400 `invalid_header`.
   It then acts as the person, as a personal access token does.
 
+  With `anonymous: true`, a request from Lightning's own pages that carries no
+  credentials at all passes with a `nil` `:current_resource`, for the actions
+  that someone not yet signed in may take (signing up). Anywhere else it is
+  refused as above.
+
   It only authenticates. The policies decide what the caller may do, including
   whether its token holds the grant an action needs.
   """
@@ -30,14 +35,14 @@ defmodule LightningWeb.Plugs.PersonOrServiceAccountAuth do
 
   def init(opts), do: opts
 
-  def call(conn, _opts) do
+  def call(conn, opts) do
     with {:ok, token} <- Auth.bearer_token(conn),
          true <- AccessToken.access_token?(token) do
       authenticate_service_account(conn, token)
     else
       {:error, :missing} ->
         if get_req_header(conn, "authorization") == [],
-          do: authenticate_session(conn),
+          do: authenticate_session(conn, opts),
           else: authenticate_person(conn)
 
       _person ->
@@ -59,7 +64,7 @@ defmodule LightningWeb.Plugs.PersonOrServiceAccountAuth do
     |> UserAuth.require_authenticated_api_resource([])
   end
 
-  defp authenticate_session(conn) do
+  defp authenticate_session(conn, opts) do
     case SessionToken.read(conn) do
       {%{state: :signed_in, user: user}, conn} ->
         case SessionToken.check_csrf(conn) do
@@ -68,7 +73,9 @@ defmodule LightningWeb.Plugs.PersonOrServiceAccountAuth do
         end
 
       {_no_session, conn} ->
-        Auth.refuse(conn, :bearer)
+        if opts[:anonymous] && SessionToken.from_own_page?(conn),
+          do: assign(conn, :current_resource, nil),
+          else: Auth.refuse(conn, :bearer)
     end
   end
 end

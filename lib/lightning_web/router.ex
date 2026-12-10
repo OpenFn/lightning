@@ -54,6 +54,14 @@ defmodule LightningWeb.Router do
     plug LightningWeb.Plugs.PersonOrServiceAccountAuth
   end
 
+  # As above, but a request from Lightning's own pages with no credentials
+  # passes as nobody, for signing up (`POST /api/users` without a token).
+  pipeline :person_service_account_or_anonymous_api do
+    plug :accepts, ["json"]
+    plug :refuse_unparsed
+    plug LightningWeb.Plugs.PersonOrServiceAccountAuth, anonymous: true
+  end
+
   # Lightning's own app signing in and out, and what it reads before anyone
   # has. The actions read the session cookie themselves, through
   # `LightningWeb.SessionToken`.
@@ -128,11 +136,18 @@ defmodule LightningWeb.Router do
 
   ## JSON API
 
+  ## Creating a user: a service account, or someone signing up
+  scope "/api", LightningWeb, as: :api do
+    pipe_through [:person_service_account_or_anonymous_api]
+
+    post "/users", API.UserController, :create
+  end
+
   ## A service account's access token or a person's bearer token
   scope "/api", LightningWeb, as: :api do
     pipe_through [:person_or_service_account_api]
 
-    resources "/users", API.UserController, only: [:index, :show, :create]
+    resources "/users", API.UserController, only: [:index, :show]
     patch "/users/:id", API.UserController, :update
 
     get "/projects/:id", API.ProjectController, :show
@@ -185,6 +200,14 @@ defmodule LightningWeb.Router do
     resources "/session", API.SessionController,
       singleton: true,
       only: [:create, :show, :delete]
+
+    get "/instance", API.InstanceController, :show
+
+    post "/password_resets", API.PasswordResetController, :create
+    put "/password_resets/:token", API.PasswordResetController, :update
+
+    post "/confirmations", API.ConfirmationController, :create
+    put "/confirmations/:token", API.ConfirmationController, :update
   end
 
   ## Cookie-authenticated JSON, for the app's own React components
