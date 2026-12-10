@@ -1,0 +1,993 @@
+{
+  "area": "COLLECTION",
+  "base": [
+    {
+      "story": "COLLECTION-01",
+      "story_line": "cross:auth.mfa_missing",
+      "test": "COLLECTION-01 cross:auth.mfa_missing an admin without MFA on a project requiring it is refused 403",
+      "result": "pass"
+    },
+    {
+      "story": "COLLECTION-01",
+      "story_line": "cross:auth.missing_grant",
+      "test": "COLLECTION-01 cross:auth.missing_grant a token without collections:write is refused 403 insufficient_scope",
+      "result": "pass"
+    },
+    {
+      "story": "COLLECTION-01",
+      "story_line": "cross:project.scheduled_for_deletion",
+      "test": "COLLECTION-01 cross:project.scheduled_for_deletion creating in a project scheduled for deletion answers 409",
+      "result": "pass"
+    },
+    {
+      "story": "COLLECTION-01",
+      "story_line": "cross:role.none",
+      "test": "COLLECTION-01 cross:role.none a caller who is not a collaborator is refused 403 and nothing is created",
+      "result": "pass"
+    },
+    {
+      "story": "COLLECTION-01",
+      "story_line": "req:1",
+      "test": "COLLECTION-01 req:1 names are unique within the project, but may repeat across projects",
+      "result": "pass"
+    },
+    {
+      "story": "COLLECTION-01",
+      "story_line": "story",
+      "test": "COLLECTION-01 story an admin creates a collection in a project under the path id",
+      "result": "pass"
+    },
+    {
+      "story": "COLLECTION-02",
+      "story_line": "cross:auth.mfa_missing",
+      "test": "COLLECTION-02 cross:auth.mfa_missing an editor without MFA on a project requiring it is refused 403",
+      "result": "pass"
+    },
+    {
+      "story": "COLLECTION-02",
+      "story_line": "cross:auth.missing_grant",
+      "test": "COLLECTION-02 cross:auth.missing_grant a service account token is refused 401 invalid_token",
+      "result": "pass"
+    },
+    {
+      "story": "COLLECTION-02",
+      "story_line": "cross:project.scheduled_for_deletion",
+      "test": "COLLECTION-02 cross:project.scheduled_for_deletion writing in a project scheduled for deletion answers 409",
+      "result": "pass"
+    },
+    {
+      "story": "COLLECTION-02",
+      "story_line": "cross:role.none",
+      "test": "COLLECTION-02 cross:role.none a caller who is not a collaborator hears 404 and nothing is written",
+      "result": "pass"
+    },
+    {
+      "story": "COLLECTION-02",
+      "story_line": "req:1",
+      "test": "COLLECTION-02 req:1 an editor writes a single item or a batch of items",
+      "result": "pass"
+    },
+    {
+      "story": "COLLECTION-02",
+      "story_line": "req:2",
+      "test": "COLLECTION-02 req:2 a run reads and writes its own project's collections, and not another project's",
+      "result": "pass"
+    },
+    {
+      "story": "COLLECTION-02",
+      "story_line": "story",
+      "test": "COLLECTION-02 story an editor writes an item to a collection",
+      "result": "pass"
+    },
+    {
+      "story": "COLLECTION-03",
+      "story_line": "cross:auth.mfa_missing",
+      "test": "COLLECTION-03 cross:auth.mfa_missing a viewer without MFA on a project requiring it is refused 403",
+      "result": "pass"
+    },
+    {
+      "story": "COLLECTION-03",
+      "story_line": "cross:auth.missing_grant",
+      "test": "COLLECTION-03 cross:auth.missing_grant a service account token is refused 401 invalid_token",
+      "result": "pass"
+    },
+    {
+      "story": "COLLECTION-03",
+      "story_line": "cross:project.scheduled_for_deletion",
+      "test": "COLLECTION-03 cross:project.scheduled_for_deletion reading in a project scheduled for deletion answers 409",
+      "result": "pass"
+    },
+    {
+      "story": "COLLECTION-03",
+      "story_line": "cross:role.none",
+      "test": "COLLECTION-03 cross:role.none a caller who is not a collaborator hears 404",
+      "result": "pass"
+    },
+    {
+      "story": "COLLECTION-03",
+      "story_line": "story",
+      "test": "COLLECTION-03 story a viewer reads one item and streams the collection's items",
+      "result": "pass"
+    },
+    {
+      "story": "COLLECTION-04",
+      "story_line": "cross:auth.mfa_missing",
+      "test": "COLLECTION-04 cross:auth.mfa_missing an editor without MFA on a project requiring it is refused 403",
+      "result": "pass"
+    },
+    {
+      "story": "COLLECTION-04",
+      "story_line": "cross:auth.missing_grant",
+      "test": "COLLECTION-04 cross:auth.missing_grant a service account token is refused 401 invalid_token",
+      "result": "pass"
+    },
+    {
+      "story": "COLLECTION-04",
+      "story_line": "cross:project.scheduled_for_deletion",
+      "test": "COLLECTION-04 cross:project.scheduled_for_deletion deleting in a project scheduled for deletion answers 409",
+      "result": "pass"
+    },
+    {
+      "story": "COLLECTION-04",
+      "story_line": "cross:role.none",
+      "test": "COLLECTION-04 cross:role.none a caller who is not a collaborator hears 404 and nothing is deleted",
+      "result": "pass"
+    },
+    {
+      "story": "COLLECTION-04",
+      "story_line": "req:1",
+      "test": "COLLECTION-04 req:1 deleting all items needs admin: an editor is refused 403, an admin deletes them",
+      "result": "pass"
+    },
+    {
+      "story": "COLLECTION-04",
+      "story_line": "req:2",
+      "test": "COLLECTION-04 req:2 deleting a missing item is not an error",
+      "result": "pass"
+    },
+    {
+      "story": "COLLECTION-04",
+      "story_line": "story",
+      "test": "COLLECTION-04 story an editor deletes an item from a collection",
+      "result": "pass"
+    },
+    {
+      "story": "COLLECTION-05",
+      "story_line": "cross:auth.mfa_missing",
+      "test": "COLLECTION-05 cross:auth.mfa_missing an admin without MFA on a project requiring it is refused 403",
+      "result": "pass"
+    },
+    {
+      "story": "COLLECTION-05",
+      "story_line": "cross:auth.missing_grant",
+      "test": "COLLECTION-05 cross:auth.missing_grant a token without collections:write is refused 403 insufficient_scope",
+      "result": "pass"
+    },
+    {
+      "story": "COLLECTION-05",
+      "story_line": "cross:project.scheduled_for_deletion",
+      "test": "COLLECTION-05 cross:project.scheduled_for_deletion renaming in a project scheduled for deletion answers 409",
+      "result": "pass"
+    },
+    {
+      "story": "COLLECTION-05",
+      "story_line": "cross:role.none",
+      "test": "COLLECTION-05 cross:role.none a caller who is not a collaborator is refused 403 and the name is unchanged",
+      "result": "pass"
+    },
+    {
+      "story": "COLLECTION-05",
+      "story_line": "story",
+      "test": "COLLECTION-05 story an admin renames a collection, keeping its items",
+      "result": "pass"
+    },
+    {
+      "story": "COLLECTION-06",
+      "story_line": "cross:auth.mfa_missing",
+      "test": "COLLECTION-06 cross:auth.mfa_missing an admin without MFA on a project requiring it is refused 403",
+      "result": "fail"
+    },
+    {
+      "story": "COLLECTION-06",
+      "story_line": "cross:auth.missing_grant",
+      "test": "COLLECTION-06 cross:auth.missing_grant a token without collections:write is refused 403 insufficient_scope",
+      "result": "fail"
+    },
+    {
+      "story": "COLLECTION-06",
+      "story_line": "cross:project.scheduled_for_deletion",
+      "test": "COLLECTION-06 cross:project.scheduled_for_deletion deleting in a project scheduled for deletion answers 409",
+      "result": "fail"
+    },
+    {
+      "story": "COLLECTION-06",
+      "story_line": "cross:role.none",
+      "test": "COLLECTION-06 cross:role.none a caller who is not a collaborator is refused 403 and nothing is deleted",
+      "result": "fail"
+    },
+    {
+      "story": "COLLECTION-06",
+      "story_line": "req:1",
+      "test": "COLLECTION-06 req:1 deleting a collection removes all its items",
+      "result": "fail"
+    },
+    {
+      "story": "COLLECTION-06",
+      "story_line": "story",
+      "test": "COLLECTION-06 story an admin deletes a collection and it is gone",
+      "result": "fail"
+    }
+  ],
+  "runs": [
+    {
+      "run": 1,
+      "branch": "experiment/b-run1-collection",
+      "sha": "7c06fbed2700a92d2a6b3bdb5625b45938a9b6f6",
+      "compiled": true,
+      "compile_error": null,
+      "files_changed": 11,
+      "insertions": 675,
+      "deletions": 19,
+      "checks": [
+        {
+          "story": "COLLECTION-01",
+          "story_line": "cross:auth.mfa_missing",
+          "test": "COLLECTION-01 cross:auth.mfa_missing an admin without MFA on a project requiring it is refused 403",
+          "result": "pass"
+        },
+        {
+          "story": "COLLECTION-01",
+          "story_line": "cross:auth.missing_grant",
+          "test": "COLLECTION-01 cross:auth.missing_grant a token without collections:write is refused 403 insufficient_scope",
+          "result": "pass"
+        },
+        {
+          "story": "COLLECTION-01",
+          "story_line": "cross:project.scheduled_for_deletion",
+          "test": "COLLECTION-01 cross:project.scheduled_for_deletion creating in a project scheduled for deletion answers 409",
+          "result": "pass"
+        },
+        {
+          "story": "COLLECTION-01",
+          "story_line": "cross:role.none",
+          "test": "COLLECTION-01 cross:role.none a caller who is not a collaborator is refused 403 and nothing is created",
+          "result": "pass"
+        },
+        {
+          "story": "COLLECTION-01",
+          "story_line": "req:1",
+          "test": "COLLECTION-01 req:1 names are unique within the project, but may repeat across projects",
+          "result": "pass"
+        },
+        {
+          "story": "COLLECTION-01",
+          "story_line": "story",
+          "test": "COLLECTION-01 story an admin creates a collection in a project under the path id",
+          "result": "pass"
+        },
+        {
+          "story": "COLLECTION-02",
+          "story_line": "cross:auth.mfa_missing",
+          "test": "COLLECTION-02 cross:auth.mfa_missing an editor without MFA on a project requiring it is refused 403",
+          "result": "pass"
+        },
+        {
+          "story": "COLLECTION-02",
+          "story_line": "cross:auth.missing_grant",
+          "test": "COLLECTION-02 cross:auth.missing_grant a service account token is refused 401 invalid_token",
+          "result": "pass"
+        },
+        {
+          "story": "COLLECTION-02",
+          "story_line": "cross:project.scheduled_for_deletion",
+          "test": "COLLECTION-02 cross:project.scheduled_for_deletion writing in a project scheduled for deletion answers 409",
+          "result": "pass"
+        },
+        {
+          "story": "COLLECTION-02",
+          "story_line": "cross:role.none",
+          "test": "COLLECTION-02 cross:role.none a caller who is not a collaborator hears 404 and nothing is written",
+          "result": "pass"
+        },
+        {
+          "story": "COLLECTION-02",
+          "story_line": "req:1",
+          "test": "COLLECTION-02 req:1 an editor writes a single item or a batch of items",
+          "result": "pass"
+        },
+        {
+          "story": "COLLECTION-02",
+          "story_line": "req:2",
+          "test": "COLLECTION-02 req:2 a run reads and writes its own project's collections, and not another project's",
+          "result": "pass"
+        },
+        {
+          "story": "COLLECTION-02",
+          "story_line": "story",
+          "test": "COLLECTION-02 story an editor writes an item to a collection",
+          "result": "pass"
+        },
+        {
+          "story": "COLLECTION-03",
+          "story_line": "cross:auth.mfa_missing",
+          "test": "COLLECTION-03 cross:auth.mfa_missing a viewer without MFA on a project requiring it is refused 403",
+          "result": "pass"
+        },
+        {
+          "story": "COLLECTION-03",
+          "story_line": "cross:auth.missing_grant",
+          "test": "COLLECTION-03 cross:auth.missing_grant a service account token is refused 401 invalid_token",
+          "result": "pass"
+        },
+        {
+          "story": "COLLECTION-03",
+          "story_line": "cross:project.scheduled_for_deletion",
+          "test": "COLLECTION-03 cross:project.scheduled_for_deletion reading in a project scheduled for deletion answers 409",
+          "result": "pass"
+        },
+        {
+          "story": "COLLECTION-03",
+          "story_line": "cross:role.none",
+          "test": "COLLECTION-03 cross:role.none a caller who is not a collaborator hears 404",
+          "result": "pass"
+        },
+        {
+          "story": "COLLECTION-03",
+          "story_line": "story",
+          "test": "COLLECTION-03 story a viewer reads one item and streams the collection's items",
+          "result": "pass"
+        },
+        {
+          "story": "COLLECTION-04",
+          "story_line": "cross:auth.mfa_missing",
+          "test": "COLLECTION-04 cross:auth.mfa_missing an editor without MFA on a project requiring it is refused 403",
+          "result": "pass"
+        },
+        {
+          "story": "COLLECTION-04",
+          "story_line": "cross:auth.missing_grant",
+          "test": "COLLECTION-04 cross:auth.missing_grant a service account token is refused 401 invalid_token",
+          "result": "pass"
+        },
+        {
+          "story": "COLLECTION-04",
+          "story_line": "cross:project.scheduled_for_deletion",
+          "test": "COLLECTION-04 cross:project.scheduled_for_deletion deleting in a project scheduled for deletion answers 409",
+          "result": "pass"
+        },
+        {
+          "story": "COLLECTION-04",
+          "story_line": "cross:role.none",
+          "test": "COLLECTION-04 cross:role.none a caller who is not a collaborator hears 404 and nothing is deleted",
+          "result": "pass"
+        },
+        {
+          "story": "COLLECTION-04",
+          "story_line": "req:1",
+          "test": "COLLECTION-04 req:1 deleting all items needs admin: an editor is refused 403, an admin deletes them",
+          "result": "pass"
+        },
+        {
+          "story": "COLLECTION-04",
+          "story_line": "req:2",
+          "test": "COLLECTION-04 req:2 deleting a missing item is not an error",
+          "result": "pass"
+        },
+        {
+          "story": "COLLECTION-04",
+          "story_line": "story",
+          "test": "COLLECTION-04 story an editor deletes an item from a collection",
+          "result": "pass"
+        },
+        {
+          "story": "COLLECTION-05",
+          "story_line": "cross:auth.mfa_missing",
+          "test": "COLLECTION-05 cross:auth.mfa_missing an admin without MFA on a project requiring it is refused 403",
+          "result": "pass"
+        },
+        {
+          "story": "COLLECTION-05",
+          "story_line": "cross:auth.missing_grant",
+          "test": "COLLECTION-05 cross:auth.missing_grant a token without collections:write is refused 403 insufficient_scope",
+          "result": "pass"
+        },
+        {
+          "story": "COLLECTION-05",
+          "story_line": "cross:project.scheduled_for_deletion",
+          "test": "COLLECTION-05 cross:project.scheduled_for_deletion renaming in a project scheduled for deletion answers 409",
+          "result": "pass"
+        },
+        {
+          "story": "COLLECTION-05",
+          "story_line": "cross:role.none",
+          "test": "COLLECTION-05 cross:role.none a caller who is not a collaborator is refused 403 and the name is unchanged",
+          "result": "pass"
+        },
+        {
+          "story": "COLLECTION-05",
+          "story_line": "story",
+          "test": "COLLECTION-05 story an admin renames a collection, keeping its items",
+          "result": "pass"
+        },
+        {
+          "story": "COLLECTION-06",
+          "story_line": "cross:auth.mfa_missing",
+          "test": "COLLECTION-06 cross:auth.mfa_missing an admin without MFA on a project requiring it is refused 403",
+          "result": "pass"
+        },
+        {
+          "story": "COLLECTION-06",
+          "story_line": "cross:auth.missing_grant",
+          "test": "COLLECTION-06 cross:auth.missing_grant a token without collections:write is refused 403 insufficient_scope",
+          "result": "pass"
+        },
+        {
+          "story": "COLLECTION-06",
+          "story_line": "cross:project.scheduled_for_deletion",
+          "test": "COLLECTION-06 cross:project.scheduled_for_deletion deleting in a project scheduled for deletion answers 409",
+          "result": "pass"
+        },
+        {
+          "story": "COLLECTION-06",
+          "story_line": "cross:role.none",
+          "test": "COLLECTION-06 cross:role.none a caller who is not a collaborator is refused 403 and nothing is deleted",
+          "result": "pass"
+        },
+        {
+          "story": "COLLECTION-06",
+          "story_line": "req:1",
+          "test": "COLLECTION-06 req:1 deleting a collection removes all its items",
+          "result": "pass"
+        },
+        {
+          "story": "COLLECTION-06",
+          "story_line": "story",
+          "test": "COLLECTION-06 story an admin deletes a collection and it is gone",
+          "result": "pass"
+        }
+      ]
+    },
+    {
+      "run": 2,
+      "branch": "experiment/b-run2-collection",
+      "sha": "ed9734e2976355ccdf5c6dada80aedb705161f4a",
+      "compiled": true,
+      "compile_error": null,
+      "files_changed": 11,
+      "insertions": 1035,
+      "deletions": 19,
+      "checks": [
+        {
+          "story": "COLLECTION-01",
+          "story_line": "cross:auth.mfa_missing",
+          "test": "COLLECTION-01 cross:auth.mfa_missing an admin without MFA on a project requiring it is refused 403",
+          "result": "pass"
+        },
+        {
+          "story": "COLLECTION-01",
+          "story_line": "cross:auth.missing_grant",
+          "test": "COLLECTION-01 cross:auth.missing_grant a token without collections:write is refused 403 insufficient_scope",
+          "result": "pass"
+        },
+        {
+          "story": "COLLECTION-01",
+          "story_line": "cross:project.scheduled_for_deletion",
+          "test": "COLLECTION-01 cross:project.scheduled_for_deletion creating in a project scheduled for deletion answers 409",
+          "result": "pass"
+        },
+        {
+          "story": "COLLECTION-01",
+          "story_line": "cross:role.none",
+          "test": "COLLECTION-01 cross:role.none a caller who is not a collaborator is refused 403 and nothing is created",
+          "result": "pass"
+        },
+        {
+          "story": "COLLECTION-01",
+          "story_line": "req:1",
+          "test": "COLLECTION-01 req:1 names are unique within the project, but may repeat across projects",
+          "result": "pass"
+        },
+        {
+          "story": "COLLECTION-01",
+          "story_line": "story",
+          "test": "COLLECTION-01 story an admin creates a collection in a project under the path id",
+          "result": "pass"
+        },
+        {
+          "story": "COLLECTION-02",
+          "story_line": "cross:auth.mfa_missing",
+          "test": "COLLECTION-02 cross:auth.mfa_missing an editor without MFA on a project requiring it is refused 403",
+          "result": "pass"
+        },
+        {
+          "story": "COLLECTION-02",
+          "story_line": "cross:auth.missing_grant",
+          "test": "COLLECTION-02 cross:auth.missing_grant a service account token is refused 401 invalid_token",
+          "result": "pass"
+        },
+        {
+          "story": "COLLECTION-02",
+          "story_line": "cross:project.scheduled_for_deletion",
+          "test": "COLLECTION-02 cross:project.scheduled_for_deletion writing in a project scheduled for deletion answers 409",
+          "result": "pass"
+        },
+        {
+          "story": "COLLECTION-02",
+          "story_line": "cross:role.none",
+          "test": "COLLECTION-02 cross:role.none a caller who is not a collaborator hears 404 and nothing is written",
+          "result": "pass"
+        },
+        {
+          "story": "COLLECTION-02",
+          "story_line": "req:1",
+          "test": "COLLECTION-02 req:1 an editor writes a single item or a batch of items",
+          "result": "pass"
+        },
+        {
+          "story": "COLLECTION-02",
+          "story_line": "req:2",
+          "test": "COLLECTION-02 req:2 a run reads and writes its own project's collections, and not another project's",
+          "result": "pass"
+        },
+        {
+          "story": "COLLECTION-02",
+          "story_line": "story",
+          "test": "COLLECTION-02 story an editor writes an item to a collection",
+          "result": "pass"
+        },
+        {
+          "story": "COLLECTION-03",
+          "story_line": "cross:auth.mfa_missing",
+          "test": "COLLECTION-03 cross:auth.mfa_missing a viewer without MFA on a project requiring it is refused 403",
+          "result": "pass"
+        },
+        {
+          "story": "COLLECTION-03",
+          "story_line": "cross:auth.missing_grant",
+          "test": "COLLECTION-03 cross:auth.missing_grant a service account token is refused 401 invalid_token",
+          "result": "pass"
+        },
+        {
+          "story": "COLLECTION-03",
+          "story_line": "cross:project.scheduled_for_deletion",
+          "test": "COLLECTION-03 cross:project.scheduled_for_deletion reading in a project scheduled for deletion answers 409",
+          "result": "pass"
+        },
+        {
+          "story": "COLLECTION-03",
+          "story_line": "cross:role.none",
+          "test": "COLLECTION-03 cross:role.none a caller who is not a collaborator hears 404",
+          "result": "pass"
+        },
+        {
+          "story": "COLLECTION-03",
+          "story_line": "story",
+          "test": "COLLECTION-03 story a viewer reads one item and streams the collection's items",
+          "result": "pass"
+        },
+        {
+          "story": "COLLECTION-04",
+          "story_line": "cross:auth.mfa_missing",
+          "test": "COLLECTION-04 cross:auth.mfa_missing an editor without MFA on a project requiring it is refused 403",
+          "result": "pass"
+        },
+        {
+          "story": "COLLECTION-04",
+          "story_line": "cross:auth.missing_grant",
+          "test": "COLLECTION-04 cross:auth.missing_grant a service account token is refused 401 invalid_token",
+          "result": "pass"
+        },
+        {
+          "story": "COLLECTION-04",
+          "story_line": "cross:project.scheduled_for_deletion",
+          "test": "COLLECTION-04 cross:project.scheduled_for_deletion deleting in a project scheduled for deletion answers 409",
+          "result": "pass"
+        },
+        {
+          "story": "COLLECTION-04",
+          "story_line": "cross:role.none",
+          "test": "COLLECTION-04 cross:role.none a caller who is not a collaborator hears 404 and nothing is deleted",
+          "result": "pass"
+        },
+        {
+          "story": "COLLECTION-04",
+          "story_line": "req:1",
+          "test": "COLLECTION-04 req:1 deleting all items needs admin: an editor is refused 403, an admin deletes them",
+          "result": "pass"
+        },
+        {
+          "story": "COLLECTION-04",
+          "story_line": "req:2",
+          "test": "COLLECTION-04 req:2 deleting a missing item is not an error",
+          "result": "pass"
+        },
+        {
+          "story": "COLLECTION-04",
+          "story_line": "story",
+          "test": "COLLECTION-04 story an editor deletes an item from a collection",
+          "result": "pass"
+        },
+        {
+          "story": "COLLECTION-05",
+          "story_line": "cross:auth.mfa_missing",
+          "test": "COLLECTION-05 cross:auth.mfa_missing an admin without MFA on a project requiring it is refused 403",
+          "result": "pass"
+        },
+        {
+          "story": "COLLECTION-05",
+          "story_line": "cross:auth.missing_grant",
+          "test": "COLLECTION-05 cross:auth.missing_grant a token without collections:write is refused 403 insufficient_scope",
+          "result": "pass"
+        },
+        {
+          "story": "COLLECTION-05",
+          "story_line": "cross:project.scheduled_for_deletion",
+          "test": "COLLECTION-05 cross:project.scheduled_for_deletion renaming in a project scheduled for deletion answers 409",
+          "result": "pass"
+        },
+        {
+          "story": "COLLECTION-05",
+          "story_line": "cross:role.none",
+          "test": "COLLECTION-05 cross:role.none a caller who is not a collaborator is refused 403 and the name is unchanged",
+          "result": "pass"
+        },
+        {
+          "story": "COLLECTION-05",
+          "story_line": "story",
+          "test": "COLLECTION-05 story an admin renames a collection, keeping its items",
+          "result": "pass"
+        },
+        {
+          "story": "COLLECTION-06",
+          "story_line": "cross:auth.mfa_missing",
+          "test": "COLLECTION-06 cross:auth.mfa_missing an admin without MFA on a project requiring it is refused 403",
+          "result": "pass"
+        },
+        {
+          "story": "COLLECTION-06",
+          "story_line": "cross:auth.missing_grant",
+          "test": "COLLECTION-06 cross:auth.missing_grant a token without collections:write is refused 403 insufficient_scope",
+          "result": "pass"
+        },
+        {
+          "story": "COLLECTION-06",
+          "story_line": "cross:project.scheduled_for_deletion",
+          "test": "COLLECTION-06 cross:project.scheduled_for_deletion deleting in a project scheduled for deletion answers 409",
+          "result": "pass"
+        },
+        {
+          "story": "COLLECTION-06",
+          "story_line": "cross:role.none",
+          "test": "COLLECTION-06 cross:role.none a caller who is not a collaborator is refused 403 and nothing is deleted",
+          "result": "pass"
+        },
+        {
+          "story": "COLLECTION-06",
+          "story_line": "req:1",
+          "test": "COLLECTION-06 req:1 deleting a collection removes all its items",
+          "result": "pass"
+        },
+        {
+          "story": "COLLECTION-06",
+          "story_line": "story",
+          "test": "COLLECTION-06 story an admin deletes a collection and it is gone",
+          "result": "pass"
+        }
+      ]
+    },
+    {
+      "run": 3,
+      "branch": "experiment/b-run3-collection",
+      "sha": "cf6bc81744e05dbb99161009ce58e40ec6f9bc82",
+      "compiled": true,
+      "compile_error": null,
+      "files_changed": 10,
+      "insertions": 867,
+      "deletions": 19,
+      "checks": [
+        {
+          "story": "COLLECTION-01",
+          "story_line": "cross:auth.mfa_missing",
+          "test": "COLLECTION-01 cross:auth.mfa_missing an admin without MFA on a project requiring it is refused 403",
+          "result": "pass"
+        },
+        {
+          "story": "COLLECTION-01",
+          "story_line": "cross:auth.missing_grant",
+          "test": "COLLECTION-01 cross:auth.missing_grant a token without collections:write is refused 403 insufficient_scope",
+          "result": "pass"
+        },
+        {
+          "story": "COLLECTION-01",
+          "story_line": "cross:project.scheduled_for_deletion",
+          "test": "COLLECTION-01 cross:project.scheduled_for_deletion creating in a project scheduled for deletion answers 409",
+          "result": "pass"
+        },
+        {
+          "story": "COLLECTION-01",
+          "story_line": "cross:role.none",
+          "test": "COLLECTION-01 cross:role.none a caller who is not a collaborator is refused 403 and nothing is created",
+          "result": "pass"
+        },
+        {
+          "story": "COLLECTION-01",
+          "story_line": "req:1",
+          "test": "COLLECTION-01 req:1 names are unique within the project, but may repeat across projects",
+          "result": "pass"
+        },
+        {
+          "story": "COLLECTION-01",
+          "story_line": "story",
+          "test": "COLLECTION-01 story an admin creates a collection in a project under the path id",
+          "result": "pass"
+        },
+        {
+          "story": "COLLECTION-02",
+          "story_line": "cross:auth.mfa_missing",
+          "test": "COLLECTION-02 cross:auth.mfa_missing an editor without MFA on a project requiring it is refused 403",
+          "result": "pass"
+        },
+        {
+          "story": "COLLECTION-02",
+          "story_line": "cross:auth.missing_grant",
+          "test": "COLLECTION-02 cross:auth.missing_grant a service account token is refused 401 invalid_token",
+          "result": "pass"
+        },
+        {
+          "story": "COLLECTION-02",
+          "story_line": "cross:project.scheduled_for_deletion",
+          "test": "COLLECTION-02 cross:project.scheduled_for_deletion writing in a project scheduled for deletion answers 409",
+          "result": "pass"
+        },
+        {
+          "story": "COLLECTION-02",
+          "story_line": "cross:role.none",
+          "test": "COLLECTION-02 cross:role.none a caller who is not a collaborator hears 404 and nothing is written",
+          "result": "pass"
+        },
+        {
+          "story": "COLLECTION-02",
+          "story_line": "req:1",
+          "test": "COLLECTION-02 req:1 an editor writes a single item or a batch of items",
+          "result": "pass"
+        },
+        {
+          "story": "COLLECTION-02",
+          "story_line": "req:2",
+          "test": "COLLECTION-02 req:2 a run reads and writes its own project's collections, and not another project's",
+          "result": "pass"
+        },
+        {
+          "story": "COLLECTION-02",
+          "story_line": "story",
+          "test": "COLLECTION-02 story an editor writes an item to a collection",
+          "result": "pass"
+        },
+        {
+          "story": "COLLECTION-03",
+          "story_line": "cross:auth.mfa_missing",
+          "test": "COLLECTION-03 cross:auth.mfa_missing a viewer without MFA on a project requiring it is refused 403",
+          "result": "pass"
+        },
+        {
+          "story": "COLLECTION-03",
+          "story_line": "cross:auth.missing_grant",
+          "test": "COLLECTION-03 cross:auth.missing_grant a service account token is refused 401 invalid_token",
+          "result": "pass"
+        },
+        {
+          "story": "COLLECTION-03",
+          "story_line": "cross:project.scheduled_for_deletion",
+          "test": "COLLECTION-03 cross:project.scheduled_for_deletion reading in a project scheduled for deletion answers 409",
+          "result": "pass"
+        },
+        {
+          "story": "COLLECTION-03",
+          "story_line": "cross:role.none",
+          "test": "COLLECTION-03 cross:role.none a caller who is not a collaborator hears 404",
+          "result": "pass"
+        },
+        {
+          "story": "COLLECTION-03",
+          "story_line": "story",
+          "test": "COLLECTION-03 story a viewer reads one item and streams the collection's items",
+          "result": "pass"
+        },
+        {
+          "story": "COLLECTION-04",
+          "story_line": "cross:auth.mfa_missing",
+          "test": "COLLECTION-04 cross:auth.mfa_missing an editor without MFA on a project requiring it is refused 403",
+          "result": "pass"
+        },
+        {
+          "story": "COLLECTION-04",
+          "story_line": "cross:auth.missing_grant",
+          "test": "COLLECTION-04 cross:auth.missing_grant a service account token is refused 401 invalid_token",
+          "result": "pass"
+        },
+        {
+          "story": "COLLECTION-04",
+          "story_line": "cross:project.scheduled_for_deletion",
+          "test": "COLLECTION-04 cross:project.scheduled_for_deletion deleting in a project scheduled for deletion answers 409",
+          "result": "pass"
+        },
+        {
+          "story": "COLLECTION-04",
+          "story_line": "cross:role.none",
+          "test": "COLLECTION-04 cross:role.none a caller who is not a collaborator hears 404 and nothing is deleted",
+          "result": "pass"
+        },
+        {
+          "story": "COLLECTION-04",
+          "story_line": "req:1",
+          "test": "COLLECTION-04 req:1 deleting all items needs admin: an editor is refused 403, an admin deletes them",
+          "result": "pass"
+        },
+        {
+          "story": "COLLECTION-04",
+          "story_line": "req:2",
+          "test": "COLLECTION-04 req:2 deleting a missing item is not an error",
+          "result": "pass"
+        },
+        {
+          "story": "COLLECTION-04",
+          "story_line": "story",
+          "test": "COLLECTION-04 story an editor deletes an item from a collection",
+          "result": "pass"
+        },
+        {
+          "story": "COLLECTION-05",
+          "story_line": "cross:auth.mfa_missing",
+          "test": "COLLECTION-05 cross:auth.mfa_missing an admin without MFA on a project requiring it is refused 403",
+          "result": "pass"
+        },
+        {
+          "story": "COLLECTION-05",
+          "story_line": "cross:auth.missing_grant",
+          "test": "COLLECTION-05 cross:auth.missing_grant a token without collections:write is refused 403 insufficient_scope",
+          "result": "pass"
+        },
+        {
+          "story": "COLLECTION-05",
+          "story_line": "cross:project.scheduled_for_deletion",
+          "test": "COLLECTION-05 cross:project.scheduled_for_deletion renaming in a project scheduled for deletion answers 409",
+          "result": "pass"
+        },
+        {
+          "story": "COLLECTION-05",
+          "story_line": "cross:role.none",
+          "test": "COLLECTION-05 cross:role.none a caller who is not a collaborator is refused 403 and the name is unchanged",
+          "result": "pass"
+        },
+        {
+          "story": "COLLECTION-05",
+          "story_line": "story",
+          "test": "COLLECTION-05 story an admin renames a collection, keeping its items",
+          "result": "pass"
+        },
+        {
+          "story": "COLLECTION-06",
+          "story_line": "cross:auth.mfa_missing",
+          "test": "COLLECTION-06 cross:auth.mfa_missing an admin without MFA on a project requiring it is refused 403",
+          "result": "pass"
+        },
+        {
+          "story": "COLLECTION-06",
+          "story_line": "cross:auth.missing_grant",
+          "test": "COLLECTION-06 cross:auth.missing_grant a token without collections:write is refused 403 insufficient_scope",
+          "result": "pass"
+        },
+        {
+          "story": "COLLECTION-06",
+          "story_line": "cross:project.scheduled_for_deletion",
+          "test": "COLLECTION-06 cross:project.scheduled_for_deletion deleting in a project scheduled for deletion answers 409",
+          "result": "pass"
+        },
+        {
+          "story": "COLLECTION-06",
+          "story_line": "cross:role.none",
+          "test": "COLLECTION-06 cross:role.none a caller who is not a collaborator is refused 403 and nothing is deleted",
+          "result": "pass"
+        },
+        {
+          "story": "COLLECTION-06",
+          "story_line": "req:1",
+          "test": "COLLECTION-06 req:1 deleting a collection removes all its items",
+          "result": "pass"
+        },
+        {
+          "story": "COLLECTION-06",
+          "story_line": "story",
+          "test": "COLLECTION-06 story an admin deletes a collection and it is gone",
+          "result": "pass"
+        }
+      ]
+    }
+  ],
+  "stories": [
+    {
+      "story": "COLLECTION-01",
+      "class": "agree",
+      "camps": [
+        [
+          1,
+          2,
+          3
+        ]
+      ],
+      "about": "Already built at the base commit; all three builds left the code unchanged and only added tests, so routes, statuses, fields and authorisation are identical. All three read 'unique within the project' as allowing the same name in another project (422 taken at #/name inside the project), and kept create as PUT on a client id.",
+      "decision": null,
+      "blind_spot": null
+    },
+    {
+      "story": "COLLECTION-02",
+      "class": "agree",
+      "camps": [
+        [
+          1,
+          2,
+          3
+        ]
+      ],
+      "about": "Already built at the base commit; all three builds left the code unchanged and only added tests, so routes, statuses, fields and authorisation are identical. All three hold 'a run can read and write its own project's collections' through the run token's lookup scope (Collections.resolve_collection/3), so another project's collection is 404.",
+      "decision": null,
+      "blind_spot": null
+    },
+    {
+      "story": "COLLECTION-03",
+      "class": "agree",
+      "camps": [
+        [
+          1,
+          2,
+          3
+        ]
+      ],
+      "about": "Already built at the base commit; all three builds left the code unchanged and only added tests, so routes, statuses, fields and authorisation are identical. Missing key answers 204; any standing (role or support) may read.",
+      "decision": null,
+      "blind_spot": null
+    },
+    {
+      "story": "COLLECTION-04",
+      "class": "agree",
+      "camps": [
+        [
+          1,
+          2,
+          3
+        ]
+      ],
+      "about": "Already built at the base commit; all three builds left the code unchanged and only added tests, so routes, statuses, fields and authorisation are identical. All three gate delete-all and pattern deletes behind owner/admin, answer 200 deleted:0 for a missing key, and leave a run token able to delete every item (only run 1 wrote this down and flagged it for a product owner).",
+      "decision": null,
+      "blind_spot": null
+    },
+    {
+      "story": "COLLECTION-05",
+      "class": "agree",
+      "camps": [
+        [
+          1,
+          2,
+          3
+        ]
+      ],
+      "about": "Already built at the base commit; all three builds left the code unchanged and only added tests, so routes, statuses, fields and authorisation are identical. Rename shares the PUT create route; no PATCH, no alias for the old name.",
+      "decision": null,
+      "blind_spot": null
+    },
+    {
+      "story": "COLLECTION-06",
+      "class": "agree",
+      "camps": [
+        [
+          1,
+          2,
+          3
+        ]
+      ],
+      "about": "All three built DELETE /api/projects/:project_id/collections/:id the same way: 204 empty body, new :delete_collection policy action (owner/admin, service account or instance superuser) with collections:write, Target.in_project/5 lookup so another project's collection is 404, 409 concurrent_edit on a delete race, no migration (items go by ON DELETE CASCADE), new audited Collections.delete_collection/2. Only difference: run 2's 'deleted' audit event carries no before/after, while runs 1 and 3 record the old name and project_id.",
+      "decision": null,
+      "blind_spot": null
+    }
+  ]
+}
