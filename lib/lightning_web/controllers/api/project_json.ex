@@ -9,7 +9,7 @@ defmodule LightningWeb.API.ProjectJSON do
   alias Lightning.Projects.Environment
   alias LightningWeb.Router.Helpers, as: Routes
 
-  @fields ~w(name description requires_mfa retention_policy inserted_at updated_at)a
+  @fields ~w(name description requires_mfa retention_policy history_retention_period dataclip_retention_period allow_support_access concurrency parent_id inserted_at updated_at)a
 
   def render("index.json", assigns), do: index(assigns, &project_url/2)
 

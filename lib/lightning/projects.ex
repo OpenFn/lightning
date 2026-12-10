@@ -888,6 +888,150 @@ defmodule Lightning.Projects do
     end
   end
 
+  @doc """
+  The membership of the user `user_id` in the project `project_id`, with its
+  user.
+  """
+  @spec get_member(Ecto.UUID.t(), Ecto.UUID.t()) ::
+          {:ok, ProjectUser.t()} | {:error, :not_found}
+  def get_member(project_id, user_id) do
+    ProjectUser
+    |> where(project_id: ^project_id, user_id: ^user_id)
+    |> preload(:user)
+    |> Repo.one()
+    |> case do
+      nil -> {:error, :not_found}
+      project_user -> {:ok, project_user}
+    end
+  end
+
+  @doc """
+  The members of a project with their users, sorted by first name.
+  """
+  @spec list_members(Ecto.UUID.t()) :: [ProjectUser.t()]
+  def list_members(project_id) do
+    from(pu in ProjectUser,
+      join: u in assoc(pu, :user),
+      where: pu.project_id == ^project_id,
+      order_by: [asc: u.first_name, asc: u.email],
+      preload: [user: u]
+    )
+    |> Repo.all()
+  end
+
+  @doc """
+  The changeset for setting both of a member's notification preferences at
+  once, `failure_alert` and `digest`, each required.
+  """
+  @spec change_notification_prefs(ProjectUser.t(), map()) :: Ecto.Changeset.t()
+  def change_notification_prefs(%ProjectUser{} = project_user, attrs) do
+    project_user
+    |> Ecto.Changeset.cast(attrs, @notification_pref_fields)
+    |> Ecto.Changeset.validate_required(@notification_pref_fields)
+  end
+
+  @doc """
+  Sets both of a member's notification preferences in one write. Writes
+  nothing when neither changes.
+  """
+  @spec set_notification_prefs(ProjectUser.t(), map()) ::
+          {:ok, ProjectUser.t()}
+          | {:error, Ecto.Changeset.t() | :concurrent_edit}
+  def set_notification_prefs(%ProjectUser{} = project_user, attrs) do
+    project_user
+    |> change_notification_prefs(attrs)
+    |> Repo.update(stale_error_field: :id)
+    |> case do
+      {:error, %Ecto.Changeset{errors: [id: {_, stale: true}]}} ->
+        {:error, :concurrent_edit}
+
+      result ->
+        result
+    end
+  end
+
+  @doc """
+  Copies `source` into a new root project, through the provisioner, with
+  `actor` as its only member and owner.
+
+  `attrs` holds the new project's `"id"` (optional, generated when absent),
+  `"name"` and `"description"` (defaulting to the source's). Every workflow,
+  job, trigger and edge gets a fresh id. Triggers are created disabled, so the
+  copy runs nothing until someone turns them on. Credentials, collections,
+  channels, members, history and settings other than the description are not
+  copied.
+  """
+  @spec copy_project(Project.t(), User.t(), map()) ::
+          {:ok, Project.t()}
+          | {:error, Ecto.Changeset.t() | :concurrent_edit}
+          | Lightning.Extensions.UsageLimiting.error()
+  def copy_project(%Project{} = source, %User{} = actor, attrs) do
+    live_workflows = from(w in Workflow, where: is_nil(w.deleted_at))
+
+    source =
+      Repo.preload(source,
+        workflows: {live_workflows, [:jobs, :triggers, :edges]}
+      )
+
+    new_id = fn _old -> Ecto.UUID.generate() end
+
+    ids =
+      source.workflows
+      |> Enum.flat_map(fn w ->
+        [w.id] ++
+          Enum.map(w.jobs, & &1.id) ++
+          Enum.map(w.triggers, & &1.id) ++ Enum.map(w.edges, & &1.id)
+      end)
+      |> Map.new(&{&1, new_id.(&1)})
+
+    document = %{
+      "id" => attrs["id"] || Ecto.UUID.generate(),
+      "name" => attrs["name"],
+      "description" => Map.get(attrs, "description", source.description),
+      "workflows" => Enum.map(source.workflows, &copy_workflow(&1, ids))
+    }
+
+    Lightning.Projects.Provisioner.import_document(nil, actor, document)
+  end
+
+  defp copy_workflow(workflow, ids) do
+    %{
+      "id" => ids[workflow.id],
+      "name" => workflow.name,
+      "jobs" =>
+        Enum.map(workflow.jobs, fn job ->
+          %{
+            "id" => ids[job.id],
+            "name" => job.name,
+            "adaptor" => job.adaptor,
+            "body" => job.body
+          }
+        end),
+      "triggers" =>
+        Enum.map(workflow.triggers, fn trigger ->
+          %{
+            "id" => ids[trigger.id],
+            "type" => to_string(trigger.type),
+            "cron_expression" => trigger.cron_expression,
+            "enabled" => false
+          }
+        end),
+      "edges" =>
+        Enum.map(workflow.edges, fn edge ->
+          %{
+            "id" => ids[edge.id],
+            "source_trigger_id" => ids[edge.source_trigger_id],
+            "source_job_id" => ids[edge.source_job_id],
+            "target_job_id" => ids[edge.target_job_id],
+            "condition_type" => to_string(edge.condition_type),
+            "condition_expression" => edge.condition_expression,
+            "condition_label" => edge.condition_label,
+            "enabled" => edge.enabled
+          }
+        end)
+    }
+  end
+
   @spec add_project_users(Project.t(), [map(), ...], User.t(), boolean()) ::
           {:ok, [ProjectUser.t(), ...]} | {:error, Ecto.Changeset.t()}
   def add_project_users(project, project_users, actor, notify_users \\ true) do

@@ -69,7 +69,7 @@ defmodule LightningWeb.API.ProjectController do
        {:provisioning, :create_own_project}
        when action == :create
 
-  @accepted [:name, :description, :members]
+  @accepted [:name, :description, :members, :concurrency]
   @member_types %{email: :string, role: ProjectUser.RolesEnum}
 
   # The project changeset reports member errors under `owner` and
@@ -233,10 +233,12 @@ defmodule LightningWeb.API.ProjectController do
         |> cast(body.meta, [:notify])
         |> validate_required(:notify)
 
-      fields = %{
-        name: attributes["name"],
-        description: attributes["description"]
-      }
+      fields =
+        %{
+          name: attributes["name"],
+          description: attributes["description"]
+        }
+        |> put_if_sent(attributes, :concurrency)
 
       entries =
         body.entries ++
@@ -252,6 +254,16 @@ defmodule LightningWeb.API.ProjectController do
         project ->
           replace(conn, project, fields, entries, under)
       end
+    end
+  end
+
+  # Sent or not, the name and description are replaced. A setting added
+  # since, such as `concurrency`, changes only when the body names it, so a
+  # client written before it keeps the project's value.
+  defp put_if_sent(fields, attributes, key) do
+    case Map.fetch(attributes, Atom.to_string(key)) do
+      {:ok, value} -> Map.put(fields, key, value)
+      :error -> fields
     end
   end
 
