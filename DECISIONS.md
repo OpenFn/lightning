@@ -326,4 +326,38 @@ Two things apply to every story:
 
 ## Test run
 
-See the end of this file, filled in from the last run.
+New story tests:
+
+```
+mix test test/lightning_web/controllers/api/stories \
+  test/lightning_web/controllers/api/v3/collaborators \
+  test/lightning_web/controllers/api/v3/projects/copying_test.exs \
+  test/lightning_web/controllers/api/v3/projects/deleting_test.exs \
+  test/lightning_web/controllers/api/v3/sandboxes \
+  test/lightning_web/controllers/api/v3/workflows/pushing_test.exs \
+  test/lightning_web/controllers/api/v3/workflows/yaml_and_copy_test.exs
+```
+
+78 tests, 0 failures.
+
+Nearby tests:
+
+```
+mix test test/lightning_web/api test/lightning/policies test/lightning_web/controllers/api
+```
+
+893 tests, 0 failures. That run includes the route guards (versions, API.md
+routes and grants, sentinel sweep, codes) and the policy tests.
+
+Whole suite (`mix test`): 7599 tests and 8 doctests, 17 failures, 17 skipped.
+None of the 17 touch the code changed here:
+
+- 12 in `test/integration/web_and_worker_test.exs` and `WorkflowEdgeCasesTest`
+  need the Node worker (`assets/node_modules/.bin/worker`), which isn't
+  installed in this container.
+- 4 in `test/mix/tasks/merge_projects_test.exs` check that unreadable or
+  unwritable files are refused. The container runs as root, which can read and
+  write them anyway.
+- 1 in `Lightning.CollectionsItemsTest` (sorted by `inserted_at`) failed once
+  and passed when run alone (12 tests, 0 failures), so it looks
+  timing-dependent.
