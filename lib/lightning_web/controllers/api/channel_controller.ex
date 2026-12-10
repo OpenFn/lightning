@@ -119,15 +119,12 @@ defmodule LightningWeb.API.ChannelController do
   end
 
   defp update_target(%Project{id: project_id}, id) do
-    case Channels.get_channel(id) do
-      nil ->
-        {:ok, :new}
-
-      %Channel{project_id: ^project_id} ->
-        Channels.fetch_channel_for_update(project_id, id)
-
-      %Channel{} ->
-        {:error, :id_taken}
+    case Channels.get_channel(id,
+           include: [:client_auth_methods, :destination_auth_method]
+         ) do
+      nil -> {:ok, :new}
+      %Channel{project_id: ^project_id} = channel -> {:ok, channel}
+      %Channel{} -> {:error, :id_taken}
     end
   end
 

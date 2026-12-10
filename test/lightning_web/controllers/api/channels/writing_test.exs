@@ -4,6 +4,7 @@ defmodule LightningWeb.API.Channels.WritingTest do
   import LightningWeb.API.ProblemHelpers
   import LightningWeb.API.ChannelsHelpers
   import Lightning.Factories
+  import Lightning.RaceHelpers
 
   alias Lightning.Channels
   alias Lightning.Repo
@@ -164,6 +165,29 @@ defmodule LightningWeb.API.Channels.WritingTest do
         })
 
       assert_problem(conn, 409, :id_taken, [])
+    end
+  end
+
+  describe "stale writes" do
+    test "a change made by another request mid-write is 409 concurrent_edit",
+         %{conn: conn, project: project} do
+      channel = insert(:channel, project: project, name: "before")
+
+      after_first_query("channels", channel.id, fn id ->
+        Repo.query!(
+          "UPDATE channels SET name = 'theirs', lock_version = lock_version + 1 WHERE id = $1",
+          [id]
+        )
+      end)
+
+      conn =
+        put_channel(conn, project.id, channel.id, %{
+          "name" => "mine",
+          "destination_url" => channel.destination_url
+        })
+
+      assert_problem(conn, 409, :concurrent_edit, [])
+      assert Channels.get_channel(channel.id).name == "theirs"
     end
   end
 
