@@ -54,6 +54,10 @@ defmodule LightningWeb.API.CodesTest do
       scheduled_for_deletion:
         {409, "This is scheduled for deletion. Cancel the deletion first."},
       id_taken: {409, "The id is already in use."},
+      not_a_sandbox: {409, "Only a sandbox can be merged."},
+      target_diverged:
+        {409,
+         "The target changed since the sandbox was made. Confirm to merge anyway."},
       member_protected:
         {409,
          "This collaborator cannot be removed: the owner, yourself, or an admin of a parent project."},

@@ -361,6 +361,59 @@ defmodule Lightning.Projects.Sandboxes do
     end
   end
 
+  @doc """
+  Merges a sandbox into a project of its workspace the way the sandboxes page
+  does, around `merge/4`: a GitHub-connected target is synced to its repo
+  before and after the merge, and the sandbox is then scheduled for deletion.
+
+  Callers must authorise both sides first: `:merge_sandbox` on the target, and
+  admin or owner on the sandbox, which scheduling its deletion asks again.
+
+  Returns `{:ok, %{target: target, sandbox_scheduled?: boolean}}` or
+  `merge/4`'s error.
+  """
+  @spec merge_and_retire(Project.t(), Project.t(), User.t(), map()) ::
+          {:ok, %{target: Project.t(), sandbox_scheduled?: boolean()}}
+          | {:error, merge_error()}
+  def merge_and_retire(
+        %Project{} = sandbox,
+        %Project{} = target,
+        %User{} = actor,
+        opts
+      ) do
+    sync_to_github(target, "pre-merge commit")
+
+    with {:ok, updated_target} <- merge(sandbox, target, actor, opts) do
+      sync_to_github(target, "Merged sandbox #{sandbox.name}")
+      SandboxPromExPlugin.fire_sandbox_merged_event()
+
+      scheduled? =
+        match?({:ok, _}, schedule_sandbox_deletion(sandbox, actor))
+
+      {:ok, %{target: updated_target, sandbox_scheduled?: scheduled?}}
+    end
+  end
+
+  defp sync_to_github(project, commit_message) do
+    with %{} = repo_connection <-
+           Lightning.VersionControl.get_repo_connection_for_project(project.id) do
+      Lightning.VersionControl.initiate_sync(repo_connection, commit_message)
+    end
+  end
+
+  @doc """
+  Whether `target` is a project `sandbox` may merge into: in the same
+  workspace, not the sandbox itself or one of its own sandboxes, and not
+  scheduled for deletion.
+  """
+  @spec mergeable_target?(Project.t(), Project.t()) :: boolean()
+  def mergeable_target?(%Project{} = sandbox, %Project{} = target) do
+    is_nil(target.scheduled_deletion) and target.id != sandbox.id and
+      Lightning.Projects.root_of(target).id ==
+        Lightning.Projects.root_of(sandbox).id and
+      target.id not in Lightning.Projects.descendant_ids([sandbox.id])
+  end
+
   defp reconcilable_after_merge(workflow_ids, nil), do: workflow_ids
 
   defp reconcilable_after_merge(workflow_ids, selected_target_ids) do
