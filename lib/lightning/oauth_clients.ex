@@ -114,6 +114,47 @@ defmodule Lightning.OauthClients do
   def get_client!(id), do: Repo.get!(OauthClient, id)
 
   @doc """
+  The OAuth client with `id`, with its project links, or `nil`.
+  """
+  @spec get_client(Ecto.UUID.t()) :: OauthClient.t() | nil
+  def get_client(id) do
+    case Repo.get(OauthClient, id) do
+      nil -> nil
+      client -> Repo.preload(client, :project_oauth_clients)
+    end
+  end
+
+  @doc """
+  A page of the OAuth clients the user owns and the global ones, or, given a
+  project, of those linked to it and the global ones. Ordered by name without
+  regard to case, then id, with project links preloaded.
+  """
+  @spec paginate_clients(User.t() | Project.t(), map()) :: Scrivener.Page.t()
+  def paginate_clients(%User{id: user_id}, page) do
+    from(c in OauthClient,
+      where: c.user_id == ^user_id or c.global,
+      order_by: [asc: fragment("lower(?)", c.name), asc: c.id],
+      preload: :project_oauth_clients
+    )
+    |> Repo.paginate(page)
+  end
+
+  def paginate_clients(%Project{id: project_id}, page) do
+    linked =
+      from(poc in ProjectOauthClient,
+        where: poc.project_id == ^project_id,
+        select: poc.oauth_client_id
+      )
+
+    from(c in OauthClient,
+      where: c.global or c.id in subquery(linked),
+      order_by: [asc: fragment("lower(?)", c.name), asc: c.id],
+      preload: :project_oauth_clients
+    )
+    |> Repo.paginate(page)
+  end
+
+  @doc """
   Creates a new OAuth client with the specified attributes.
 
   ## Parameters
@@ -141,7 +182,8 @@ defmodule Lightning.OauthClients do
   end
 
   defp do_create_client(attrs, opts) do
-    changeset = OauthClient.create_changeset(%OauthClient{}, attrs, opts)
+    changeset =
+      OauthClient.create_changeset(%OauthClient{id: opts[:id]}, attrs, opts)
 
     Multi.new()
     |> Multi.insert(:client, changeset)
