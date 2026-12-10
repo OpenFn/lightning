@@ -479,6 +479,26 @@ defmodule LightningWeb.API.Credentials.RefusalsTest do
       assert_problem(conn, 409, :scheduled_for_deletion, [])
       assert Repo.reload!(credential).name == credential.name
     end
+
+    test "a superuser may edit only a credential they own", %{conn: conn} do
+      superuser = insert(:user, role: :superuser)
+      someone_elses = existing_credential(insert(:user), insert(:project))
+      own = existing_credential(superuser, insert(:project))
+
+      conn
+      |> with_pat(superuser)
+      |> put_credential(someone_elses.id, credential_body(%{"name" => "Taken"}))
+      |> assert_problem(403, :forbidden, [])
+
+      assert Repo.reload!(someone_elses).name == "Acme DHIS2"
+
+      conn
+      |> with_pat(superuser)
+      |> put_credential(own.id, credential_body(%{"name" => "Renamed"}))
+      |> json_response(200)
+
+      assert Repo.reload!(own).name == "Renamed"
+    end
   end
 
   describe "a body its schema refuses, on POST and PUT" do

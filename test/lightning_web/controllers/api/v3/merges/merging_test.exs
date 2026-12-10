@@ -126,6 +126,31 @@ defmodule LightningWeb.API.V3.Merges.MergingTest do
     end
   end
 
+  describe "a sandbox's own name and description" do
+    test "an edit to them stays with the sandbox; a merge does not carry it to the target",
+         %{conn: conn, owner: owner, parent: parent, sandbox: sandbox} do
+      conn
+      |> with_pat(owner)
+      |> put_v3_project(sandbox.id, %{
+        "name" => "renamed-sandbox",
+        "description" => "only the sandbox's"
+      })
+      |> json_response(200)
+
+      conn
+      |> with_pat(owner)
+      |> merge(sandbox.id, %{"target_id" => parent.id})
+      |> json_response(200)
+
+      parent_after = Repo.get!(Project, parent.id)
+
+      assert {parent_after.name, parent_after.description} ==
+               {parent.name, parent.description}
+
+      assert Repo.get!(Project, sandbox.id).name == "renamed-sandbox"
+    end
+  end
+
   describe "refusals" do
     test "a target the caller isn't an editor on, outside the workspace, or the sandbox itself, is a 422 at target_id",
          %{conn: conn, owner: owner, parent: parent, sandbox: sandbox} do
