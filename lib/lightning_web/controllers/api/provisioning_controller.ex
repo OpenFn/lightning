@@ -101,7 +101,10 @@ defmodule LightningWeb.API.ProvisioningController do
            Provisioner.import_document(
              project,
              conn.assigns.current_resource,
-             body
+             body,
+             # Workflows open in the editor are reset to what was deployed, as
+             # a sandbox merge resets them, dropping unsaved changes.
+             reconcile_collaboration: true
            ) do
       conn
       |> put_status(:created)
