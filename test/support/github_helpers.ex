@@ -466,55 +466,64 @@ defmodule Lightning.GithubHelpers do
 
   defp github_answer(method, url, missing) do
     {status, body} =
-      cond do
-        String.ends_with?(url, "/access_tokens") ->
-          {201, %{"token" => "some-token"}}
-
-        method == :get and String.contains?(url, "/contents/") ->
-          file_answer(url, missing)
-
-        String.ends_with?(url, "/actions/secrets/public-key") ->
-          {200, %{"key" => Base.encode64(@public_key), "key_id" => "0123456789"}}
-
-        method == :get and String.contains?(url, "/actions/secrets/") ->
-          if :api_secret in missing, do: {404, %{}}, else: {200, %{}}
-
-        method == :get and String.contains?(url, "/commits/heads/") ->
-          {200, %{"sha" => "6dc", "commit" => %{"tree" => %{"sha" => "7ec"}}}}
-
-        method == :get and String.contains?(url, "/git/trees/") ->
-          {200, %{"truncated" => false, "tree" => []}}
-
-        method == :get and String.ends_with?(url, "/runs") ->
-          {200, %{"workflow_runs" => []}}
-
-        method == :get and Regex.match?(~r{/repos/[^/]+/[^/]+$}, url) ->
-          [_, repo] = Regex.run(~r{/repos/([^/]+/[^/]+)$}, url)
-          {200, %{"full_name" => repo, "default_branch" => "main"}}
-
-        method == :post and String.ends_with?(url, "/dispatches") ->
-          {204, ""}
-
-        method == :post and String.contains?(url, "/git/refs/") ->
-          {200, %{"ref" => "refs/heads/main"}}
-
-        method == :delete and String.contains?(url, "/contents/") ->
-          {200, %{"sha" => "somesha"}}
-
-        method == :post ->
-          {201, %{"sha" => "3a0f8"}}
-
-        method == :put ->
-          {201, ""}
-
-        method == :delete ->
-          {204, ""}
-
-        true ->
-          {200, %{"sha" => "somesha"}}
-      end
+      Enum.find_value(
+        github_read_rules(missing) ++ github_write_rules(),
+        {200, %{"sha" => "somesha"}},
+        fn
+          {matches?, answer} -> if matches?.(method, url), do: answer.(url)
+        end
+      )
 
     {:ok, %Tesla.Env{status: status, body: body}}
+  end
+
+  # Checked in order; the first rule whose test passes answers.
+  defp github_read_rules(missing) do
+    has = &String.contains?/2
+    ends = &String.ends_with?/2
+
+    [
+      {fn _m, url -> ends.(url, "/access_tokens") end,
+       fn _ -> {201, %{"token" => "some-token"}} end},
+      {fn m, url -> m == :get and has.(url, "/contents/") end,
+       &file_answer(&1, missing)},
+      {fn _m, url -> ends.(url, "/actions/secrets/public-key") end,
+       fn _ ->
+         {200, %{"key" => Base.encode64(@public_key), "key_id" => "0123456789"}}
+       end},
+      {fn m, url -> m == :get and has.(url, "/actions/secrets/") end,
+       fn _ -> if :api_secret in missing, do: {404, %{}}, else: {200, %{}} end},
+      {fn m, url -> m == :get and has.(url, "/commits/heads/") end,
+       fn _ ->
+         {200, %{"sha" => "6dc", "commit" => %{"tree" => %{"sha" => "7ec"}}}}
+       end},
+      {fn m, url -> m == :get and has.(url, "/git/trees/") end,
+       fn _ -> {200, %{"truncated" => false, "tree" => []}} end},
+      {fn m, url -> m == :get and ends.(url, "/runs") end,
+       fn _ -> {200, %{"workflow_runs" => []}} end},
+      {fn m, url -> m == :get and Regex.match?(~r{/repos/[^/]+/[^/]+$}, url) end,
+       fn url ->
+         [_, repo] = Regex.run(~r{/repos/([^/]+/[^/]+)$}, url)
+         {200, %{"full_name" => repo, "default_branch" => "main"}}
+       end}
+    ]
+  end
+
+  defp github_write_rules do
+    has = &String.contains?/2
+    ends = &String.ends_with?/2
+
+    [
+      {fn m, url -> m == :post and ends.(url, "/dispatches") end,
+       fn _ -> {204, ""} end},
+      {fn m, url -> m == :post and has.(url, "/git/refs/") end,
+       fn _ -> {200, %{"ref" => "refs/heads/main"}} end},
+      {fn m, url -> m == :delete and has.(url, "/contents/") end,
+       fn _ -> {200, %{"sha" => "somesha"}} end},
+      {fn m, _url -> m == :post end, fn _ -> {201, %{"sha" => "3a0f8"}} end},
+      {fn m, _url -> m == :put end, fn _ -> {201, ""} end},
+      {fn m, _url -> m == :delete end, fn _ -> {204, ""} end}
+    ]
   end
 
   defp file_answer(url, missing) do

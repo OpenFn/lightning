@@ -130,7 +130,7 @@ defmodule LightningWeb.API.RepoConnectionController do
            existing
            |> VersionControl.reconfigure_github_connection(params, user)
            |> github_result(body),
-         {:ok, repo_connection} <- fetch(existing) do
+         {:ok, repo_connection} <- refetch(existing) do
       render_connection(conn, repo_connection)
     end
   end
@@ -162,13 +162,20 @@ defmodule LightningWeb.API.RepoConnectionController do
          :ok <- github_enabled(),
          {:ok, repo_connection} <- fetch(project),
          {:ok, _removed} <-
-           VersionControl.remove_github_connection(
-             repo_connection,
+           repo_connection
+           |> VersionControl.remove_github_connection(
              conn.assigns.current_resource
-           ) do
+           )
+           |> removed() do
       send_resp(conn, :no_content, "")
     end
   end
+
+  # Another request removed it since the lookup.
+  defp removed({:ok, _} = ok), do: ok
+
+  defp removed({:error, :delete_repo_connection, _, _}),
+    do: {:error, :concurrent_edit}
 
   @doc """
   Starts the repo's pull workflow, which commits the project to the branch.
@@ -227,6 +234,14 @@ defmodule LightningWeb.API.RepoConnectionController do
     case VersionControl.get_repo_connection_for_project(project_id) do
       nil -> {:error, :not_found}
       repo_connection -> {:ok, repo_connection}
+    end
+  end
+
+  # Gone since the lookup means another request disconnected it mid-write.
+  defp refetch(repo_connection) do
+    case fetch(repo_connection) do
+      {:error, :not_found} -> {:error, :concurrent_edit}
+      found -> found
     end
   end
 
