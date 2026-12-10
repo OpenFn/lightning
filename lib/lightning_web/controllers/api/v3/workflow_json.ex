@@ -168,11 +168,18 @@ defmodule LightningWeb.API.V3.WorkflowJSON do
         Map.take(stats, [:work_orders_count, :failed_work_orders_count, :since])
     }
 
+  # Not its workflow or snapshot: how a work order names the workflow version
+  # it ran on is still open.
   defp work_order(work_order),
     do: %{
       type: "work-orders",
       id: work_order.id,
-      attributes: Map.take(work_order, [:state, :inserted_at, :last_activity])
+      attributes:
+        Map.take(work_order, [:state, :inserted_at, :updated_at, :last_activity]),
+      relationships: %{
+        trigger: to_one("triggers", work_order.trigger_id),
+        dataclip: to_one("dataclips", work_order.dataclip_id)
+      }
     }
 
   # A join row and the credential it points at, as `include=members` on a

@@ -1453,7 +1453,7 @@ components:
         A request to run a workflow, from a trigger or by hand, and every run
         made for it.
       additionalProperties: false
-      required: [type, id, attributes]
+      required: [type, id, attributes, relationships]
       properties:
         type:
           type: string
@@ -1464,7 +1464,7 @@ components:
         attributes:
           type: object
           additionalProperties: false
-          required: [state, inserted_at, last_activity]
+          required: [state, inserted_at, updated_at, last_activity]
           properties:
             state:
               type: string
@@ -1483,10 +1483,54 @@ components:
             inserted_at:
               type: string
               format: date-time
+            updated_at:
+              type: string
+              format: date-time
             last_activity:
               type: string
               format: date-time
               description: When the work order or one of its runs last changed.
+        relationships:
+          type: object
+          additionalProperties: false
+          required: [trigger, dataclip]
+          properties:
+            trigger:
+              type: object
+              description: >
+                The trigger that made the work order; null for one made by hand.
+              additionalProperties: false
+              required: [data]
+              properties:
+                data:
+                  type: object
+                  nullable: true
+                  allOf:
+                    - $ref: '#/components/schemas/TriggerIdentifier'
+            dataclip:
+              type: object
+              description:
+                The input the work order was made with; null when unset.
+              additionalProperties: false
+              required: [data]
+              properties:
+                data:
+                  type: object
+                  nullable: true
+                  allOf:
+                    - $ref: '#/components/schemas/DataclipIdentifier'
+
+    DataclipIdentifier:
+      type: object
+      additionalProperties: false
+      required: [type, id]
+      properties:
+        type:
+          type: string
+          enum: [dataclips]
+        id:
+          type: string
+          format: uuid
 
     TriggerIdentifier:
       type: object

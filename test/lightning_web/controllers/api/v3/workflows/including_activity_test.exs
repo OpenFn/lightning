@@ -24,13 +24,24 @@ defmodule LightningWeb.API.V3.Workflows.IncludingActivityTest do
   end
 
   describe "listing with stats and last_work_order" do
-    test "puts each workflow's counts and latest work order in included",
+    test "puts each workflow's counts and latest work order, with its trigger and input, in included",
          context do
       %{busy: busy, idle: idle} = context
 
       work_order =
         work_order(context, busy, :failed, ago(2, :hour),
-          inserted_at: ago(3, :hour)
+          inserted_at: ago(3, :hour),
+          updated_at: ago(2, :hour)
+        )
+
+      # Made by hand, with no input kept.
+      manual =
+        insert(:simple_workflow, project: context.project, name: "c manual")
+
+      by_hand =
+        work_order(context, manual, :success, ago(1, :hour),
+          trigger: nil,
+          dataclip: nil
         )
 
       before = DateTime.utc_now()
@@ -47,6 +58,11 @@ defmodule LightningWeb.API.V3.Workflows.IncludingActivityTest do
                  "project" => to_one("projects", context.project),
                  "stats" => to_one("workflow-stats", idle),
                  "last_work_order" => %{"data" => nil}
+               },
+               %{
+                 "project" => to_one("projects", context.project),
+                 "stats" => to_one("workflow-stats", manual),
+                 "last_work_order" => to_one("work-orders", by_hand)
                }
              ]
 
@@ -66,7 +82,12 @@ defmodule LightningWeb.API.V3.Workflows.IncludingActivityTest do
                  "attributes" => %{
                    "state" => "failed",
                    "inserted_at" => iso(work_order.inserted_at),
+                   "updated_at" => iso(work_order.updated_at),
                    "last_activity" => iso(work_order.last_activity)
+                 },
+                 "relationships" => %{
+                   "trigger" => to_one("triggers", hd(busy.triggers)),
+                   "dataclip" => to_one("dataclips", context.dataclip)
                  }
                },
                %{
@@ -76,6 +97,29 @@ defmodule LightningWeb.API.V3.Workflows.IncludingActivityTest do
                    "work_orders_count" => 0,
                    "failed_work_orders_count" => 0,
                    "since" => since
+                 }
+               },
+               %{
+                 "type" => "workflow-stats",
+                 "id" => manual.id,
+                 "attributes" => %{
+                   "work_orders_count" => 1,
+                   "failed_work_orders_count" => 0,
+                   "since" => since
+                 }
+               },
+               %{
+                 "type" => "work-orders",
+                 "id" => by_hand.id,
+                 "attributes" => %{
+                   "state" => "success",
+                   "inserted_at" => iso(by_hand.inserted_at),
+                   "updated_at" => iso(by_hand.updated_at),
+                   "last_activity" => iso(by_hand.last_activity)
+                 },
+                 "relationships" => %{
+                   "trigger" => %{"data" => nil},
+                   "dataclip" => %{"data" => nil}
                  }
                }
              ]
