@@ -159,20 +159,33 @@ with 403 `forbidden`.
 
 ### Accounts
 
-| Method   | Path                     | What it does                                                   | Token grant                     |
-| -------- | ------------------------ | -------------------------------------------------------------- | ------------------------------- |
-| `POST`   | `/api/oauth/token`       | Exchanges a service account's assertion for a token            | None                            |
-| `POST`   | `/api/session`           | Signs in, or finishes signing in with an MFA code              | None                            |
-| `GET`    | `/api/session`           | Reads the session and its CSRF token                           | Session only                    |
-| `DELETE` | `/api/session`           | Signs out                                                      | Session only                    |
-| `GET`    | `/api/v3/me`             | Reads the signed-in person's account                           | Not open to the service account |
-| `GET`    | `/api/v3/me/memberships` | Lists the signed-in person's project memberships and abilities | Not open to the service account |
-| `GET`    | `/api/v3/me/tokens`      | Lists the signed-in person's personal access tokens, masked    | Not open to the service account |
-| `GET`    | `/api/users`             | Lists users, or finds one by `email`                           | `users:read`                    |
-| `GET`    | `/api/users/:id`         | Reads a user                                                   | `users:read`                    |
-| `POST`   | `/api/users`             | Creates a user                                                 | `users:write`                   |
-| `PATCH`  | `/api/users/:id`         | Changes a user                                                 | `users:write`                   |
-| `POST`   | `/api/users/register`    | Signs up, where the instance offers it                         | None                            |
+| Method   | Path                           | What it does                                                   | Token grant                     |
+| -------- | ------------------------------ | -------------------------------------------------------------- | ------------------------------- |
+| `POST`   | `/api/oauth/token`             | Exchanges a service account's assertion for a token            | None                            |
+| `POST`   | `/api/session`                 | Signs in, finishes signing in with an MFA code, or steps up    | None                            |
+| `GET`    | `/api/session`                 | Reads the session and its CSRF token                           | Session only                    |
+| `DELETE` | `/api/session`                 | Signs out                                                      | Session only                    |
+| `GET`    | `/api/v3/me`                   | Reads the signed-in person's account                           | Not open to the service account |
+| `GET`    | `/api/v3/me/memberships`       | Lists the signed-in person's project memberships and abilities | Not open to the service account |
+| `GET`    | `/api/v3/me/tokens`            | Lists the signed-in person's personal access tokens, masked    | Not open to the service account |
+| `POST`   | `/api/v3/me/tokens`            | Creates a personal access token, shown whole once              | Session only                    |
+| `DELETE` | `/api/v3/me/tokens/:id`        | Revokes one of the signed-in person's tokens                   | Not open to the service account |
+| `GET`    | `/api/v3/me/mfa`               | Reads MFA settings; backup codes once stepped up               | Session only                    |
+| `POST`   | `/api/v3/me/mfa`               | Starts setting up MFA: a new secret                            | Session only                    |
+| `PUT`    | `/api/v3/me/mfa`               | Turns MFA on, issuing backup codes the first time              | Session only                    |
+| `DELETE` | `/api/v3/me/mfa`               | Turns MFA off                                                  | Session only                    |
+| `POST`   | `/api/v3/me/mfa/backup_codes`  | Replaces every MFA backup code                                 | Session only                    |
+| `DELETE` | `/api/v3/me/github_connection` | Disconnects the signed-in person's GitHub account              | Session only                    |
+| `PATCH`  | `/api/v3/users/:id`            | Changes the signed-in person's own account                     | Not open to the service account |
+| `DELETE` | `/api/v3/users/:id`            | Schedules the signed-in person's own account for deletion      | Session only                    |
+| `PUT`    | `/api/v3/confirmations/:token` | Confirms a new email address or the account                    | Session only                    |
+| `POST`   | `/api/v3/email_corrections`    | Sends the confirmation link to a corrected address             | Session only                    |
+| `GET`    | `/api/v3/instance`             | Reads what the app needs before signing in                     | None                            |
+| `GET`    | `/api/users`                   | Lists users, or finds one by `email`                           | `users:read`                    |
+| `GET`    | `/api/users/:id`               | Reads a user                                                   | `users:read`                    |
+| `POST`   | `/api/users`                   | Creates a user                                                 | `users:write`                   |
+| `PATCH`  | `/api/users/:id`               | Changes a user                                                 | `users:write`                   |
+| `POST`   | `/api/users/register`          | Signs up, where the instance offers it                         | None                            |
 
 ### Projects
 

@@ -111,8 +111,23 @@ defmodule LightningWeb.API.SentinelSweepTest do
   @session_api %{
     {:post, "/api/session"} => @forbidden,
     {:get, "/api/session"} => @session,
-    {:delete, "/api/session"} => {204, nil, []}
+    {:delete, "/api/session"} => {204, nil, []},
+    {:get, "/api/v3/instance"} => {200, nil, []},
+    {:post, "/api/v3/email_corrections"} => @session
   }
+
+  # Account routes that take only a session token, so the sweep's personal
+  # token is refused before the action reads an id or a body.
+  @session_only [
+    {:post, "/api/v3/me/tokens"},
+    {:get, "/api/v3/me/mfa"},
+    {:post, "/api/v3/me/mfa"},
+    {:put, "/api/v3/me/mfa"},
+    {:delete, "/api/v3/me/mfa"},
+    {:post, "/api/v3/me/mfa/backup_codes"},
+    {:delete, "/api/v3/me/github_connection"},
+    {:put, "/api/v3/confirmations/:token"}
+  ]
 
   setup do
     user = insert(:user)
@@ -210,6 +225,11 @@ defmodule LightningWeb.API.SentinelSweepTest do
   defp refused_to_a_stranger?(%{verb: :put, path: "/api/credentials/:id"}),
     do: false
 
+  # A person's own tokens are theirs to learn about, so a malformed id there
+  # is 400 to anyone, as an unknown one is 404.
+  defp refused_to_a_stranger?(%{verb: :delete, path: "/api/v3/me/tokens/:id"}),
+    do: false
+
   defp refused_to_a_stranger?(%{pipeline: pipeline}),
     do: Map.has_key?(@pipelines, pipeline)
 
@@ -303,6 +323,16 @@ defmodule LightningWeb.API.SentinelSweepTest do
   defp expected(%{path: path}, attempt)
        when path in ["/api/users", "/api/users/:id"] and
               attempt in [:planted, :array],
+       do: @forbidden
+
+  # A person may change or delete only their own account, so any other id is
+  # refused before the action reads it or a body.
+  defp expected(%{path: "/api/v3/users/:id"}, attempt)
+       when attempt in [:planted, :array],
+       do: @forbidden
+
+  defp expected(%{verb: verb, path: path}, attempt)
+       when {verb, path} in @session_only and attempt in [:planted, :array],
        do: @forbidden
 
   defp expected(%{pipeline: [:session_api], verb: verb, path: path}, _attempt),

@@ -13,6 +13,7 @@ defmodule LightningWeb.API.V3.MeJSON do
 
   import LightningWeb.API.Helpers
 
+  alias Lightning.Accounts
   alias Lightning.Accounts.UserToken
   alias Lightning.Policies.ProjectUsers
   alias Lightning.Tokens
@@ -51,6 +52,11 @@ defmodule LightningWeb.API.V3.MeJSON do
         :scheduled_deletion
       ])
       |> Map.put(:github_connected, not is_nil(user.github_oauth_token))
+      |> Map.put(
+        :experimental_features,
+        Accounts.experimental_features_enabled?(user)
+      )
+      |> Map.put(:pending_email, Accounts.pending_email(user))
 
     %{
       data:
@@ -84,6 +90,49 @@ defmodule LightningWeb.API.V3.MeJSON do
       meta: page_meta(page),
       links: pagination_links(conn, page, %{})
     }
+  end
+
+  def render("token_created.json", %{token: token, entry: entry, conn: conn}) do
+    %{
+      data:
+        entry
+        |> personal_access_token()
+        |> put_in([:attributes, :token], token)
+        |> Map.put(:links, %{
+          self: url(conn, ~p"/api/v3/me/tokens/#{entry.id}")
+        })
+    }
+  end
+
+  def render("mfa.json", %{user: user, backup_codes: codes, conn: conn}) do
+    %{
+      data: %{
+        type: "mfa-settings",
+        id: user.id,
+        attributes: %{
+          enabled: user.mfa_enabled,
+          backup_codes:
+            codes &&
+              codes
+              |> Enum.sort_by(& &1.code)
+              |> Enum.map(&%{code: &1.code, used_at: &1.used_at})
+        },
+        links: %{self: url(conn, ~p"/api/v3/me/mfa")}
+      }
+    }
+  end
+
+  def render("mfa_setup.json", %{secret: secret, otpauth_uri: uri}) do
+    %{
+      data: %{
+        type: "mfa-setups",
+        attributes: %{secret: secret, otpauth_uri: uri}
+      }
+    }
+  end
+
+  def render("confirmation.json", %{confirmed: confirmed}) do
+    %{data: %{type: "confirmations", attributes: %{confirmed: confirmed}}}
   end
 
   # False for each in a project whose MFA the caller hasn't met.

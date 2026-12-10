@@ -22,6 +22,11 @@ defmodule LightningWeb.API.SessionController do
   entered again. A `POST` with only a code and no pending sign-in to continue is
   401 `unauthenticated`.
 
+  Signed in, a `POST` with `password` or `mfa_code` and no `email` steps the
+  session up for five minutes (`LightningWeb.API.StepUp`), which a few account
+  routes ask for. It answers 201 with the session, and a wrong password or code
+  the same 401 `invalid_credentials`, counted like a sign-in.
+
   `GET /api/session` reads the session, with a CSRF token for writes, and
   answers 401 without one. `DELETE /api/session` signs out and answers 204
   whether or not there was a session. It ends whatever session the request
@@ -45,6 +50,7 @@ defmodule LightningWeb.API.SessionController do
   alias LightningWeb.API.FallbackController
   alias LightningWeb.API.Problem
   alias LightningWeb.API.SessionParams
+  alias LightningWeb.API.StepUp
   alias LightningWeb.Auth
   alias LightningWeb.SessionToken
   alias LightningWeb.UserAuth
@@ -143,6 +149,15 @@ defmodule LightningWeb.API.SessionController do
              {:ok, code} <- SessionParams.continuation(body),
              do: finish_pending(conn, user, code)
 
+      # Signed in, a password or an MFA code with no email steps the session
+      # up for five minutes, for the account routes that ask for it.
+      {%{state: :signed_in, user: user}, conn}
+      when is_map_key(body, "password") or is_map_key(body, "mfa_code") ->
+        with :ok <- SessionToken.check_csrf(conn),
+             :ok <- confirm_identity(user, body) do
+          conn |> StepUp.step_up(user) |> signed_in()
+        end
+
       # A code with no email finishes a pending sign-in, so without one it is
       # missing its authentication, not a field: a client whose pending
       # sign-in lapsed mid-flow hears 401, as any route does. Any other body
@@ -173,6 +188,15 @@ defmodule LightningWeb.API.SessionController do
         refuse_code(refused)
     end
   end
+
+  defp confirm_identity(user, %{"password" => password})
+       when is_binary(password),
+       do: refuse_code(SignInAttempts.confirm_password(user, password))
+
+  defp confirm_identity(user, %{"mfa_code" => code}) when is_binary(code),
+    do: refuse_code(SignInAttempts.check_code(user, {:totp, code}))
+
+  defp confirm_identity(_user, _body), do: invalid_credentials()
 
   defp authenticate(email, password) do
     case SignInAttempts.check_password(email, password) do

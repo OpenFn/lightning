@@ -1104,6 +1104,59 @@ defmodule Lightning.Accounts do
   end
 
   @doc """
+  Creates a personal access token for `user`, returning the whole token, which
+  is never shown again, and its stored entry.
+  """
+  @spec create_api_token(User.t()) :: {String.t(), UserToken.t()}
+  def create_api_token(%User{} = user) do
+    {token, user_token} = UserToken.build_token(user, "api")
+    {token, Repo.insert!(user_token)}
+  end
+
+  @doc """
+  One of `user`'s own personal access tokens by its id, or `nil` when the id
+  names no token, a token of another kind, or someone else's.
+  """
+  @spec get_own_api_token(User.t(), Ecto.UUID.t()) :: UserToken.t() | nil
+  def get_own_api_token(%User{id: user_id}, id) do
+    Repo.one(
+      from t in UserToken,
+        where: t.id == ^id and t.user_id == ^user_id and t.context == "api"
+    )
+  end
+
+  @doc """
+  The new address `user` asked to change to and hasn't confirmed yet, while
+  the link sent to it is still good, or `nil`.
+  """
+  @spec pending_email(User.t()) :: String.t() | nil
+  def pending_email(%User{id: user_id, email: email}) do
+    context = "change:#{email}"
+
+    Repo.one(
+      from t in UserToken,
+        where:
+          t.user_id == ^user_id and t.context == ^context and
+            t.inserted_at > ago(7, "day"),
+        order_by: [desc: t.inserted_at],
+        limit: 1,
+        select: t.sent_to
+    )
+  end
+
+  @doc """
+  Confirms `user`'s account with an emailed confirmation `token`, only when
+  the token was sent to `user`.
+  """
+  @spec confirm_own_account(User.t(), String.t()) :: {:ok, User.t()} | :error
+  def confirm_own_account(%User{id: id}, token) do
+    case get_user_by_confirmation_token(token) do
+      %User{id: ^id} -> confirm_user(token)
+      _other -> :error
+    end
+  end
+
+  @doc """
   Gets the user with the given signed token.
   """
   def get_user_by_api_token(token) do
