@@ -8,11 +8,11 @@ defmodule Lightning.DashboardStats do
   alias Lightning.Invocation.Step
   alias Lightning.Repo
   alias Lightning.Run
+  alias Lightning.Workflows.Stats
   alias Lightning.Workflows.Workflow
   alias Lightning.WorkOrder
 
   @run_active Run.active_states()
-  @days_back 30
 
   defmodule WorkflowStats do
     @moduledoc """
@@ -54,7 +54,7 @@ defmodule Lightning.DashboardStats do
     empty_workorders = %{success: 0, failed: 0, pending: 0, cancelled: 0}
     empty = %{success: 0, failed: 0, pending: 0}
 
-    batched_workorders = batch_count_workorders(workflow_ids)
+    batched_workorders = Stats.list_work_order_counts(workflow_ids)
     batched_runs = batch_count_runs(workflow_ids)
     batched_steps = batch_count_steps(workflow_ids)
     last_workorders = batch_get_last_workorders(workflow_ids)
@@ -217,51 +217,8 @@ defmodule Lightning.DashboardStats do
     end)
   end
 
-  @doc """
-  Start of the window every dashboard figure is bound to.
-
-  The history links in `LightningWeb.WorkflowLive.DashboardComponents` use it
-  too, so a link opens the same window its count was taken from.
-  """
-  def window_start do
-    DateTime.utc_now() |> DateTime.add(-@days_back, :day)
-  end
-
   def filter_days_ago(query, column \\ :inserted_at) do
-    where(query, [r], field(r, ^column) > ^window_start())
-  end
-
-  @doc """
-  Each workflow's work orders active since `since`, by
-  `Lightning.WorkOrder.outcome/1`: a map of workflow id to `success`,
-  `failed`, `pending` and `cancelled` counts. A workflow with none is left out.
-
-  `since` defaults to `window_start/0`, the window every dashboard figure is
-  bound to; pass it to know the exact window a count was taken over.
-  """
-  @spec batch_count_workorders([Ecto.UUID.t()], DateTime.t()) :: %{
-          Ecto.UUID.t() => %{
-            success: non_neg_integer(),
-            failed: non_neg_integer(),
-            pending: non_neg_integer(),
-            cancelled: non_neg_integer()
-          }
-        }
-  def batch_count_workorders(workflow_ids, since \\ window_start()) do
-    from(wo in WorkOrder,
-      where: wo.workflow_id in ^workflow_ids and wo.last_activity > ^since
-    )
-    |> group_by([wo], [wo.workflow_id, wo.state])
-    |> select([wo], {wo.workflow_id, wo.state, count(wo.id)})
-    |> Repo.all()
-    |> Enum.reduce(%{}, fn {wf_id, state, cnt}, acc ->
-      current =
-        Map.get(acc, wf_id, %{success: 0, failed: 0, pending: 0, cancelled: 0})
-
-      updated = Map.update!(current, WorkOrder.outcome(state), &(&1 + cnt))
-
-      Map.put(acc, wf_id, updated)
-    end)
+    where(query, [r], field(r, ^column) > ^Stats.list_window_start())
   end
 
   defp batch_count_runs(workflow_ids) do

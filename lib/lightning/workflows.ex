@@ -14,7 +14,6 @@ defmodule Lightning.Workflows do
 
   alias Lightning.Config
   alias Lightning.Credentials.Scoping
-  alias Lightning.DashboardStats
   alias Lightning.Projects.Project
   alias Lightning.Repo
   alias Lightning.Workflows.Audit
@@ -23,6 +22,7 @@ defmodule Lightning.Workflows do
   alias Lightning.Workflows.Job
   alias Lightning.Workflows.Query
   alias Lightning.Workflows.Snapshot
+  alias Lightning.Workflows.Stats
   alias Lightning.Workflows.Trigger
   alias Lightning.Workflows.Workflow
   alias Lightning.Workflows.WorkflowRelease
@@ -921,7 +921,7 @@ defmodule Lightning.Workflows do
   It also takes, each one query for the whole page:
 
     * `:stats`: sets `stats` to the workflow dashboard's work order counts
-      (`Lightning.DashboardStats.batch_count_workorders/2`), a map of
+      (`Lightning.Workflows.Stats.list_work_order_counts/2`), a map of
       `work_orders_count`, `failed_work_orders_count` and `since`, the start of
       the window they were counted over.
     * `:last_work_order`: sets `last_work_order` to the workflow's work order
@@ -968,8 +968,8 @@ defmodule Lightning.Workflows do
 
   # The same counts the workflow dashboard shows, over the same window.
   defp activity(:stats, ids) do
-    since = DashboardStats.window_start()
-    counts = DashboardStats.batch_count_workorders(ids, since)
+    since = Stats.list_window_start()
+    counts = Stats.list_work_order_counts(ids, since)
 
     fn id ->
       by_outcome = Map.get(counts, id, %{})
