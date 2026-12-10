@@ -50,6 +50,14 @@ defmodule LightningWeb.API.V3.WorkflowJSON do
     }
   end
 
+  def render("show.json", %{workflow: workflow}),
+    do: %{data: workflow(workflow, [])}
+
+  def render("yaml.json", %{workflow: workflow, yaml: yaml}),
+    do: %{
+      data: %{type: "workflow-yaml", id: workflow.id, attributes: %{yaml: yaml}}
+    }
+
   @doc """
   A `workflows` resource object, the one shape every response gives a
   workflow, the projects routes' `include=workflows` too. It always carries its

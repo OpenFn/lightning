@@ -88,6 +88,7 @@ defmodule LightningWeb.API.WorkflowsController do
   alias Lightning.Workflows.Presence
   alias Lightning.Workflows.Workflow
   alias Lightning.Workflows.WorkflowUsageLimiter
+  alias Lightning.Workflows.YamlFormat
   alias LightningWeb.API.Errors
   alias LightningWeb.API.FallbackController
   alias LightningWeb.API.Filters
@@ -297,6 +298,186 @@ defmodule LightningWeb.API.WorkflowsController do
            |> save(conn.assigns.current_resource) do
       json(conn, %{workflow: WorkflowsJSON.workflow(workflow)})
     end
+  end
+
+  @doc """
+  Exports a workflow as v2 YAML, the format the CLI reads. Anyone who can see
+  the project may. Only `/api/v3` routes to it.
+
+  Answers `{"data": {"type": "workflow-yaml", "id": <workflow id>,
+  "attributes": {"yaml": "..."}}}`.
+
+      GET /api/v3/projects/a1b2c3d4-.../workflows/e5f6a7b8-.../yaml
+  """
+  @spec export_yaml(Plug.Conn.t(), map()) :: Plug.Conn.t() | {:error, term()}
+  def export_yaml(conn, _params) do
+    with {:ok, workflow} <-
+           Target.in_project(
+             conn.assigns.scope,
+             Request.param(conn, "project_id"),
+             @access_project,
+             Request.param(conn, "id"),
+             &Workflows.get_workflow_for_project(&1, &2,
+               include: [:edges, :jobs, :triggers]
+             )
+           ),
+         {:ok, yaml} <- serialize(workflow) do
+      render(conn, "yaml.json", workflow: workflow, yaml: yaml)
+    end
+  end
+
+  defp serialize(workflow) do
+    case YamlFormat.V2.serialize_workflow(workflow) do
+      {:ok, yaml} -> {:ok, yaml}
+      {:error, message} when is_binary(message) -> {:error, :export_conflict}
+      {:error, reason} -> raise "workflow export failed: #{inspect(reason)}"
+    end
+  end
+
+  @doc """
+  Creates a workflow in the path's project from v2 YAML, as
+  `export_yaml/2` writes it. Editors may. Only `/api/v3` routes to it.
+
+  The body is `{"data": {"type": "workflow-yaml", "attributes": {"yaml":
+  "..."}}}`. YAML that can't be read as a workflow answers 422 `invalid` with
+  one entry at the `yaml` attribute, whose detail says what is wrong; the
+  workflow's own errors answer as `create/2` answers them. Answers 201 with the
+  new workflow.
+  """
+  @spec import_yaml(Plug.Conn.t(), map()) :: Plug.Conn.t() | {:error, term()}
+  def import_yaml(conn, _params) do
+    with {:ok, project} <-
+           Target.project(
+             conn.assigns.scope,
+             Request.param(conn, "project_id"),
+             {:project_users, :create_workflow}
+           ),
+         {:ok, body} <-
+           Request.document(conn, "workflow-yaml", attributes: [:yaml]),
+         :ok <- Errors.refuse(body.entries),
+         {:ok, attrs} <- read_yaml(body.attributes["yaml"], body),
+         {:ok, workflow} <- create_from(attrs, project, conn) do
+      conn |> put_status(:created) |> render("show.json", workflow: workflow)
+    end
+  end
+
+  defp read_yaml(yaml, body) when is_binary(yaml) do
+    case YamlFormat.Import.to_attrs(yaml) do
+      {:ok, attrs} ->
+        {:ok, attrs}
+
+      {:error, reason} ->
+        Errors.refuse([
+          Errors.entry(
+            body.attributes_under ++ [:yaml],
+            {"the YAML " <> reason, code: :invalid}
+          )
+        ])
+    end
+  end
+
+  defp read_yaml(_missing, body),
+    do:
+      Errors.refuse([
+        Errors.entry(
+          body.attributes_under ++ [:yaml],
+          {"can't be blank", code: :required}
+        )
+      ])
+
+  @doc """
+  Copies a workflow into the same project, with its jobs, triggers and edges,
+  under new ids. Editors may. Only `/api/v3` routes to it.
+
+  The body is optional: `{"data": {"type": "workflows", "attributes":
+  {"name": "..."}}}`. Without a name the copy is named after the original,
+  with ` (copy)` after it. The copy's triggers are all off, so it doesn't run
+  beside the original until someone turns them on, and its webhook triggers
+  get new URLs. Answers 201 with the copy.
+  """
+  @spec copy(Plug.Conn.t(), map()) :: Plug.Conn.t() | {:error, term()}
+  def copy(conn, _params) do
+    with {:ok, workflow} <-
+           Target.in_project(
+             conn.assigns.scope,
+             Request.param(conn, "project_id"),
+             {:project_users, :create_workflow},
+             Request.param(conn, "id"),
+             &Workflows.get_workflow_for_project(&1, &2,
+               include: [:edges, :jobs, :triggers]
+             )
+           ),
+         {:ok, body} <- copy_body(conn),
+         :ok <- Errors.refuse(body.entries) do
+      name = body.attributes["name"] || workflow.name <> " (copy)"
+
+      with {:ok, copy} <-
+             create_from(
+               copy_attrs(workflow, name),
+               %{id: workflow.project_id},
+               conn
+             ) do
+        conn |> put_status(:created) |> render("show.json", workflow: copy)
+      end
+    end
+  end
+
+  defp copy_body(%{body_params: body}) when map_size(body) == 0,
+    do: {:ok, %{attributes: %{}, entries: []}}
+
+  defp copy_body(conn),
+    do: Request.document(conn, "workflows", attributes: [:name])
+
+  defp copy_attrs(workflow, name) do
+    %{
+      "name" => name,
+      "jobs" =>
+        Enum.map(workflow.jobs, fn job ->
+          %{
+            "id" => job.id,
+            "name" => job.name,
+            "adaptor" => job.adaptor,
+            "body" => job.body,
+            "project_credential_id" => job.project_credential_id,
+            "keychain_credential_id" => job.keychain_credential_id
+          }
+        end),
+      "triggers" =>
+        Enum.map(workflow.triggers, fn trigger ->
+          %{
+            "id" => trigger.id,
+            "type" => to_string(trigger.type),
+            "enabled" => false,
+            "cron_expression" => trigger.cron_expression,
+            "webhook_reply" => trigger.webhook_reply,
+            "comment" => trigger.comment
+          }
+        end),
+      "edges" =>
+        Enum.map(workflow.edges, fn edge ->
+          %{
+            "source_job_id" => edge.source_job_id,
+            "source_trigger_id" => edge.source_trigger_id,
+            "target_job_id" => edge.target_job_id,
+            "condition_type" => edge.condition_type,
+            "condition_expression" => edge.condition_expression,
+            "condition_label" => edge.condition_label,
+            "enabled" => edge.enabled
+          }
+        end)
+    }
+  end
+
+  # Ids in `attrs` are the client's (or the original's) and are replaced with
+  # new UUIDs, as on `create/2`.
+  defp create_from(attrs, project, conn) do
+    %Workflow{}
+    |> Workflow.changeset(
+      attrs
+      |> remap_client_ids()
+      |> Map.put("project_id", project.id)
+    )
+    |> save(conn.assigns.current_resource)
   end
 
   defp refuse_being_edited(workflow) do

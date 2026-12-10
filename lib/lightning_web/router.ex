@@ -213,10 +213,26 @@ defmodule LightningWeb.Router do
   scope "/api/v3", LightningWeb, as: :api_v3, private: %{api_version: :v3} do
     pipe_through [:person_or_service_account_api]
 
-    resources "/projects", API.ProjectController, only: [:index, :show, :create]
+    resources "/projects", API.ProjectController,
+      only: [:index, :show, :create, :delete]
+
     put "/projects/:id", API.ProjectController, :update
 
     get "/projects/:project_id/workflows", API.WorkflowsController, :index
+
+    post "/projects/:project_id/workflows/import",
+         API.WorkflowsController,
+         :import_yaml
+
+    get "/projects/:project_id/workflows/:id/yaml",
+        API.WorkflowsController,
+        :export_yaml
+
+    post "/projects/:project_id/workflows/:id/copy",
+         API.WorkflowsController,
+         :copy
+
+    delete "/projects/:project_id/members/:id", API.MembershipController, :delete
 
     get "/me", API.MeController, :show
     get "/me/memberships", API.MeController, :memberships
