@@ -1192,6 +1192,14 @@ defmodule Lightning.Projects do
   def visible_project_ids(%Scope{actor: %User{} = user}),
     do: member_project_ids_query(user)
 
+  # The projects list: a superuser lists every project on the instance, as
+  # the instance's project list in the app does, though they may open only
+  # the ones visible_project_ids/1 gives them.
+  defp listable_project_ids(%Scope{instance_role: :superuser}),
+    do: from(p in Project, select: p.id)
+
+  defp listable_project_ids(scope), do: visible_project_ids(scope)
+
   defp member_project_ids_query(%User{id: user_id}),
     do:
       from(pu in ProjectUser,
@@ -1215,7 +1223,7 @@ defmodule Lightning.Projects do
   def paginate_projects_for(%Scope{} = scope, page, include \\ []) do
     page =
       scope
-      |> visible_project_ids()
+      |> listable_project_ids()
       |> live_top_level()
       |> Repo.paginate(page)
 
@@ -1906,6 +1914,72 @@ defmodule Lightning.Projects do
   """
   def validate_for_deletion(project, attrs) do
     Project.deletion_changeset(project, attrs)
+  end
+
+  @doc """
+  Schedules a project's deletion on behalf of `actor`, as
+  `DELETE /api/projects/:id` does: its triggers stop, its members are emailed,
+  and the change is audited. A project already scheduled answers
+  `{:error, :scheduled_for_deletion}`.
+  """
+  @spec schedule_project_deletion_by(Project.t(), Lightning.Actor.t()) ::
+          {:ok, Project.t()}
+          | {:error, :scheduled_for_deletion | Ecto.Changeset.t()}
+  def schedule_project_deletion_by(
+        %Project{scheduled_deletion: %DateTime{}},
+        _actor
+      ),
+      do: {:error, :scheduled_for_deletion}
+
+  def schedule_project_deletion_by(%Project{} = project, actor) do
+    Multi.new()
+    |> scheduled_project_deletion_changes(project: project)
+    |> Multi.insert(:audit, fn %{project: updated} ->
+      Audit.event("deletion_scheduled", updated.id, actor, %{
+        before: %{scheduled_deletion: nil},
+        after: %{scheduled_deletion: updated.scheduled_deletion}
+      })
+    end)
+    |> Repo.transaction()
+    |> case do
+      {:ok, %{project: updated}} ->
+        Events.project_deletion_scheduled(updated.id)
+        {:ok, updated}
+
+      {:error, _op, changeset, _changes} ->
+        {:error, changeset}
+    end
+  end
+
+  @doc """
+  Cancels a project's scheduled deletion on behalf of `actor`, recording the
+  change. A project that isn't scheduled answers `{:error, :not_found}`.
+  """
+  @spec cancel_project_deletion_by(Project.t(), Lightning.Actor.t()) ::
+          {:ok, Project.t()} | {:error, :not_found | :concurrent_edit}
+  def cancel_project_deletion_by(%Project{scheduled_deletion: nil}, _actor),
+    do: {:error, :not_found}
+
+  def cancel_project_deletion_by(%Project{} = project, actor) do
+    changeset = Ecto.Changeset.change(project, %{scheduled_deletion: nil})
+
+    Multi.new()
+    |> Multi.update(:project, changeset, stale_error_field: :id)
+    |> Multi.insert(
+      :audit,
+      Audit.event("deletion_cancelled", project.id, actor, %{
+        before: %{scheduled_deletion: project.scheduled_deletion},
+        after: %{scheduled_deletion: nil}
+      })
+    )
+    |> Repo.transaction()
+    |> case do
+      {:ok, %{project: updated}} ->
+        {:ok, updated}
+
+      {:error, :project, %Ecto.Changeset{errors: [id: {_, stale: true}]}, _} ->
+        {:error, :concurrent_edit}
+    end
   end
 
   def cancel_scheduled_deletion(project_id) do

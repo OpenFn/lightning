@@ -161,6 +161,12 @@ defmodule Lightning.Policies.ProjectUsers do
        when action in [:access_project, :list_project_credentials],
        do: Scope.has_standing?(scope)
 
+  # A superuser may edit or schedule the deletion of any project, as the
+  # instance settings in the app let them.
+  defp judge(action, %Scope{instance_role: :superuser})
+       when action in [:edit_project, :delete_project],
+       do: true
+
   defp judge(:delete_project, scope), do: Scope.holds_role?(scope, @owner_roles)
 
   # Support-staff-only: a project owner cannot publish, and staff can publish

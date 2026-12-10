@@ -11,6 +11,8 @@ defmodule LightningWeb.API.Projects.WhoMayReachItTest do
   end
 
   describe "who may reach it" do
+    # A superuser may replace any project, as the instance settings let them,
+    # but reads only the projects they have standing on.
     test "a caller refused on a project gets the same 403 for it, an id that names no project and one that isn't a UUID, and nothing is written",
          %{conn: conn} do
       [editor, viewer, other_owner, short_of_mfa, stranger] =
@@ -52,12 +54,12 @@ defmodule LightningWeb.API.Projects.WhoMayReachItTest do
             verb <- [:get, :put],
             {user, ids} <- [
               {short_of_mfa, three_ids.(mfa_project.id)},
-              {stranger, three_ids.(project.id)},
-              {superuser, [project.id]}
+              {stranger, three_ids.(project.id)}
             ],
             id <- ids,
             do: {user, verb, id}
-          )
+          ) ++
+          [{superuser, :get, project.id}]
 
       for {user, verb, id} <- refused do
         conn

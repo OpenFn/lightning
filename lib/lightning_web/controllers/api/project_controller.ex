@@ -69,6 +69,14 @@ defmodule LightningWeb.API.ProjectController do
        {:provisioning, :create_own_project}
        when action == :create
 
+  plug AuthorizeAction,
+       {:project_users, :delete_project}
+       when action == :delete
+
+  plug AuthorizeAction,
+       {:instance, :cancel_project_deletion}
+       when action == :cancel_deletion
+
   @accepted [:name, :description, :members]
   @member_types %{email: :string, role: ProjectUser.RolesEnum}
 
@@ -252,6 +260,51 @@ defmodule LightningWeb.API.ProjectController do
         project ->
           replace(conn, project, fields, entries, under)
       end
+    end
+  end
+
+  @doc """
+  Schedules a project for deletion. Its owner, a superuser or the service
+  account may. Answers 204; a project already scheduled answers 409
+  `scheduled_for_deletion`, as every route on it does.
+  """
+  @spec delete(Plug.Conn.t(), map()) :: Plug.Conn.t() | {:error, term()}
+  def delete(conn, _params) do
+    with {:ok, project} <-
+           Target.project(
+             conn.assigns.scope,
+             Request.param(conn, "id"),
+             {:project_users, :delete_project}
+           ),
+         {:ok, _project} <-
+           Projects.schedule_project_deletion_by(
+             project,
+             conn.assigns.current_resource
+           ) do
+      send_resp(conn, :no_content, "")
+    end
+  end
+
+  @doc """
+  Cancels a project's scheduled deletion. Only a superuser or the service
+  account may, since members lose access once it is scheduled. Answers 200
+  with the project; one that isn't scheduled answers 404.
+  """
+  @spec cancel_deletion(Plug.Conn.t(), map()) ::
+          Plug.Conn.t() | {:error, term()}
+  def cancel_deletion(conn, _params) do
+    with {:ok, project} <-
+           Target.project(
+             conn.assigns.scope,
+             Request.param(conn, "id"),
+             {:instance, :cancel_project_deletion}
+           ),
+         {:ok, project} <-
+           Projects.cancel_project_deletion_by(
+             project,
+             conn.assigns.current_resource
+           ) do
+      render_project(conn, project)
     end
   end
 
