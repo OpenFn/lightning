@@ -5,6 +5,7 @@ defmodule LightningWeb.API.ProjectMembers.RemovingTest do
   import LightningWeb.ApiProjectsHelpers
   import Lightning.Factories
   import Lightning.ServiceAccountHelpers
+  import Lightning.RaceHelpers
 
   alias Lightning.Projects
   alias Lightning.Projects.ProjectCredential
@@ -258,6 +259,38 @@ defmodule LightningWeb.API.ProjectMembers.RemovingTest do
       |> assert_problem(409, :scheduled_for_deletion, [])
 
       assert member?(project, member)
+    end
+  end
+
+  describe "stale writes" do
+    test "a member another request removed mid-write answers 409 and stays removed",
+         %{conn: conn} do
+      admin = insert(:user)
+      member = insert(:user)
+
+      project =
+        insert(:project,
+          project_users: [
+            %{user: build(:user), role: :owner},
+            %{user: admin, role: :admin},
+            %{user: member, role: :viewer}
+          ]
+        )
+
+      membership = Projects.get_project_user_by_user_id(project.id, member.id)
+
+      after_first_query("project_users", member.id, fn _id ->
+        Repo.query!("DELETE FROM project_users WHERE id = $1", [
+          Ecto.UUID.dump!(membership.id)
+        ])
+      end)
+
+      conn
+      |> with_pat(admin)
+      |> remove(project.id, member.id)
+      |> assert_problem(409, :concurrent_edit, [])
+
+      refute member?(project, member)
     end
   end
 end

@@ -167,7 +167,8 @@ Choices that apply to every story:
 - Status: done
 - Routes:
   - DELETE /api/projects/:project_id/members/:user_id
-- Status codes: 204, no body. 403 `insufficient_scope`; 403 `forbidden` (editor,
+- Status codes: 204, no body. 409 `concurrent_edit` when another request removed
+  the member mid-write. 403 `insufficient_scope`; 403 `forbidden` (editor,
   viewer, stranger, a superuser who isn't an owner/admin, unmet MFA), the same
   for any user id; 400 `invalid_parameter` `path: user_id`; 404 `not_found`
   (user isn't a member, or doesn't exist); 409 `scheduled_for_deletion`; 422
@@ -194,11 +195,15 @@ Choices that apply to every story:
 
 All five stories are built and tested. Not done:
 
-- Stale-write tests. `.claude/rules/api-tests.md` asks every writing route for a
-  `concurrent_edit` test using `RaceHelpers.after_first_query/4`. I didn't write
-  them, and the routes don't map a concurrent membership change to 409
-  `concurrent_edit`: `update_project_with_users/4` raises on a failed step other
-  than the project update, so a lost race could surface as a 500.
+- Stale-write tests for PUT and POST. `.claude/rules/api-tests.md` asks every
+  writing route for a `concurrent_edit` test using
+  `RaceHelpers.after_first_query/4`. Only DELETE has one: a member removed by
+  another request after the lookup answers 409 `concurrent_edit` (new
+  `Projects.remove_project_user/2` checks the row still exists). A narrower
+  window remains between that check and the write. PUT (add or change role) and
+  POST (invite) have no stale-write test or 409 mapping:
+  `update_project_with_users/4` raises on a failed step other than the project
+  update, so a lost race there could surface as a 500.
 - `sentinel_sweep_test.exs` and `project_mfa_enforcement_test.exs` sweep routes
   from the router and passed with the new routes, but I didn't add the new
   routes to any hand-written list in them, if one exists.
@@ -214,7 +219,7 @@ New tests:
 mix test test/lightning_web/controllers/api/project_members test/lightning/policies/project_user_permissions_test.exs
 ```
 
-Result: 73 tests, 0 failures (40 new route tests across four files, plus the
+Result: 74 tests, 0 failures (41 new route tests across four files, plus the
 policy file with its new role-change test and the operator classification).
 
 Nearby existing tests:
@@ -223,4 +228,4 @@ Nearby existing tests:
 mix test test/lightning/policies test/lightning_web/api test/lightning_web/controllers/project_mfa_enforcement_test.exs test/lightning/projects_test.exs test/lightning/projects test/lightning/accounts/user_notifier_test.exs test/lightning_web/controllers/api
 ```
 
-Result: 1337 tests, 0 failures.
+Result: 1338 tests, 0 failures.

@@ -293,8 +293,12 @@ defmodule LightningWeb.API.ProjectMemberController do
              Request.param(conn, "user_id"),
              &fetch_membership/2
            ),
-         :ok <- removable(membership, scope.actor) do
-      Projects.delete_project_user!(membership, conn.assigns.current_resource)
+         :ok <- removable(membership, scope.actor),
+         {:ok, _removed} <-
+           Projects.remove_project_user(
+             membership,
+             conn.assigns.current_resource
+           ) do
       send_resp(conn, :no_content, "")
     end
   end

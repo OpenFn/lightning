@@ -1047,6 +1047,22 @@ defmodule Lightning.Projects do
   end
 
   @doc """
+  Removes a collaborator as `delete_project_user!/2` does, but returns
+  `{:error, :concurrent_edit}` when the membership is already gone, because
+  another request removed it after the caller read it. The caller checks first
+  that the member isn't the owner or a sandbox's inherited admin.
+  """
+  @spec remove_project_user(ProjectUser.t(), Lightning.Actor.t()) ::
+          {:ok, ProjectUser.t()} | {:error, :concurrent_edit}
+  def remove_project_user(%ProjectUser{} = project_user, actor) do
+    if Repo.get(ProjectUser, project_user.id) do
+      {:ok, delete_project_user!(project_user, actor)}
+    else
+      {:error, :concurrent_edit}
+    end
+  end
+
+  @doc """
   Deletes a project and its related data, including workflows, work orders,
   steps, jobs, runs, triggers, project users, project credentials, and dataclips
 
