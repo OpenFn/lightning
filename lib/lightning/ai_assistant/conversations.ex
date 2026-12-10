@@ -63,7 +63,9 @@ defmodule Lightning.AiAssistant.Conversations do
   def get_session(project_id, session_id) do
     with {:ok, ^project_id} <- project_id(session_id),
          {:ok, session} <- AiAssistant.get_session(session_id) do
-      {:ok, with_message_count(session)}
+      # A session that names no project belongs to its workflow's or job's,
+      # which the caller was authorised on; it rides on the struct only.
+      {:ok, with_message_count(%{session | project_id: project_id})}
     else
       _other -> {:error, :not_found}
     end
@@ -152,15 +154,12 @@ defmodule Lightning.AiAssistant.Conversations do
   the web app's messages do. Answers the saved message.
   """
   @spec send_message(ChatSession.t(), Lightning.Accounts.User.t(), map()) ::
-          {:ok, ChatMessage.t()} | {:error, Ecto.Changeset.t()}
+          {:ok, ChatMessage.t()}
+          | {:error, :concurrent_edit | Ecto.Changeset.t()}
   def send_message(session, user, %{content: content, meta: meta}) do
     meta = Map.merge(Map.drop(session.meta || %{}, message_keys()), meta)
 
-    case AiAssistant.save_message(
-           session,
-           %{role: :user, content: content, user: user},
-           meta: meta
-         ) do
+    case save_user_message(session, user, content, meta) do
       {:ok, saved} ->
         {:ok,
          saved.messages
@@ -170,6 +169,24 @@ defmodule Lightning.AiAssistant.Conversations do
       error ->
         error
     end
+  end
+
+  # A session deleted after it was read fails the save: the message's insert
+  # on its foreign key, or the update of the session. Either rolls back both.
+  defp save_user_message(session, user, content, meta) do
+    AiAssistant.save_message(
+      session,
+      %{role: :user, content: content, user: user},
+      meta: meta
+    )
+  rescue
+    Ecto.StaleEntryError ->
+      {:error, :concurrent_edit}
+
+    e in Ecto.ConstraintError ->
+      if e.constraint == "ai_chat_messages_chat_session_id_fkey",
+        do: {:error, :concurrent_edit},
+        else: reraise(e, __STACKTRACE__)
   end
 
   defp message_keys,
@@ -248,12 +265,16 @@ defmodule Lightning.AiAssistant.Conversations do
   it. Only a user message whose answer failed can be retried.
   """
   @spec retry(ChatMessage.t()) ::
-          {:ok, ChatMessage.t()} | {:error, :not_retryable | Ecto.Changeset.t()}
+          {:ok, ChatMessage.t()}
+          | {:error, :not_retryable | :concurrent_edit | Ecto.Changeset.t()}
   def retry(%ChatMessage{role: :user, status: :error} = message) do
     case AiAssistant.retry_message(message) do
       {:ok, {message, _oban_job}} -> {:ok, message}
       error -> error
     end
+  rescue
+    # The message was deleted after it was read.
+    Ecto.StaleEntryError -> {:error, :concurrent_edit}
   end
 
   def retry(_message), do: {:error, :not_retryable}

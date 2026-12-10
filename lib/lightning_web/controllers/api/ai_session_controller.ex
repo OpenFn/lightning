@@ -156,10 +156,7 @@ defmodule LightningWeb.API.AiSessionController do
     )
   end
 
-  defp session_project_id(session) do
-    {:ok, project_id} = Conversations.project_id(session.id)
-    project_id
-  end
+  defp session_project_id(session), do: session.project_id
 
   defp message(conn, session) do
     with {:ok, id} <- Request.id(Request.param(conn, "message_id")) do

@@ -233,9 +233,15 @@ All five stories are built and tested. What is not done:
   always sends it.
 - Attachments are per session, not per message, and a retry uses the session's
   current ones.
-- No stale-write (`RaceHelpers.after_first_query/4`) test for the message, retry
-  and start routes; apply and revert have stale-write tests that change the
-  record between apply and revert, not mid-request.
+- Stale writes: sending a message to a session deleted mid-request was a 500 (a
+  foreign-key error); it is now 409 `concurrent_edit`, with a
+  `RaceHelpers.after_first_query/4` test. Retrying a message deleted mid-request
+  is rescued the same way, but untested: nothing in that request queries the
+  database between reading the message and writing it in the request's own
+  process (Ecto runs the preloads in tasks), so the hook has nowhere to fire.
+  Starting a session in a project deleted mid-request has no stale-write test.
+  Apply and revert are covered by their changed-since tests and by
+  `save_workflow/3`'s own `concurrent_edit`.
 - No `/api/v3` copy of the routes, and no `codes_test` changes (no new codes).
 - The project-wide MFA sweep (`project_mfa_enforcement_test.exs`) does not list
   the new routes; the refusals test covers unmet MFA for them.
@@ -248,7 +254,7 @@ New tests:
 
 ```
 mix test test/lightning_web/controllers/api/ai_sessions/
-32 tests, 0 failures
+33 tests, 0 failures
 ```
 
 Nearby existing tests (API controllers, API modules and guards, plugs, AI
@@ -262,7 +268,7 @@ mix test test/lightning_web/controllers/api/ test/lightning_web/api/ \
   test/lightning_web/auth_test.exs \
   test/lightning_web/controllers/project_mfa_enforcement_test.exs \
   test/lightning_web/session_token_test.exs test/lightning/workflows_test.exs
-1419 tests, 0 failures
+1420 tests, 0 failures
 ```
 
 The first run of that set had 1 failure, `Lightning.AiAssistantTest`
