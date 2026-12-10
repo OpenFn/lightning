@@ -946,6 +946,69 @@ defmodule Lightning.Accounts do
   end
 
   @doc """
+  Schedules a user's deletion on behalf of `actor`, as `DELETE /api/users/:id`
+  does: the user is disabled, every token they hold is revoked, they are
+  signed out and emailed, and the change is audited. A superuser can't be
+  scheduled, and a user who already is answers
+  `{:error, :scheduled_for_deletion}`.
+  """
+  @spec schedule_user_deletion_by(User.t(), User.t() | ServiceAccount.t()) ::
+          {:ok, User.t()}
+          | {:error, Changeset.t() | :scheduled_for_deletion | :concurrent_edit}
+  def schedule_user_deletion_by(%User{scheduled_deletion: %DateTime{}}, _actor),
+    do: {:error, :scheduled_for_deletion}
+
+  def schedule_user_deletion_by(%User{} = user, actor) do
+    date =
+      case Lightning.Config.purge_deleted_after_days() do
+        nil -> DateTime.utc_now()
+        integer -> DateTime.utc_now() |> Timex.shift(days: integer)
+      end
+
+    changeset =
+      User.scheduled_deletion_changeset(user, %{
+        "scheduled_deletion" => DateTime.truncate(date, :second),
+        "disabled" => true,
+        "scheduled_deletion_email" => user.email
+      })
+
+    Multi.new()
+    |> Multi.update(:user, changeset, stale_error_field: :id)
+    |> maybe_audit_update(changeset, actor)
+    |> Multi.delete_all(:tokens, UserToken.user_and_contexts_query(user, :all))
+    |> Repo.transaction()
+    |> case do
+      {:ok, %{user: user}} ->
+        LightningWeb.UserAuth.disconnect_user_sockets(user)
+        UserNotifier.send_deletion_notification_email(user)
+        {:ok, user}
+
+      {:error, :user, %Changeset{errors: [id: {_, stale: true}]}, _} ->
+        {:error, :concurrent_edit}
+
+      {:error, _step, changeset, _} ->
+        {:error, changeset}
+    end
+  end
+
+  @doc """
+  Cancels a user's scheduled deletion on behalf of `actor` and re-enables
+  them, recording the change. A user who isn't scheduled answers
+  `{:error, :not_found}`.
+  """
+  @spec cancel_user_deletion_by(User.t(), User.t() | ServiceAccount.t()) ::
+          {:ok, User.t()}
+          | {:error, Changeset.t() | :not_found | :concurrent_edit}
+  def cancel_user_deletion_by(%User{scheduled_deletion: nil}, _actor),
+    do: {:error, :not_found}
+
+  def cancel_user_deletion_by(%User{} = user, actor) do
+    user
+    |> User.details_changeset(%{scheduled_deletion: nil, disabled: false})
+    |> write_user(actor)
+  end
+
+  @doc """
   Given a user and a confirmation email, this function sets a scheduled deletion
   date based on the PURGE_DELETED_AFTER_DAYS environment variable. If no ENV is
   set, this date defaults to NOW but the automatic user purge cronjob will never

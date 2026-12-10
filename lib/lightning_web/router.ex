@@ -134,6 +134,11 @@ defmodule LightningWeb.Router do
 
     resources "/users", API.UserController, only: [:index, :show, :create]
     patch "/users/:id", API.UserController, :update
+    delete "/users/:id", API.UserController, :delete
+
+    delete "/users/:id/scheduled_deletion",
+           API.UserController,
+           :cancel_deletion
 
     get "/projects/:id", API.ProjectController, :show
     put "/projects/:id", API.ProjectController, :update

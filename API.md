@@ -159,20 +159,22 @@ with 403 `forbidden`.
 
 ### Accounts
 
-| Method   | Path                     | What it does                                                   | Token grant                     |
-| -------- | ------------------------ | -------------------------------------------------------------- | ------------------------------- |
-| `POST`   | `/api/oauth/token`       | Exchanges a service account's assertion for a token            | None                            |
-| `POST`   | `/api/session`           | Signs in, or finishes signing in with an MFA code              | None                            |
-| `GET`    | `/api/session`           | Reads the session and its CSRF token                           | Session only                    |
-| `DELETE` | `/api/session`           | Signs out                                                      | Session only                    |
-| `GET`    | `/api/v3/me`             | Reads the signed-in person's account                           | Not open to the service account |
-| `GET`    | `/api/v3/me/memberships` | Lists the signed-in person's project memberships and abilities | Not open to the service account |
-| `GET`    | `/api/v3/me/tokens`      | Lists the signed-in person's personal access tokens, masked    | Not open to the service account |
-| `GET`    | `/api/users`             | Lists users, or finds one by `email`                           | `users:read`                    |
-| `GET`    | `/api/users/:id`         | Reads a user                                                   | `users:read`                    |
-| `POST`   | `/api/users`             | Creates a user                                                 | `users:write`                   |
-| `PATCH`  | `/api/users/:id`         | Changes a user                                                 | `users:write`                   |
-| `POST`   | `/api/users/register`    | Signs up, where the instance offers it                         | None                            |
+| Method   | Path                                | What it does                                                   | Token grant                     |
+| -------- | ----------------------------------- | -------------------------------------------------------------- | ------------------------------- |
+| `POST`   | `/api/oauth/token`                  | Exchanges a service account's assertion for a token            | None                            |
+| `POST`   | `/api/session`                      | Signs in, or finishes signing in with an MFA code              | None                            |
+| `GET`    | `/api/session`                      | Reads the session and its CSRF token                           | Session only                    |
+| `DELETE` | `/api/session`                      | Signs out                                                      | Session only                    |
+| `GET`    | `/api/v3/me`                        | Reads the signed-in person's account                           | Not open to the service account |
+| `GET`    | `/api/v3/me/memberships`            | Lists the signed-in person's project memberships and abilities | Not open to the service account |
+| `GET`    | `/api/v3/me/tokens`                 | Lists the signed-in person's personal access tokens, masked    | Not open to the service account |
+| `GET`    | `/api/users`                        | Lists users, or finds one by `email`                           | `users:read`                    |
+| `GET`    | `/api/users/:id`                    | Reads a user                                                   | `users:read`                    |
+| `POST`   | `/api/users`                        | Creates a user                                                 | `users:write`                   |
+| `PATCH`  | `/api/users/:id`                    | Changes a user                                                 | `users:write`                   |
+| `DELETE` | `/api/users/:id`                    | Schedules a user for deletion                                  | `users:write`                   |
+| `DELETE` | `/api/users/:id/scheduled_deletion` | Cancels a user's scheduled deletion                            | `users:write`                   |
+| `POST`   | `/api/users/register`               | Signs up, where the instance offers it                         | None                            |
 
 ### Projects
 

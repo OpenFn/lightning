@@ -301,7 +301,11 @@ defmodule LightningWeb.API.SentinelSweepTest do
   # Only the service account may use the users routes, so a person is refused
   # before the action reads an id or a body.
   defp expected(%{path: path}, attempt)
-       when path in ["/api/users", "/api/users/:id"] and
+       when path in [
+              "/api/users",
+              "/api/users/:id",
+              "/api/users/:id/scheduled_deletion"
+            ] and
               attempt in [:planted, :array],
        do: @forbidden
 

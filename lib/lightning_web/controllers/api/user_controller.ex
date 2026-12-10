@@ -33,7 +33,7 @@ defmodule LightningWeb.API.UserController do
   action_fallback FallbackController
 
   @create_fields ~w(email password first_name last_name role confirmed)a
-  @update_fields ~w(first_name last_name role password confirmed)a
+  @update_fields ~w(first_name last_name role password confirmed support_user)a
   @create_keys Enum.map(@create_fields, &Atom.to_string/1)
   @update_keys Enum.map(@update_fields, &Atom.to_string/1)
 
@@ -43,7 +43,7 @@ defmodule LightningWeb.API.UserController do
 
   plug AuthorizeAction,
        {:users, :write_users}
-       when action in [:create, :update]
+       when action in [:create, :update, :delete, :cancel_deletion]
 
   def index(conn, params) do
     with {:ok, page} <-
@@ -94,6 +94,51 @@ defmodule LightningWeb.API.UserController do
       |> render("show.json", user: user, conn: conn)
     end
   end
+
+  @doc """
+  `DELETE /api/users/:id` schedules the user for deletion: they are disabled,
+  signed out, their tokens revoked and they are emailed, all at once. Answers
+  204. A superuser is refused with a `not_allowed` entry at `path` `id`, and a
+  user already scheduled with 409 `scheduled_for_deletion`.
+  """
+  def delete(conn, _params) do
+    with {:ok, user} <- fetch_user(Request.param(conn, "id")),
+         :ok <- refuse_superuser(user),
+         {:ok, _user} <-
+           Accounts.schedule_user_deletion_by(
+             user,
+             conn.assigns.current_resource
+           ) do
+      send_resp(conn, :no_content, "")
+    end
+  end
+
+  @doc """
+  `DELETE /api/users/:id/scheduled_deletion` cancels a scheduled deletion and
+  re-enables the user. Answers 200 with the user; a user who isn't scheduled
+  answers 404.
+  """
+  def cancel_deletion(conn, _params) do
+    with {:ok, user} <- fetch_user(Request.param(conn, "id")),
+         {:ok, user} <-
+           Accounts.cancel_user_deletion_by(
+             user,
+             conn.assigns.current_resource
+           ) do
+      render(conn, "show.json", user: user, conn: conn)
+    end
+  end
+
+  defp refuse_superuser(%User{role: :superuser}),
+    do:
+      Errors.refuse([
+        Errors.entry(
+          {:path, "id"},
+          {"a superuser can't be deleted", code: :not_allowed}
+        )
+      ])
+
+  defp refuse_superuser(_user), do: :ok
 
   # An unknown key refuses the body together with every error its changeset
   # holds.

@@ -43,7 +43,10 @@ defmodule LightningWeb.API.UsersUpdatingTest do
                    "email" => "patched@example.com",
                    "first_name" => "Grace",
                    "last_name" => "Hopper",
-                   "role" => "superuser"
+                   "role" => "superuser",
+                   "support_user" => false,
+                   "disabled" => false,
+                   "scheduled_deletion" => nil
                  },
                  "links" => %{"self" => user_url(user.id)}
                }
