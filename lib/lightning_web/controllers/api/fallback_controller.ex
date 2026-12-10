@@ -60,7 +60,10 @@ defmodule LightningWeb.API.FallbackController do
              :id_taken,
              :in_use,
              :ambiguous_name,
-             :exceeds_limit
+             :exceeds_limit,
+             :not_connected,
+             :not_a_sandbox,
+             :sync_failed
            ],
       do: Problem.respond(conn, Problem.new(reason))
 

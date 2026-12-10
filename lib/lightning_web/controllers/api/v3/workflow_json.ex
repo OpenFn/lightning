@@ -51,6 +51,22 @@ defmodule LightningWeb.API.V3.WorkflowJSON do
   end
 
   @doc """
+  One workflow as a document, with the records `include` names in `included`.
+  """
+  def document(workflow, include) do
+    %{
+      data: workflow(workflow, include),
+      included:
+        included(
+          for name <- include,
+              records <- [related(workflow, name)],
+              records != :not_loaded,
+              do: records
+        )
+    }
+  end
+
+  @doc """
   A `workflows` resource object, the one shape every response gives a
   workflow, the projects routes' `include=workflows` too. It always carries its
   `project`, and a relationship for each of `include`'s `:triggers`, `:jobs`

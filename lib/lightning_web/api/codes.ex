@@ -37,6 +37,11 @@ defmodule LightningWeb.API.Codes do
       {409, "More than one collection has this name. Add project_id."},
     export_conflict:
       {409, "Two items in this project export under the same key."},
+    not_connected: {409, "This project is not connected to GitHub."},
+    not_a_sandbox: {409, "This project is not a sandbox."},
+    target_diverged:
+      {409,
+       "The target changed since the sandbox was made. See errors, and set meta.accept_divergence to merge anyway."},
     content_too_large: {413, "The body is too large."},
     uri_too_long: {414, "The query string is too long."},
     unsupported_media_type: {415, "The body must be JSON."},
@@ -46,6 +51,7 @@ defmodule LightningWeb.API.Codes do
     internal: {500, "Something went wrong."},
     not_implemented: {501, "This is not available on this instance."},
     bad_gateway: {502, "The channel could not reach its destination."},
+    sync_failed: {502, "The change was saved, but pushing it to GitHub failed."},
     service_unavailable: {503, "Try again shortly."},
     not_ready: {503, "This is not ready yet. Try again shortly."},
     timeout: {504, "The workflow did not finish in time."}
@@ -95,6 +101,7 @@ defmodule LightningWeb.API.Codes do
     :cycle,
     :dataclip_wiped,
     :deleting,
+    :diverged,
     :discovery_failed,
     :exceeds_limit,
     :exclusive,

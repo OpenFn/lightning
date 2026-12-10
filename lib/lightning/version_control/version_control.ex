@@ -8,6 +8,8 @@ defmodule Lightning.VersionControl do
 
   import Ecto.Query, warn: false
 
+  require Logger
+
   alias Ecto.Multi
   alias Lightning.Accounts.User
   alias Lightning.Extensions.UsageLimiting
@@ -456,6 +458,35 @@ defmodule Lightning.VersionControl do
 
   def get_repo_connection_for_token(token) do
     Repo.get_by(ProjectRepoConnection, access_token: token)
+  end
+
+  @doc """
+  Pushes the project to its connected GitHub repo with `commit_message`, as
+  `initiate_sync/2` does, for callers that need to tell the outcomes apart
+  without reading GitHub's answers: `{:error, :not_connected}` for a project
+  with no repo connection, `{:error, :exceeds_limit}` for the plan's limit, and
+  `{:error, :sync_failed}` for anything else that stopped the push.
+  """
+  @spec push_project(Ecto.UUID.t(), String.t()) ::
+          :ok
+          | {:error, :not_connected | :sync_failed | :exceeds_limit}
+  def push_project(project_id, commit_message) do
+    case get_repo_connection_for_project(project_id) do
+      nil ->
+        {:error, :not_connected}
+
+      repo_connection ->
+        case initiate_sync(repo_connection, commit_message) do
+          :ok -> :ok
+          {:error, %Lightning.Extensions.Message{}} -> {:error, :exceeds_limit}
+          other -> log_sync_failure(other)
+        end
+    end
+  end
+
+  defp log_sync_failure(other) do
+    Logger.warning("A GitHub push from the API failed: #{inspect(other)}")
+    {:error, :sync_failed}
   end
 
   @doc """

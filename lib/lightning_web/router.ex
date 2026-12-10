@@ -215,8 +215,37 @@ defmodule LightningWeb.Router do
 
     resources "/projects", API.ProjectController, only: [:index, :show, :create]
     put "/projects/:id", API.ProjectController, :update
+    delete "/projects/:id", API.ProjectController, :delete
+
+    delete "/projects/:project_id/memberships/:id",
+           API.MembershipController,
+           :delete
+
+    post "/projects/:project_id/merge", API.SandboxController, :merge
+
+    get "/projects/:project_id/promotion",
+        API.SandboxController,
+        :preview_promotion
+
+    post "/projects/:project_id/promotion", API.SandboxController, :promote
 
     get "/projects/:project_id/workflows", API.WorkflowsController, :index
+
+    post "/projects/:project_id/workflows/import",
+         API.WorkflowActionsController,
+         :import
+
+    get "/projects/:project_id/workflows/:id/yaml",
+        API.WorkflowActionsController,
+        :export
+
+    post "/projects/:project_id/workflows/:id/copy",
+         API.WorkflowActionsController,
+         :copy
+
+    post "/projects/:project_id/workflows/:id/sync",
+         API.WorkflowActionsController,
+         :save_and_sync
 
     get "/me", API.MeController, :show
     get "/me/memberships", API.MeController, :memberships

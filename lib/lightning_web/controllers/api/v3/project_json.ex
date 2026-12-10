@@ -42,6 +42,13 @@ defmodule LightningWeb.API.V3.ProjectJSON do
   def render("show.json", %{conn: conn, project: project} = assigns),
     do: ProjectJSON.show(assigns, &project_url/2, project_url(conn, project))
 
+  # A project just scheduled for deletion, with when it will be purged.
+  def render("scheduled.json", %{project: project} = assigns) do
+    assigns
+    |> then(&render("show.json", &1))
+    |> Map.put(:meta, %{scheduled_deletion: project.scheduled_deletion})
+  end
+
   defp project_url(conn, project), do: url(conn, ~p"/api/v3/projects/#{project}")
 
   defp related(%{workflows: workflows}, :workflows) when is_list(workflows),

@@ -69,6 +69,10 @@ defmodule LightningWeb.API.ProjectController do
        {:provisioning, :create_own_project}
        when action == :create
 
+  plug AuthorizeAction,
+       {:project_users, :delete_project}
+       when action == :delete
+
   @accepted [:name, :description, :members]
   @member_types %{email: :string, role: ProjectUser.RolesEnum}
 
@@ -251,6 +255,39 @@ defmodule LightningWeb.API.ProjectController do
 
         project ->
           replace(conn, project, fields, entries, under)
+      end
+    end
+  end
+
+  @doc """
+  Deletes a project; only its owner may. Only `/api/v3` routes to it.
+
+  A main project is scheduled for deletion: collaborators lose access and its
+  triggers stop at once, every collaborator is emailed, and it answers 202
+  with the project. A sandbox is deleted at once, with its own sandboxes, and
+  answers 204. A project already scheduled answers 409
+  `scheduled_for_deletion`.
+  """
+  @spec delete(Plug.Conn.t(), map()) :: Plug.Conn.t() | {:error, term()}
+  def delete(conn, _params) do
+    with {:ok, project} <-
+           Target.project(
+             conn.assigns.scope,
+             Request.param(conn, "id"),
+             {:project_users, :delete_project}
+           ),
+         {:ok, result} <- Projects.delete_from_settings(project) do
+      case result do
+        :deleted ->
+          send_resp(conn, :no_content, "")
+
+        %Project{} = scheduled ->
+          conn
+          |> put_status(:accepted)
+          |> render("scheduled.json",
+            project: Projects.get_project_with_users!(scheduled.id),
+            conn: conn
+          )
       end
     end
   end

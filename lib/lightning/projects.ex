@@ -959,6 +959,69 @@ defmodule Lightning.Projects do
   end
 
   @doc """
+  Removes a collaborator from a project for the API, refusing what nobody may
+  do there with `{:error, :forbidden}`: removing the owner, an admin removing
+  themselves, removing from a sandbox someone who is an owner or admin of its
+  parent, and a remover who isn't a person (the audit trail of a membership
+  change records a user). Otherwise as `delete_project_user!/2`, which also
+  unlinks the removed collaborator's credentials from the project.
+  """
+  @spec remove_project_user(ProjectUser.t(), Lightning.Actor.t()) ::
+          {:ok, ProjectUser.t()} | {:error, :forbidden}
+  def remove_project_user(%ProjectUser{} = project_user, actor) do
+    project_user = Repo.preload(project_user, [:user, :project])
+
+    cond do
+      not is_struct(actor, User) ->
+        {:error, :forbidden}
+
+      project_user.role == :owner ->
+        {:error, :forbidden}
+
+      project_user.user_id == actor.id ->
+        {:error, :forbidden}
+
+      Project.sandbox?(project_user.project) and
+          Sandboxes.parent_admin?(project_user.project, project_user.user) ->
+        {:error, :forbidden}
+
+      true ->
+        {:ok, delete_project_user!(project_user, actor)}
+    end
+  end
+
+  @doc """
+  Deletes a project as its owner asks from its settings.
+
+  A sandbox goes at once, with its own sandboxes (`{:ok, :deleted}`). A main
+  project is scheduled for deletion (`{:ok, scheduled_project}`): its
+  triggers are disabled and every collaborator is emailed, and the purge
+  worker later removes it with its sandboxes, workflows and history.
+  """
+  @spec delete_from_settings(Project.t()) ::
+          {:ok, :deleted | Project.t()} | {:error, term()}
+  def delete_from_settings(%Project{} = project) do
+    if Project.sandbox?(project) do
+      with {:ok, _deleted} <- delete_project(project), do: {:ok, :deleted}
+    else
+      schedule_project_deletion(project)
+    end
+  end
+
+  @doc """
+  The membership `id` names in the project `project_id`, for
+  `LightningWeb.API.Target.in_project/5`.
+  """
+  @spec fetch_project_user_in(Ecto.UUID.t(), Ecto.UUID.t()) ::
+          {:ok, ProjectUser.t()} | {:error, :not_found}
+  def fetch_project_user_in(project_id, id) do
+    case Repo.get_by(ProjectUser, id: id, project_id: project_id) do
+      nil -> {:error, :not_found}
+      project_user -> {:ok, project_user}
+    end
+  end
+
+  @doc """
   Deletes a project and its related data, including workflows, work orders,
   steps, jobs, runs, triggers, project users, project credentials, and dataclips
 
