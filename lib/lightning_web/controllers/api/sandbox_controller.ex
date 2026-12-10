@@ -320,10 +320,8 @@ defmodule LightningWeb.API.SandboxController do
              {:project_users, :access_project},
              Request.param(conn, "id"),
              &get_sandbox/2
-           ),
-         {:ok, sandbox} <-
-           Target.project(scope, sandbox, {:sandboxes, :manage_sandbox}) do
-      {:ok, sandbox}
+           ) do
+      Target.project(scope, sandbox, {:sandboxes, :manage_sandbox})
     end
   end
 
