@@ -53,7 +53,8 @@ defmodule Lightning.Policies.ProjectUsers do
     :access_project,
     :list_project_credentials,
     :delete_project,
-    :publish_template
+    :publish_template,
+    :change_project_user_role
   ]
 
   @owner_roles [:owner]
@@ -83,6 +84,7 @@ defmodule Lightning.Policies.ProjectUsers do
           | :write_github_connection
           | :edit_digest_alerts
           | :edit_failure_alerts
+          | :change_project_user_role
 
   @doc """
   Every action this policy decides. Read by the recurrence test, so a new action
@@ -162,6 +164,11 @@ defmodule Lightning.Policies.ProjectUsers do
        do: Scope.has_standing?(scope)
 
   defp judge(:delete_project, scope), do: Scope.holds_role?(scope, @owner_roles)
+
+  # Only the instance changes a member's role: a superuser or the service
+  # account, whatever role (if any) they hold in the project. A project's own
+  # owner and admins can add and remove members but not re-role them.
+  defp judge(:change_project_user_role, scope), do: Scope.instance_wide?(scope)
 
   # Support-staff-only: a project owner cannot publish, and staff can publish
   # without holding a membership row. Needs both support fields separately, so

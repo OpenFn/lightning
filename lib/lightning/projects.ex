@@ -538,6 +538,83 @@ defmodule Lightning.Projects do
   end
 
   @doc """
+  A page of a project's members, each with its user, sorted by first name
+  (then by user id, so pages are stable). `page` takes `:page` and
+  `:page_size`, as `Repo.paginate/2` reads them.
+  """
+  @spec paginate_project_users(Ecto.UUID.t(), keyword() | map()) ::
+          Scrivener.Page.t()
+  def paginate_project_users(project_id, page) do
+    from(pu in ProjectUser,
+      join: u in assoc(pu, :user),
+      where: pu.project_id == ^project_id,
+      order_by: [asc: u.first_name, asc: u.id],
+      preload: [user: u]
+    )
+    |> Repo.paginate(page)
+  end
+
+  @doc """
+  The membership of the user with `user_id` in the project with `project_id`,
+  with its user, or `nil`.
+  """
+  @spec get_project_user_by_user_id(Ecto.UUID.t(), Ecto.UUID.t()) ::
+          ProjectUser.t() | nil
+  def get_project_user_by_user_id(project_id, user_id) do
+    from(pu in ProjectUser,
+      where: pu.project_id == ^project_id and pu.user_id == ^user_id,
+      preload: [:user, :project]
+    )
+    |> Repo.one()
+  end
+
+  @doc """
+  Changes a member's role, auditing it against `actor`. Sends no email.
+
+  The owner's role can't be changed here and nobody can be made owner: both
+  return a changeset with a `one_owner` error on `:role`. A role equal to the
+  current one writes nothing and returns `{:ok, project_user}` unchanged.
+  """
+  @spec change_project_user_role(
+          ProjectUser.t(),
+          atom() | String.t(),
+          Lightning.Actor.t()
+        ) :: {:ok, ProjectUser.t()} | {:error, Ecto.Changeset.t()}
+  def change_project_user_role(%ProjectUser{} = project_user, role, actor) do
+    role = if is_binary(role), do: String.to_existing_atom(role), else: role
+
+    cond do
+      project_user.role == :owner or role == :owner ->
+        {:error,
+         project_user
+         |> Ecto.Changeset.change()
+         |> Ecto.Changeset.add_error(
+           :role,
+           "a project has exactly one owner, and this doesn't transfer it",
+           code: :one_owner
+         )}
+
+      project_user.role == role ->
+        {:ok, project_user}
+
+      true ->
+        project = Repo.preload(project_user, :project).project
+
+        {project, params} =
+          membership_params(project, [%{id: project_user.id, role: role}])
+
+        with {:ok, _project} <-
+               update_project_with_users(project, params, actor, false) do
+          {:ok,
+           get_project_user_by_user_id(
+             project_user.project_id,
+             project_user.user_id
+           )}
+        end
+    end
+  end
+
+  @doc """
   Lists emails of users with `:owner` or `:admin` roles in the project
   """
   @spec list_project_admin_emails(Ecto.UUID.t()) :: [String.t(), ...] | []
@@ -689,12 +766,17 @@ defmodule Lightning.Projects do
     end
   end
 
-  @spec update_project_with_users(Project.t(), map(), User.t(), boolean()) ::
+  @spec update_project_with_users(
+          Project.t(),
+          map(),
+          Lightning.Actor.t(),
+          boolean()
+        ) ::
           {:ok, Project.t()} | {:error, Ecto.Changeset.t()}
   def update_project_with_users(
         %Project{} = project,
         attrs,
-        %User{} = actor,
+        actor,
         notify_users \\ true
       ) do
     project = Repo.preload(project, :project_users)
@@ -888,7 +970,12 @@ defmodule Lightning.Projects do
     end
   end
 
-  @spec add_project_users(Project.t(), [map(), ...], User.t(), boolean()) ::
+  @spec add_project_users(
+          Project.t(),
+          [map(), ...],
+          Lightning.Actor.t(),
+          boolean()
+        ) ::
           {:ok, [ProjectUser.t(), ...]} | {:error, Ecto.Changeset.t()}
   def add_project_users(project, project_users, actor, notify_users \\ true) do
     {project, params} = membership_params(project, project_users)
@@ -926,8 +1013,9 @@ defmodule Lightning.Projects do
   ## Returns
     - The deleted `ProjectUser` struct
   """
-  @spec delete_project_user!(ProjectUser.t(), User.t()) :: ProjectUser.t()
-  def delete_project_user!(%ProjectUser{} = project_user, %User{} = actor) do
+  @spec delete_project_user!(ProjectUser.t(), Lightning.Actor.t()) ::
+          ProjectUser.t()
+  def delete_project_user!(%ProjectUser{} = project_user, actor) do
     project_user = Repo.preload(project_user, [:user, :project])
 
     if project_user.role == :owner do

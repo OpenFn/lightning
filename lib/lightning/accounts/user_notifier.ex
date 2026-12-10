@@ -453,7 +453,7 @@ defmodule Lightning.Accounts.UserNotifier do
     deliver(user, "Join #{project.name} on OpenFn as a collaborator", """
     Hi #{user.first_name},
 
-    #{inviter.first_name} has invited you to join project "#{project.name}" and granted you "#{role}" access. Since you don't have an OpenFn account yet, we've set one up for you.
+    #{inviter_name(inviter)} has invited you to join project "#{project.name}" and granted you "#{role}" access. Since you don't have an OpenFn account yet, we've set one up for you.
 
     Please click the link below to complete your account setup: #{url(~p"/users/reset_password/#{token}")}
 
@@ -462,6 +462,11 @@ defmodule Lightning.Accounts.UserNotifier do
     OpenFn
     """)
   end
+
+  # An invitation sent through the API by the service account has no person
+  # behind it to name.
+  defp inviter_name(%Lightning.ServiceAccount{}), do: "An administrator"
+  defp inviter_name(inviter), do: inviter.first_name
 
   @doc """
   Deliver instructions to confirm a credential transfer.
