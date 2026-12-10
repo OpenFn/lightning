@@ -43,6 +43,7 @@ defmodule LightningWeb.API.ProjectController do
   alias Lightning.Projects
   alias Lightning.Projects.Project
   alias Lightning.Projects.ProjectUser
+  alias Lightning.Projects.Sandboxes
   alias LightningWeb.API.Errors
   alias LightningWeb.API.FallbackController
   alias LightningWeb.API.Filters
@@ -307,7 +308,7 @@ defmodule LightningWeb.API.ProjectController do
     do: Projects.schedule_project_deletion(project)
 
   defp schedule_deletion(%Project{} = sandbox, actor) do
-    case Lightning.Projects.Sandboxes.schedule_sandbox_deletion(sandbox, actor) do
+    case Sandboxes.schedule_sandbox_deletion(sandbox, actor) do
       {:error, :unauthorized} -> {:error, :forbidden}
       result -> result
     end
@@ -386,7 +387,7 @@ defmodule LightningWeb.API.ProjectController do
   defp scheduled(%Project{}), do: :ok
 
   defp restore(sandbox, actor) do
-    case Lightning.Projects.Sandboxes.cancel_scheduled_sandbox_deletion(
+    case Sandboxes.cancel_scheduled_sandbox_deletion(
            sandbox,
            actor
          ) do
