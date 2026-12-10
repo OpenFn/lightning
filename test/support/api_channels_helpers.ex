@@ -36,4 +36,20 @@ defmodule LightningWeb.API.ChannelsHelpers do
 
     {credential, project_credential}
   end
+
+  @doc "A request recorded for `channel`, with the snapshot it used."
+  def log_request(channel, attrs \\ []) do
+    snapshot =
+      insert(:channel_snapshot,
+        channel: channel,
+        name: channel.name,
+        destination_url: channel.destination_url,
+        lock_version: System.unique_integer([:positive])
+      )
+
+    insert(
+      :channel_request,
+      [channel: channel, channel_snapshot: snapshot] ++ Enum.to_list(attrs)
+    )
+  end
 end
