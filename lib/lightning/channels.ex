@@ -8,6 +8,7 @@ defmodule Lightning.Channels do
 
   alias Ecto.Multi
   alias Lightning.Accounts.User
+  alias Lightning.Actor
   alias Lightning.Channels.Audit
   alias Lightning.Channels.Channel
   alias Lightning.Channels.ChannelEvent
@@ -19,6 +20,7 @@ defmodule Lightning.Channels do
   alias Lightning.Credentials.Scoping
   alias Lightning.Projects.Project
   alias Lightning.Repo
+  alias Lightning.ServiceAccount
 
   require Logger
 
@@ -192,10 +194,10 @@ defmodule Lightning.Channels do
   Options: `:actor`, required, and `:id`, the id to create the channel under
   instead of a generated one.
   """
-  @spec create_channel(map(), actor: User.t(), id: Ecto.UUID.t()) ::
+  @spec create_channel(map(), actor: Actor.t(), id: Ecto.UUID.t()) ::
           {:ok, Channel.t()} | {:error, Ecto.Changeset.t()}
   def create_channel(attrs, opts) do
-    %User{} = actor = Keyword.fetch!(opts, :actor)
+    actor = actor!(opts)
     changeset = Channel.changeset(%Channel{id: Keyword.get(opts, :id)}, attrs)
 
     Multi.new()
@@ -223,9 +225,10 @@ defmodule Lightning.Channels do
   @doc """
   Updates a channel's config fields, bumping lock_version.
   """
-  @spec update_channel(Channel.t(), map(), actor: User.t()) ::
+  @spec update_channel(Channel.t(), map(), actor: Actor.t()) ::
           {:ok, Channel.t()} | {:error, Ecto.Changeset.t() | :concurrent_edit}
-  def update_channel(%Channel{} = channel, attrs, actor: %User{} = actor) do
+  def update_channel(%Channel{} = channel, attrs, opts) do
+    actor = actor!(opts)
     changeset = Channel.changeset(channel, attrs)
 
     Multi.new()
@@ -256,6 +259,15 @@ defmodule Lightning.Channels do
 
       {:error, :credential_scope_check, changeset, _} ->
         {:error, changeset}
+    end
+  end
+
+  # A person, or the service account through the API: whoever the audit
+  # trail records.
+  defp actor!(opts) do
+    case Keyword.fetch!(opts, :actor) do
+      %User{} = user -> user
+      %ServiceAccount{} = account -> account
     end
   end
 
@@ -352,9 +364,11 @@ defmodule Lightning.Channels do
   events cascade automatically, and channel snapshots cascade via
   `on_delete: :delete_all` on `channel_snapshots.channel_id`.
   """
-  @spec delete_channel(Channel.t(), actor: User.t()) ::
+  @spec delete_channel(Channel.t(), actor: Actor.t()) ::
           {:ok, Channel.t()} | {:error, Ecto.Changeset.t()}
-  def delete_channel(%Channel{} = channel, actor: %User{} = actor) do
+  def delete_channel(%Channel{} = channel, opts) do
+    actor = actor!(opts)
+
     from(cr in ChannelRequest,
       where: cr.channel_id == ^channel.id,
       select: cr.id

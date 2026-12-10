@@ -89,6 +89,24 @@ defmodule LightningWeb.API.V3.Channels.WritingTest do
       assert body["data"]["attributes"]["destination_credential_id"] == nil
     end
 
+    test "the service account, holding projects:write, creates a channel and is recorded as its creator",
+         %{project: project, service_account: service_account} do
+      id = Ecto.UUID.generate()
+
+      service_account
+      |> put_channel(project, id, %{
+        "name" => "svc",
+        "destination_url" => "https://x.example.org"
+      })
+      |> json_response(201)
+
+      assert [%{actor_type: :service_account}] =
+               Repo.all(
+                 from a in Audit,
+                   where: a.item_id == ^id and a.event == "created"
+               )
+    end
+
     test "an id held by another project's channel is 409 id_taken",
          %{project: project, members: members} do
       other = insert(:channel, project: insert(:project))
