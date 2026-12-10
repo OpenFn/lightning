@@ -1072,8 +1072,10 @@ defmodule Lightning.Projects.Sandboxes do
     target_by_name = Map.new(target_workflows, &{&1.name, &1})
     source_names = MapSet.new(source_workflows, & &1.name)
 
-    diverged = MapSet.new(MergeProjects.diverged_workflows(target, source))
-    changed = MapSet.new(MergeProjects.diverged_workflows(source, target))
+    # `diverged_workflows(sandbox, target)` names the target's workflows whose
+    # head the sandbox never saw; reversed, the sandbox's own changes.
+    diverged = MapSet.new(MergeProjects.diverged_workflows(source, target))
+    changed = MapSet.new(MergeProjects.diverged_workflows(target, source))
 
     paired =
       Enum.map(source_workflows, fn workflow ->
