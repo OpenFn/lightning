@@ -54,6 +54,9 @@ defmodule LightningWeb.API.CodesTest do
       scheduled_for_deletion:
         {409, "This is scheduled for deletion. Cancel the deletion first."},
       id_taken: {409, "The id is already in use."},
+      member_protected:
+        {409,
+         "This collaborator cannot be removed: the owner, yourself, or an admin of a parent project."},
       being_edited: {409, "This workflow is open in the editor."},
       concurrent_edit:
         {409,

@@ -58,6 +58,7 @@ defmodule LightningWeb.API.FallbackController do
              :being_edited,
              :concurrent_edit,
              :id_taken,
+             :member_protected,
              :in_use,
              :ambiguous_name,
              :exceeds_limit

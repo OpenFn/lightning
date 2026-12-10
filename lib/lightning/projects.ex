@@ -483,6 +483,19 @@ defmodule Lightning.Projects do
 
   def get_project_user_for_project(_id, _project, _opts), do: nil
 
+  @doc """
+  The membership `id` names in the project `project_id`, for
+  `LightningWeb.API.Target.in_project/5`.
+  """
+  @spec fetch_project_user_in(Ecto.UUID.t(), Ecto.UUID.t()) ::
+          {:ok, ProjectUser.t()} | {:error, :not_found}
+  def fetch_project_user_in(project_id, id) do
+    case Repo.get_by(ProjectUser, id: id, project_id: project_id) do
+      nil -> {:error, :not_found}
+      project_user -> {:ok, project_user}
+    end
+  end
+
   @spec get_project_user(Ecto.UUID.t()) :: ProjectUser.t() | nil
   def get_project_user(id) when is_binary(id), do: Repo.get(ProjectUser, id)
 
@@ -957,6 +970,54 @@ defmodule Lightning.Projects do
         raise Ecto.InvalidChangesetError, action: :update, changeset: changeset
     end
   end
+
+  @doc """
+  Removes a collaborator from a project on behalf of `actor`, a user or the
+  service account, unlinking the credentials they own from it.
+
+  Refuses with `{:error, :member_protected}`, writing nothing, when the
+  membership is the project's owner, when the actor would remove themselves,
+  or when the project is a sandbox and the member is an admin or owner of one
+  of its ancestors.
+  """
+  @spec remove_project_user(ProjectUser.t(), Lightning.Actor.t()) ::
+          {:ok, ProjectUser.t()} | {:error, :member_protected}
+  def remove_project_user(%ProjectUser{} = project_user, actor) do
+    project_user = Repo.preload(project_user, [:user, :project], force: true)
+
+    if protected_member?(project_user, actor) do
+      {:error, :member_protected}
+    else
+      {project, params} =
+        membership_params(project_user.project, [
+          %{id: project_user.id, delete: true}
+        ])
+
+      changeset = Project.project_with_users_changeset(project, params)
+
+      project
+      |> membership_multi(changeset, actor)
+      |> Repo.transaction()
+      |> case do
+        {:ok, %{membership_changes: changes}} ->
+          broadcast_membership_changes(project.id, changes)
+          {:ok, project_user}
+
+        {:error, operation, reason, _changes} ->
+          raise "membership removal failed at #{inspect(operation)}: " <>
+                  inspect(reason)
+      end
+    end
+  end
+
+  defp protected_member?(%ProjectUser{role: :owner}, _actor), do: true
+
+  defp protected_member?(%ProjectUser{user_id: id}, %User{id: id}), do: true
+
+  defp protected_member?(%ProjectUser{project: project, user: user}, _actor),
+    do:
+      Project.sandbox?(project) and
+        Lightning.Projects.Sandboxes.parent_admin?(project, user)
 
   @doc """
   Deletes a project and its related data, including workflows, work orders,

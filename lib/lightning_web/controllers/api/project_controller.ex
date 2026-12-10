@@ -69,6 +69,10 @@ defmodule LightningWeb.API.ProjectController do
        {:provisioning, :create_own_project}
        when action == :create
 
+  plug AuthorizeAction,
+       {:project_users, :delete_project}
+       when action == :delete
+
   @accepted [:name, :description, :members]
   @member_types %{email: :string, role: ProjectUser.RolesEnum}
 
@@ -251,6 +255,40 @@ defmodule LightningWeb.API.ProjectController do
 
         project ->
           replace(conn, project, fields, entries, under)
+      end
+    end
+  end
+
+  @doc """
+  Deletes a project, as its owner. Only `/api/v3` routes to it.
+
+  A project in main is scheduled for deletion: its triggers are turned off and
+  every collaborator is emailed, all at once, and from then on the API treats
+  it as gone. The purge job removes it, with its sandboxes, workflows and
+  history, once the instance's grace period ends. It answers 202 with the
+  project as it was.
+
+  A sandbox is deleted at once, with its own sandboxes, and answers 204.
+  """
+  @spec delete(Plug.Conn.t(), map()) :: Plug.Conn.t() | {:error, term()}
+  def delete(conn, _params) do
+    with {:ok, project} <-
+           Target.project(
+             conn.assigns.scope,
+             Request.param(conn, "id"),
+             {:project_users, :delete_project}
+           ) do
+      if Project.sandbox?(project) do
+        with {:ok, _deleted} <- Projects.delete_project(project),
+             do: send_resp(conn, :no_content, "")
+      else
+        project_doc = Projects.get_project_with_users!(project.id)
+
+        with {:ok, _scheduled} <- Projects.schedule_project_deletion(project) do
+          conn
+          |> put_status(:accepted)
+          |> render("show.json", project: project_doc, conn: conn)
+        end
       end
     end
   end
