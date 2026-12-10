@@ -93,6 +93,41 @@ defmodule Lightning.WorkOrders do
   end
 
   @doc """
+  Starts a work order by hand from `job`, as the editor's Run button does,
+  once the project's run limits allow it.
+
+  `input` is `%{"dataclip_id" => id}` to reuse an existing dataclip of the
+  project, or `%{"body" => json}` for a new input, a JSON object as a string.
+  Answers the work order with its runs, a limiter refusal
+  `{:error, reason, %Message{}}`, or the `Lightning.WorkOrders.Manual`
+  changeset.
+  """
+  @spec run_manually(
+          Lightning.Projects.Project.t(),
+          Lightning.Workflows.Workflow.t(),
+          Lightning.Workflows.Job.t(),
+          map(),
+          User.t()
+        ) ::
+          {:ok, WorkOrder.t()}
+          | {:error, Ecto.Changeset.t() | :workflow_deleted}
+          | {:error, atom(), Lightning.Extensions.Message.t()}
+  def run_manually(project, workflow, job, input, %User{} = actor) do
+    with :ok <- limit_run_creation(project.id),
+         {:ok, manual} <-
+           input
+           |> Manual.new(
+             project: project,
+             workflow: workflow,
+             job: job,
+             created_by: actor
+           )
+           |> apply_action(:validate) do
+      create_for(manual)
+    end
+  end
+
+  @doc """
   Create a new Work Order.
 
   **For a webhook**

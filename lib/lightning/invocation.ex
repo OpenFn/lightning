@@ -218,6 +218,53 @@ defmodule Lightning.Invocation do
   def get_dataclip!(id), do: Repo.get!(Dataclip, id)
 
   @doc """
+  The id of the project a dataclip belongs to, or `{:error, :not_found}`.
+  """
+  @spec get_dataclip_project_id(Ecto.UUID.t()) ::
+          {:ok, Ecto.UUID.t()} | {:error, :not_found}
+  def get_dataclip_project_id(id) do
+    from(d in Dataclip, where: d.id == ^id, select: d.project_id)
+    |> Repo.fetch_one()
+  end
+
+  @doc """
+  A dataclip of the project, without its body, or `{:error, :not_found}` for
+  a dataclip that is missing, in another project, or has an id that isn't a
+  UUID.
+  """
+  @spec get_dataclip_for_project(Ecto.UUID.t(), String.t()) ::
+          {:ok, Dataclip.t()} | {:error, :not_found}
+  def get_dataclip_for_project(project_id, id) do
+    if Lightning.Validators.valid_uuid?(id) do
+      from(d in Dataclip,
+        where: d.id == ^id and d.project_id == ^project_id,
+        select: %{d | body: nil, request: nil}
+      )
+      |> Repo.fetch_one()
+    else
+      {:error, :not_found}
+    end
+  end
+
+  @doc """
+  A dataclip's body as the run would read it, `{"data": …, "request": …}` for
+  `http_request` and `kafka` dataclips, with credential values scrubbed out
+  as `Lightning.DataclipScrubber.scrub_dataclip_body!/1` does. `nil` once the
+  body has been wiped.
+  """
+  @spec get_scrubbed_dataclip_body(Dataclip.t()) :: term()
+  def get_scrubbed_dataclip_body(%Dataclip{id: id}) do
+    %{body_json: json, type: type} = get_dataclip_with_body!(id)
+
+    %{body: json, type: type, id: id}
+    |> Lightning.DataclipScrubber.scrub_dataclip_body!()
+    |> case do
+      nil -> nil
+      json -> Jason.decode!(json)
+    end
+  end
+
+  @doc """
   Returns whether a dataclip with the given id belongs to the given project.
 
   `false` for a malformed id or a dataclip in another project.

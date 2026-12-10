@@ -66,7 +66,10 @@ defmodule LightningWeb.API.RunController do
   action_fallback FallbackController
 
   plug LightningWeb.Plugs.AuthorizeAction,
-       {:project_users, :access_project}
+       {:project_users, :access_project} when action in [:index, :show]
+
+  plug LightningWeb.Plugs.AuthorizeAction,
+       {:runs, :run_workflow} when action == :update
 
   @doc """
   Lists the runs of the projects the caller may access, or of one project on the
@@ -142,6 +145,58 @@ defmodule LightningWeb.API.RunController do
              &Runs.get_for_project(&1, &2, include: [work_order: :workflow])
            ) do
       render(conn, "show.json", run: run, conn: conn)
+    end
+  end
+
+  @doc """
+  Cancels a run no worker has claimed yet. The body is
+  `{"state": "cancelled"}`; any other state, or a run that is no longer
+  `available`, is 422 `invalid` with a `not_allowed` entry at `#/state`.
+
+  ## Examples
+
+      PATCH /api/runs/a1b2c3d4-5e6f-7a8b-9c0d-1e2f3a4b5c6d
+      {"state": "cancelled"}
+  """
+  @spec update(Plug.Conn.t(), map()) :: Plug.Conn.t() | {:error, term()}
+  def update(conn, _params) do
+    with {:ok, run} <-
+           Target.in_project_of(
+             conn.assigns.scope,
+             Request.param(conn, "id"),
+             {:runs, :run_workflow},
+             &Runs.get_project_id/1,
+             &Runs.get_for_project/2
+           ),
+         {:ok, unknown} <- Request.check(conn, run.id, [:state]),
+         :ok <- Errors.refuse(unknown ++ state_entries(conn.body_params)),
+         {:ok, run} <- cancel(run) do
+      conn
+      |> put_view(json: LightningWeb.API.RunActionJSON)
+      |> render(:show, run: run, conn: conn)
+    end
+  end
+
+  defp state_entries(%{"state" => "cancelled"}), do: []
+
+  defp state_entries(%{"state" => _}),
+    do: [Errors.entry([:state], {"can only be cancelled", code: :not_allowed})]
+
+  defp state_entries(_body),
+    do: [Errors.entry([:state], {"can't be blank", code: :required})]
+
+  defp cancel(run) do
+    case Runs.cancel_run(run) do
+      {:ok, run} ->
+        {:ok, run}
+
+      {:error, :not_available} ->
+        Errors.refuse([
+          Errors.entry(
+            [:state],
+            {"a worker has already claimed this run", code: :not_allowed}
+          )
+        ])
     end
   end
 

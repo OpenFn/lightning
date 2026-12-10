@@ -104,6 +104,37 @@ defmodule Lightning.Runs do
   end
 
   @doc """
+  The steps of a run, in the order they started. `job_id` narrows them to the
+  steps of one job.
+  """
+  @spec list_steps(Run.t(), Ecto.UUID.t() | nil) :: [
+          Lightning.Invocation.Step.t()
+        ]
+  def list_steps(%Run{} = run, job_id \\ nil) do
+    from(s in Ecto.assoc(run, :steps),
+      order_by: [asc_nulls_last: s.started_at, asc: s.inserted_at]
+    )
+    |> then(fn query ->
+      if job_id, do: where(query, [s], s.job_id == ^job_id), else: query
+    end)
+    |> Repo.all()
+  end
+
+  @doc """
+  Whether the step with `step_id` is one of the run's steps. `false` for an id
+  that isn't a UUID.
+  """
+  @spec step_in_run?(Ecto.UUID.t(), String.t()) :: boolean()
+  def step_in_run?(run_id, step_id) do
+    Lightning.Validators.valid_uuid?(step_id) and
+      Repo.exists?(
+        from(rs in Lightning.RunStep,
+          where: rs.run_id == ^run_id and rs.step_id == ^step_id
+        )
+      )
+  end
+
+  @doc """
   Get a run by id, preloading the snapshot and its credential.
   """
   @spec get_for_worker(Ecto.UUID.t()) :: Run.t() | nil
