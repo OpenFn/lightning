@@ -1,0 +1,97 @@
+[
+  {
+    "story": "ACCESS-01",
+    "line": "story",
+    "test": "ACCESS-01 story visitor creates the first superuser on a new instance and is signed in"
+  },
+  {
+    "story": "ACCESS-01",
+    "line": "scen:instance.feature_off",
+    "test": "ACCESS-01 scen:instance.feature_off the setup page is blocked"
+  },
+  {
+    "story": "ACCESS-01",
+    "line": "cross:auth.missing_grant",
+    "test": "ACCESS-01 cross:auth.missing_grant a service account token without users:write can't create the first superuser"
+  },
+  {
+    "story": "ACCESS-02",
+    "line": "story",
+    "test": "ACCESS-02 story visitor signs up for an account"
+  },
+  {
+    "story": "ACCESS-02",
+    "line": "req:1",
+    "test": "ACCESS-02 req:1 new user is logged in and sent a confirmation email"
+  },
+  {
+    "story": "ACCESS-02",
+    "line": "scen:instance.feature_off",
+    "test": "ACCESS-02 scen:instance.feature_off signup is not offered"
+  },
+  {
+    "story": "ACCESS-03",
+    "line": "story",
+    "test": "ACCESS-03 story user confirms their email address"
+  },
+  {
+    "story": "ACCESS-03",
+    "line": "req:1",
+    "test": "ACCESS-03 req:1 where the instance requires it, unconfirmed accounts are locked out after a grace period"
+  },
+  {
+    "story": "ACCESS-03",
+    "line": "req:2",
+    "test": "ACCESS-03 req:2 resending the confirmation email is rate limited per account"
+  },
+  {
+    "story": "ACCESS-04",
+    "line": "story",
+    "test": "ACCESS-04 story user logs in with email and password"
+  },
+  {
+    "story": "ACCESS-04",
+    "line": "req:1",
+    "test": "ACCESS-04 req:1 users with MFA are asked for a code"
+  },
+  {
+    "story": "ACCESS-04",
+    "line": "scen:record.scheduled_for_deletion",
+    "test": "ACCESS-04 scen:record.scheduled_for_deletion login is refused"
+  },
+  {
+    "story": "ACCESS-05",
+    "line": "story",
+    "test": "ACCESS-05 story user logs in through an external identity provider"
+  },
+  {
+    "story": "ACCESS-05",
+    "line": "scen:record.scheduled_for_deletion",
+    "test": "ACCESS-05 scen:record.scheduled_for_deletion login is refused"
+  },
+  {
+    "story": "ACCESS-05",
+    "line": "req:1",
+    "test": "ACCESS-05 req:1 matches an existing account by email; never creates one"
+  },
+  {
+    "story": "ACCESS-05",
+    "line": "scen:instance.feature_off",
+    "test": "ACCESS-05 scen:instance.feature_off no identity provider is offered"
+  },
+  {
+    "story": "ACCESS-06",
+    "line": "story",
+    "test": "ACCESS-06 story user resets a forgotten password"
+  },
+  {
+    "story": "ACCESS-06",
+    "line": "req:1",
+    "test": "ACCESS-06 req:1 revokes all sessions and personal access tokens"
+  },
+  {
+    "story": "ACCESS-07",
+    "line": "story",
+    "test": "ACCESS-07 story user logs out"
+  }
+]
