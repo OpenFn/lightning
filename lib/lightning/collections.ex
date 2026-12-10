@@ -248,6 +248,36 @@ defmodule Lightning.Collections do
     end
   end
 
+  @doc """
+  Deletes `collection` and every item in it, recording `actor` as having
+  deleted it. The items go with it through the foreign key's `ON DELETE
+  CASCADE`, and the plan's storage hook is told the bytes they took up.
+
+  Returns `{:error, :concurrent_edit}` when another request deleted the
+  collection while this one ran.
+  """
+  @spec delete_collection(Collection.t(), Lightning.Actor.t()) ::
+          {:ok, Collection.t()} | {:error, :concurrent_edit}
+  def delete_collection(%Collection{} = collection, actor) do
+    Multi.new()
+    |> Multi.delete(:delete, collection, stale_error_field: :id)
+    |> Multi.run(:hook, fn _repo, %{delete: deleted} ->
+      :ok =
+        CollectionHook.handle_delete(deleted.project_id, deleted.byte_size_sum)
+
+      {:ok, nil}
+    end)
+    |> Multi.insert(:audit, Audit.event("deleted", collection.id, actor, %{}))
+    |> Repo.transaction()
+    |> case do
+      {:ok, %{delete: deleted}} ->
+        {:ok, deleted}
+
+      {:error, :delete, %Changeset{errors: [id: {_, stale: true}]}, _} ->
+        {:error, :concurrent_edit}
+    end
+  end
+
   @spec delete_collection(Ecto.UUID.t()) ::
           {:ok, Collection.t()}
           | {:error, Ecto.Changeset.t()}
