@@ -1,0 +1,981 @@
+# Lightning feature map
+#
+# Follows FEATURE_MAP_SPEC.md, which defines its structure and rules.
+#
+# Project roles, lowest first: viewer < editor < admin < owner.
+# Cross-cutting scenarios apply to every story in scope without being listed.
+# Main is the project itself, as opposed to one of its sandboxes.
+#
+# Describes Lightning v3.0 with every feature flag off. Stories new in v3 are
+# marked v3.x. A story v3 makes obsolete is kept and marked retired.
+
+version: 1
+lightning_version: 3.0.0
+
+scenarios:
+  # Who is acting
+  role.viewer: Actor is a project viewer
+  role.owner: Actor is a project owner
+  role.none: Actor is not a collaborator on the project
+  actor.superuser: Actor is an instance superuser
+  actor.support: Actor is a support user who is not a collaborator, on a project that allows support access
+  actor.service_account: Actor is the instance service account
+  auth.sudo_expired: Action needs recent re-authentication and actor has none
+  auth.unconfirmed: Actor has not confirmed their email address
+  # State of the target
+  project.sandbox: Target project is a sandbox (has a parent)
+  project.zero_persistence: Target project keeps no input/output data
+  trigger.disabled: The trigger is turned off
+  trigger.synchronous: The webhook caller waits for the run to finish
+  record.missing: Target record does not exist
+  record.scheduled_for_deletion: Target record is scheduled for deletion
+  webhook.auth_failed: Request lacks valid credentials for the trigger's webhook auth
+  # Instance configuration
+  instance.feature_off: The instance has the feature disabled or unconfigured (e.g. signup, AI, GitHub)
+
+cross_cutting_scenarios:
+  role.none: Every project-scoped story; the project is not found
+  auth.mfa_missing: Every project-scoped story; actor is sent to set up MFA instead
+  project.scheduled_for_deletion: Every project-scoped story; the project is not found
+  auth.missing_grant: Every story done with a token; a token without the needed grant is refused
+
+entities:
+  - users
+  - projects
+  - project_users
+  - provisioning_documents
+  - credentials
+  - keychain_credentials
+  - oauth_clients
+  - workflows
+  - jobs
+  - triggers
+  - edges
+  - webhook_auth_methods
+  - workflow_versions
+  - workflow_templates
+  - work_orders
+  - runs
+  - steps
+  - dataclips
+  - log_lines
+  - collections
+  - collection_items
+  - channels
+  - channel_requests
+  - sandboxes
+  - repo_connections
+  - ai_assistant_sessions
+  - workflow_health
+  - project_files
+  - api_tokens
+  - auth_providers
+  - audit_events
+
+areas:
+
+  - id: ACCESS
+    name: Accessing the instance
+    entities: [users, api_tokens, auth_providers]
+    stories:
+      - id: ACCESS-01
+        story: Visitor can create the first superuser account on a new instance
+        version: v2.x
+        scenarios:
+          instance.feature_off: The setup page is blocked
+      - id: ACCESS-02
+        story: Visitor can sign up for an account
+        version: v2.x
+        scenarios:
+          instance.feature_off: Signup is not offered
+        requirements:
+          - New user is logged in and sent a confirmation email
+      - id: ACCESS-03
+        story: User can confirm their email address
+        version: v2.x
+        requirements:
+          - Where the instance requires it, unconfirmed accounts are locked out after a grace period
+          - Resending the confirmation email is rate limited per account
+      - id: ACCESS-04
+        story: User can log in with email and password
+        version: v2.x
+        scenarios:
+          record.scheduled_for_deletion: Login is refused
+        requirements:
+          - Users with MFA are asked for a code
+      - id: ACCESS-05
+        story: User can log in through an external identity provider (SSO)
+        version: v2.x
+        scenarios:
+          instance.feature_off: No identity provider is offered
+          record.scheduled_for_deletion: Login is refused
+        requirements:
+          - Matches an existing account by email; never creates one
+      - id: ACCESS-06
+        story: User can reset a forgotten password
+        version: v2.x
+        requirements:
+          - Revokes all sessions and personal access tokens
+      - id: ACCESS-07
+        story: User can log out
+        version: v2.x
+
+  - id: PROFILE
+    name: Managing your own account
+    entities: [users, api_tokens]
+    stories:
+      - id: PROFILE-01
+        story: User can change their name
+        version: v2.x
+      - id: PROFILE-02
+        story: User can change their email address
+        version: v2.x
+        scenarios:
+          auth.unconfirmed: Correcting the address from the confirmation screen is rate limited
+        requirements:
+          - Change takes effect only after confirming the new address
+      - id: PROFILE-03
+        story: User can change their password
+        version: v2.x
+        requirements:
+          - Requires the current password
+          - Revokes all other sessions and personal access tokens
+      - id: PROFILE-04
+        story: User can enable multi-factor authentication
+        version: v2.x
+        requirements:
+          - Backup codes are issued
+      - id: PROFILE-05
+        story: User can view their MFA backup codes
+        version: v2.x
+        scenarios:
+          auth.sudo_expired: Must re-enter their password or an MFA code first
+      - id: PROFILE-06
+        story: User can regenerate their MFA backup codes
+        version: v2.x
+        scenarios:
+          auth.sudo_expired: Must re-enter their password or an MFA code first
+        requirements:
+          - Old codes stop working
+      - id: PROFILE-07
+        story: User can disable multi-factor authentication
+        version: v2.x
+      - id: PROFILE-08
+        story: User can create a personal access token
+        version: v2.x
+        requirements:
+          - Token value is shown only once
+      - id: PROFILE-09
+        story: User can delete a personal access token
+        version: v2.x
+        requirements:
+          - Deleted token stops working immediately
+      - id: PROFILE-10
+        story: User can connect their GitHub account
+        version: v2.x
+        scenarios:
+          instance.feature_off: Not offered
+      - id: PROFILE-11
+        story: User can disconnect their GitHub account
+        version: v2.x
+      - id: PROFILE-12
+        story: User can opt in to experimental features
+        version: v2.x
+      - id: PROFILE-13
+        story: User can delete their own account
+        version: v2.x
+        scenarios:
+          actor.superuser: Refused
+        requirements:
+          - Account is disabled and its sessions and tokens revoked at once; it is purged later with its credentials
+
+  - id: ADMIN
+    name: Administering the instance
+    entities: [users, projects, auth_providers, audit_events, collections]
+    stories:
+      - id: ADMIN-01
+        story: Superuser can list and search users
+        version: v2.x
+        scenarios:
+          actor.service_account: Allowed
+      - id: ADMIN-02
+        story: Superuser can create a user
+        version: v2.x
+        scenarios:
+          actor.service_account: Allowed
+        requirements:
+          - New user is emailed (app only)
+      - id: ADMIN-03
+        story: Superuser can edit a user
+        version: v2.x
+        scenarios:
+          actor.service_account: Allowed
+        requirements:
+          - Includes their instance role and support-user flag
+      - id: ADMIN-04
+        story: Superuser can delete a user
+        version: v2.x
+        requirements:
+          - Deletion is scheduled and can be cancelled; the user is locked out and emailed at once
+          - Superusers cannot be deleted
+      - id: ADMIN-05
+        story: Superuser can list all projects on the instance
+        version: v2.x
+      - id: ADMIN-06
+        story: Superuser can create a project for other users
+        version: v2.x
+        scenarios:
+          actor.service_account: Allowed
+      - id: ADMIN-07
+        story: Superuser can edit any project from instance settings
+        version: v2.x
+      - id: ADMIN-08
+        story: Superuser can schedule any project for deletion
+        version: v2.x
+        requirements:
+          - A scheduled deletion can be cancelled, or carried out at once
+      - id: ADMIN-09
+        story: Superuser can manage collections across all projects
+        version: v2.x
+      - id: ADMIN-10
+        story: Superuser can configure an external authentication provider
+        version: v2.x
+        requirements:
+          - Configuration can be tested before saving
+      - id: ADMIN-11
+        story: Service account can exchange its assertion for an access token
+        version: v2.x
+        requirements:
+          - Token carries only the grants requested
+          - Issuing a token is audited
+      - id: ADMIN-12
+        story: Superuser can refresh the adaptor catalogue
+        version: v2.x
+      - id: ADMIN-13
+        story: Superuser can refresh adaptor icons
+        version: v2.x
+      - id: ADMIN-14
+        story: Superuser can review the instance audit trail
+        version: v2.x
+        requirements:
+          - Shows who changed what, and when
+      - id: ADMIN-15
+        story: Superuser can open the system monitoring dashboard
+        version: v2.x
+      - id: ADMIN-16
+        story: Superuser can see whether anonymous usage metrics are sent
+        version: v2.x
+
+  - id: PROJECT
+    name: Managing projects
+    entities: [projects, provisioning_documents, project_files]
+    stories:
+      - id: PROJECT-01
+        story: User can create a project
+        version: v2.x
+        requirements:
+          - Creator becomes its owner
+      - id: PROJECT-02
+        story: Viewer can list the projects they belong to
+        version: v2.x
+      - id: PROJECT-03
+        story: Admin can edit a project's name and description
+        version: v2.x
+        scenarios:
+          project.sandbox: Changes stay with the sandbox; a merge does not carry them
+      - id: PROJECT-04
+        story: Admin can require multi-factor authentication for a project
+        version: v2.x
+        scenarios:
+          project.sandbox: Cannot be changed in a sandbox
+        requirements:
+          - Collaborators without MFA are kept out until they set it up
+      - id: PROJECT-05
+        story: Admin can allow or deny support-user access to a project
+        version: v2.x
+        scenarios:
+          project.sandbox: Set separately for each sandbox
+      - id: PROJECT-06
+        story: Admin can set a project's run concurrency
+        version: v2.x
+      - id: PROJECT-07
+        story: Admin can set a project's data retention
+        version: v2.x
+        requirements:
+          - Separate periods for history and for input/output data, including keeping no data
+          - Data older than the period is erased
+      - id: PROJECT-08
+        story: Viewer can turn failure alerts on or off for themselves in a project
+        version: v2.x
+        requirements:
+          - Each collaborator can only change their own setting
+      - id: PROJECT-09
+        story: Viewer can choose how often they get a project's digest email
+        version: v2.x
+        requirements:
+          - Each collaborator can only change their own setting
+      - id: PROJECT-10
+        story: Viewer can download a project as YAML
+        version: v2.x
+      - id: PROJECT-11
+        story: Admin can create or update a project from a provisioning document
+        version: v2.x
+        scenarios:
+          actor.superuser: Can also create new projects
+          actor.service_account: Refused
+        requirements:
+          - Creating a new project needs a superuser
+          - Workflows, channels and collections in the document are created or updated; records are removed only when marked for deletion
+          - Workflows open in the editor are reset to what was deployed, dropping unsaved changes
+      - id: PROJECT-12
+        story: Owner can delete a project
+        version: v2.x
+        scenarios:
+          project.sandbox: Deleting from the sandbox's settings is immediate and takes its own sandboxes
+        requirements:
+          - Deletion is scheduled; collaborators lose access and the project's triggers stop at once
+          - Every collaborator is emailed
+          - Purging removes its sandboxes, workflows and history
+      - id: PROJECT-13
+        story: Owner can copy a project
+        version: v3.x
+
+  - id: COLLAB
+    name: Managing collaborators
+    entities: [project_users, users]
+    stories:
+      - id: COLLAB-01
+        story: Viewer can see who is in a project and their roles
+        version: v2.x
+      - id: COLLAB-02
+        story: Admin can add an existing user to a project
+        version: v2.x
+        requirements:
+          - Cannot be added as owner
+          - Each added user is emailed
+      - id: COLLAB-03
+        story: Admin can invite someone without an account to a project
+        version: v2.x
+        requirements:
+          - Creates their account and adds them to the project at once, and emails them a link to set a password
+      - id: COLLAB-04
+        story: Superuser can change a collaborator's role
+        version: v2.x
+        scenarios:
+          role.owner: Refused
+        requirements:
+          - A project always keeps exactly one owner
+        note: might want to change to admin in v3?
+      - id: COLLAB-05
+        story: Admin can remove a collaborator from a project
+        version: v2.x
+        scenarios:
+          project.sandbox: Admins and owners of the parent project cannot be removed
+        requirements:
+          - The owner cannot be removed, nor can admins remove themselves
+          - The removed collaborator's credentials are unlinked from the project
+
+  - id: CREDENTIAL
+    name: Managing credentials
+    entities: [credentials, keychain_credentials, oauth_clients, projects]
+    stories:
+      - id: CREDENTIAL-01
+        story: User can create a credential
+        version: v2.x
+        scenarios:
+          actor.service_account: Can create one owned by another user
+        requirements:
+          - Fields come from the chosen adaptor's schema
+      - id: CREDENTIAL-02
+        story: User can register an OAuth client for others to authorise against
+        version: v2.x
+        requirements:
+          - Can be shared with projects, or made global by a superuser
+      - id: CREDENTIAL-03
+        story: User can create a credential by authorising with an OAuth provider
+        version: v2.x
+        requirements:
+          - Expired tokens are refreshed when a run needs them; a refused refresh fails the run with a clear reason
+      - id: CREDENTIAL-04
+        story: Editor can create a credential from inside a project
+        version: v2.x
+        requirements:
+          - Available from project settings and the job inspector
+          - The credential is linked to that project
+      - id: CREDENTIAL-05
+        story: User can list the credentials they own
+        version: v2.x
+        requirements:
+          - Shows which projects each is shared with
+      - id: CREDENTIAL-06
+        story: Viewer can list the credentials available in a project
+        version: v2.x
+      - id: CREDENTIAL-07
+        story: Credential owner can edit a credential
+        version: v2.x
+        scenarios:
+          actor.superuser: Refused unless they own it
+          actor.service_account: Allowed
+          record.scheduled_for_deletion: Refused
+      - id: CREDENTIAL-08
+        story: Credential owner can keep separate credential values per environment
+        version: v2.x
+        scenarios:
+          project.sandbox: Runs in the sandbox use the sandbox's values
+        requirements:
+          - A run uses its project's environment; a missing environment fails the run with a clear reason
+      - id: CREDENTIAL-09
+        story: Credential owner can share a credential with projects
+        version: v2.x
+        requirements:
+          - Owner must belong to each project
+          - Removing a project unlinks the credential from that project's jobs
+      - id: CREDENTIAL-10
+        story: Admin can create a keychain credential that picks a credential per run
+        version: v2.x
+        scenarios:
+          actor.support: Allowed without being a collaborator
+        requirements:
+          - Chooses among linked credentials by a path in the run's input, with a default
+          - Two credentials in a project or its sandboxes cannot share an external ID
+      - id: CREDENTIAL-11
+        story: Credential owner can transfer a credential to another user
+        version: v2.x
+        requirements:
+          - Receiver must have access to every project it is shared with
+          - Completes only when the owner confirms by email; the receiver is emailed once it completes; can be revoked until then
+      - id: CREDENTIAL-12
+        story: Credential owner can delete a credential
+        version: v2.x
+        scenarios:
+          actor.service_account: Refused
+        requirements:
+          - Deletion is scheduled and can be cancelled; it unlinks the credential from projects and jobs at once
+          - Immediate deletion is refused once runs have used it
+
+  - id: WORKFLOW
+    name: Building workflows
+    entities: [workflows, jobs, triggers, edges, webhook_auth_methods, workflow_templates]
+    stories:
+      - id: WORKFLOW-01
+        story: Viewer can list a project's workflows
+        version: v2.x
+      - id: WORKFLOW-02
+        story: Editor can create a blank workflow
+        version: v2.x
+      - id: WORKFLOW-03
+        story: Editor can create a workflow from a template
+        version: v2.x
+      - id: WORKFLOW-04
+        story: Editor can create a workflow by importing YAML
+        version: v2.x
+        requirements:
+          - Invalid YAML is rejected with a clear reason
+      - id: WORKFLOW-05
+        story: Viewer can open a workflow in the editor
+        version: v2.x
+        requirements:
+          - Opens read-only for viewers, and for every role on main
+      - id: WORKFLOW-06
+        story: Viewer can see who else has a workflow open
+        version: v2.x
+      - id: WORKFLOW-07
+        story: Viewer can inspect a step's code and settings
+        version: v2.x
+      - id: WORKFLOW-08
+        story: Viewer can read an adaptor's documentation while viewing a job
+        version: v2.x
+      - id: WORKFLOW-09
+        story: Editor can edit a workflow at the same time as other editors
+        version: v2.x
+        requirements:
+          - Each sees the others' changes as they are made
+          - Unsaved changes are kept until saved or discarded
+      - id: WORKFLOW-10
+        story: Editor can add a job
+        version: v2.x
+      - id: WORKFLOW-11
+        story: Editor can choose a job's adaptor and version
+        version: v2.x
+      - id: WORKFLOW-12
+        story: Editor can attach a credential to a job
+        version: v2.x
+      - id: WORKFLOW-13
+        story: Editor can write a job's code
+        version: v2.x
+      - id: WORKFLOW-14
+        story: Editor can remove a job
+        version: v2.x
+      - id: WORKFLOW-15
+        story: Editor can connect steps with a path condition
+        version: v2.x
+        requirements:
+          - Conditions include on success, on failure and a JavaScript expression
+          - The graph must stay acyclic
+      - id: WORKFLOW-16
+        story: Editor can switch off a path
+        version: v2.x
+        requirements:
+          - Steps after a switched-off path do not run, whatever its condition
+      - id: WORKFLOW-17
+        story: Editor can configure a webhook trigger
+        version: v2.x
+        requirements:
+          - Shows the webhook URL
+          - Response can be sent before the run starts or after it completes
+          - When responding after completion, the success and failure status codes can be set
+      - id: WORKFLOW-18
+        story: Editor can give a webhook trigger a custom URL path
+        version: v2.x
+      - id: WORKFLOW-19
+        story: Admin can add authentication to a webhook trigger
+        version: v2.x
+        scenarios:
+          project.sandbox: Uses the parent's methods; cannot be managed from the sandbox
+        requirements:
+          - Basic auth or API key
+          - Deleting a method removes it from every trigger using it
+      - id: WORKFLOW-20
+        story: Admin can edit a webhook auth method
+        version: v2.x
+        scenarios:
+          project.sandbox: Refused; methods are managed on the parent
+        requirements:
+          - Applies to every trigger using it
+      - id: WORKFLOW-21
+        story: Editor can configure a cron trigger
+        version: v2.x
+      - id: WORKFLOW-22
+        story: Editor can choose which step's output feeds the next cron run
+        version: v2.x
+        requirements:
+          - Defaults to the final state of the run
+      - id: WORKFLOW-23
+        story: Editor can change a workflow's trigger type
+        version: v2.x
+        requirements:
+          - Settings that belong to the old type are cleared
+      - id: WORKFLOW-24
+        story: Editor can undo and redo changes on the canvas
+        version: v2.x
+        requirements:
+          - Undoes only the actor's own changes, not collaborators'
+      - id: WORKFLOW-25
+        story: Editor can keep editing a workflow while disconnected
+        version: v2.x
+        requirements:
+          - Changes made while disconnected sync when the connection returns
+          - Job code is read-only and saving is off until reconnected
+      - id: WORKFLOW-26
+        story: Editor can discard unsaved changes to a workflow
+        version: v2.x
+        retired: v3.x
+        requirements:
+          - Discards everyone's unsaved changes, not just the actor's
+      - id: WORKFLOW-27
+        story: Editor can save a workflow
+        version: v2.x
+        retired: v3.x
+        requirements:
+          - Records a version
+          - Saves everyone's unsaved changes, not just the actor's
+      - id: WORKFLOW-28
+        story: Editor can turn a workflow on
+        version: v2.x
+        requirements:
+          - Enables its triggers
+      - id: WORKFLOW-29
+        story: Editor can turn a workflow off
+        version: v2.x
+        requirements:
+          - Disables its triggers
+      - id: WORKFLOW-30
+        story: Editor can set a workflow's concurrency
+        version: v2.x
+      - id: WORKFLOW-31
+        story: Editor can turn off job logs for a workflow
+        version: v2.x
+      - id: WORKFLOW-32
+        story: Viewer can browse a workflow's past versions
+        version: v2.x
+        requirements:
+          - Opening a past version is read-only
+      - id: WORKFLOW-33
+        story: Viewer can export a workflow as YAML
+        version: v2.x
+      - id: WORKFLOW-34
+        story: Support user can publish a workflow as a template
+        version: v2.x
+        scenarios:
+          role.owner: Refused
+      - id: WORKFLOW-35
+        story: Editor can delete a workflow
+        version: v2.x
+        requirements:
+          - Its triggers stop firing; its history remains
+      - id: WORKFLOW-36
+        story: Editor can edit a workflow in a sandbox
+        version: v3.x
+        requirements:
+          - On main, workflows are read-only for every role
+          - Edits are saved automatically
+      - id: WORKFLOW-37
+        story: Editor can copy a workflow
+        version: v3.x
+
+  - id: RUN
+    name: Running workflows
+    entities: [work_orders, runs, steps, dataclips, triggers]
+    stories:
+      - id: RUN-01
+        story: Editor can run a workflow manually
+        version: v2.x
+        requirements:
+          - Input can be empty, custom, or an existing dataclip
+          - Unsaved changes are saved first
+      - id: RUN-02
+        story: Editor can run a workflow from a chosen step
+        version: v2.x
+        requirements:
+          - Input can be chosen as for a manual run
+          - Earlier steps do not run
+      - id: RUN-03
+        story: Webhook caller can start a workflow by sending a request
+        version: v2.x
+        scenarios:
+          trigger.disabled: Refused; no work order is created
+          webhook.auth_failed: Refused; no work order is created
+        requirements:
+          - Creates a work order and a run with the request body as input
+          - Refused requests create no run
+          - Request bodies over the instance's size limit are refused
+      - id: RUN-04
+        story: System can start a workflow on its cron schedule
+        version: v2.x
+        scenarios:
+          trigger.disabled: No runs start
+          project.zero_persistence: Starts with empty input
+        requirements:
+          - Input is the final state of the workflow's last successful run, or the chosen step's last successful output; erased data is skipped
+      - id: RUN-05
+        story: System enforces concurrency limits
+        version: v2.x
+        scenarios:
+          trigger.synchronous: The run skips the concurrency limit
+        requirements:
+          - Runs beyond the limit wait in the queue rather than failing
+      - id: RUN-06
+        story: Viewer can inspect a run's logs, input and output
+        version: v2.x
+        requirements:
+          - Available in the editor and on the run page
+          - Updates live while the run is in progress
+      - id: RUN-07
+        story: Editor can cancel a run that is still queued
+        version: v2.x
+      - id: RUN-08
+        story: Editor can retry a run from a chosen step
+        version: v2.x
+        scenarios:
+          project.zero_persistence: Refused
+        requirements:
+          - Uses that step's original input and adds a run to the same work order
+          - Refused when that input has been erased
+      - id: RUN-09
+        story: Editor can name a dataclip so it can be reused as input
+        version: v2.x
+        requirements:
+          - Named dataclips are kept when retention erases other data
+
+  - id: WORKER
+    name: Executing runs (worker protocol)
+    entities: [runs, steps, log_lines, credentials, dataclips]
+    stories:
+      - id: WORKER-01
+        story: Worker can claim available runs
+        version: v2.x
+        requirements:
+          - Each run carries its own token, scoped to that run
+      - id: WORKER-02
+        story: Worker can fetch a run's plan, input and credentials
+        version: v2.x
+        scenarios:
+          record.missing: The worker gets an error instead
+        requirements:
+          - Credentials are resolved for the run's environment
+      - id: WORKER-03
+        story: Worker can stream logs for a run
+        version: v2.x
+        requirements:
+          - Secrets from the run's credentials are scrubbed from logs
+      - id: WORKER-04
+        story: Worker can report step and run outcomes
+        version: v2.x
+        requirements:
+          - The work order's state follows its latest run
+          - A failed run sends failure alerts; a waiting webhook caller gets its response
+      - id: WORKER-05
+        story: System marks runs lost when they overrun their time limit
+        version: v2.x
+        requirements:
+          - Lost runs send failure alerts
+
+  - id: HISTORY
+    name: Reviewing history
+    entities: [work_orders, runs, steps, dataclips, log_lines, project_files, channel_requests]
+    stories:
+      - id: HISTORY-01
+        story: Viewer can filter and search work orders
+        version: v2.x
+        requirements:
+          - The filtered view can be shared as a link
+          - Channel requests are listed alongside work orders
+      - id: HISTORY-02
+        story: Viewer can see a work order's runs and steps
+        version: v2.x
+      - id: HISTORY-03
+        story: Viewer can view a dataclip
+        version: v2.x
+        scenarios:
+          project.zero_persistence: Nothing to show
+        requirements:
+          - Values from the step's credentials are masked
+      - id: HISTORY-04
+        story: Editor can retry many work orders at once
+        version: v2.x
+        scenarios:
+          project.zero_persistence: All are skipped
+        requirements:
+          - From the start or from a chosen step
+          - Work orders whose input was erased are skipped and reported
+      - id: HISTORY-05
+        story: Editor can cancel many work orders at once
+        version: v2.x
+        requirements:
+          - Only runs not yet started are cancelled
+      - id: HISTORY-06
+        story: Editor can export history
+        version: v2.x
+        requirements:
+          - Requester is emailed when it is ready; any collaborator can download it
+      - id: HISTORY-07
+        story: Service account can read runs, work orders and log lines across projects
+        version: v2.x
+        requirements:
+          - Must name a project
+
+  - id: MONITOR
+    name: Monitoring health
+    entities: [workflow_health, work_orders, runs, steps, project_users]
+    stories:
+      - id: MONITOR-01
+        story: Viewer can see a workflow's health
+        version: v2.x
+        requirements:
+          - Outcomes over time and the most common failures with clear counts
+          - Available per workflow and as a project summary on the workflow list
+      - id: MONITOR-02
+        story: Viewer can see a project's runs and errors over time
+        version: v3.x
+        requirements:
+          - The period can be changed
+      - id: MONITOR-03
+        story: Viewer can see a workflow's run statistics over a period on the canvas
+        version: v3.x
+      - id: MONITOR-04
+        story: Viewer receives an email when a run fails in their project
+        version: v2.x
+        requirements:
+          - Only collaborators who turned failure alerts on are emailed
+          - Alerts are capped per workflow for each collaborator in a time window; an alert says how many failures it covers
+      - id: MONITOR-05
+        story: Viewer receives a digest email of their project's workflow activity
+        version: v2.x
+
+  - id: AI
+    name: Using the AI assistant
+    entities: [ai_assistant_sessions, jobs, workflows]
+    stories:
+      - id: AI-01
+        story: Viewer can ask the AI assistant to design or change a workflow
+        version: v2.x
+        scenarios:
+          instance.feature_off: The assistant is not offered
+      - id: AI-02
+        story: Viewer can ask the AI assistant about a job's code
+        version: v2.x
+        scenarios:
+          instance.feature_off: The assistant is not offered
+        requirements:
+          - Can include the logs and data of the run being viewed
+      - id: AI-03
+        story: Editor can apply the assistant's suggested changes
+        version: v2.x
+        requirements:
+          - Applied changes can be reverted
+          - Collaborators see changes as they are applied
+      - id: AI-04
+        story: Viewer can retry a failed assistant message
+        version: v2.x
+      - id: AI-05
+        story: Viewer can return to earlier assistant conversations
+        version: v2.x
+        requirements:
+          - Conversations are shared with all the project's collaborators
+
+  - id: SANDBOX
+    name: Working in sandboxes
+    entities: [sandboxes, projects, workflows, credentials, collections, dataclips, channels]
+    stories:
+      - id: SANDBOX-01
+        story: Editor can create a sandbox from a project
+        version: v2.x
+        scenarios:
+          project.sandbox: Refused beyond the instance's nesting depth
+        requirements:
+          - Copies workflows, channels, named dataclips, credential links, collaborators and project settings; collections arrive empty
+          - Triggers arrive switched off
+      - id: SANDBOX-02
+        story: Viewer can list a project's sandboxes
+        version: v2.x
+        requirements:
+          - Lists only sandboxes the actor collaborates on
+      - id: SANDBOX-03
+        story: Admin can edit a sandbox's details
+        version: v2.x
+      - id: SANDBOX-04
+        story: Admin can merge a sandbox into another project in its workspace
+        version: v2.x
+        requirements:
+          - Needs editor on the target
+          - Choose which workflows, credentials and collections to bring across
+          - Warns when the target changed since the sandbox was made
+          - The sandbox is scheduled for deletion afterwards
+          - A GitHub-connected target is synced to the repo before and after the merge
+          - Workflows open in the editor are reset to the merged version, dropping unsaved changes
+      - id: SANDBOX-05
+        story: Admin can delete a sandbox
+        version: v2.x
+        requirements:
+          - Its own sandboxes go too
+          - Root project admins can delete any sandbox in the workspace
+      - id: SANDBOX-06
+        story: Admin can restore a sandbox scheduled for deletion
+        version: v2.x
+      - id: SANDBOX-07
+        story: Editor can create a promotion request from a sandbox
+        version: v3.x
+        requirements:
+          - Lists what the sandbox changes against its parent
+          - Merges the changes into the parent as a new version, including what the sandbox removed
+      - id: SANDBOX-08
+        story: Editor can choose the environment a sandbox's runs use
+        version: v3.x
+
+  - id: GITHUB
+    name: Syncing with GitHub
+    entities: [repo_connections, projects, workflows]
+    stories:
+      - id: GITHUB-01
+        story: Admin can connect a project to a GitHub repository and branch
+        version: v2.x
+        scenarios:
+          instance.feature_off: Not offered
+          project.sandbox: Connects the sandbox only
+        requirements:
+          - Adds the deploy setup to the repo
+          - Choose whether the first sync pushes the project or imports the repo
+          - A branch can connect to only one project in a sandbox tree
+      - id: GITHUB-02
+        story: Editor can save a workflow and push it to GitHub
+        version: v2.x
+      - id: GITHUB-03
+        story: Editor can sync the whole project to GitHub on demand
+        version: v2.x
+      - id: GITHUB-04
+        story: Repository can deploy changes back to its project
+        version: v2.x
+      - id: GITHUB-05
+        story: Viewer can see whether a project's GitHub sync is healthy
+        version: v2.x
+        scenarios:
+          instance.feature_off: Not offered
+        requirements:
+          - Shows when it last synced in each direction
+      - id: GITHUB-06
+        story: Admin can reconnect a project to GitHub without disconnecting it
+        version: v2.x
+        requirements:
+          - Keeps the repo and branch and replaces the deploy setup in the repo
+      - id: GITHUB-07
+        story: Admin can disconnect a project from GitHub
+        version: v2.x
+        requirements:
+          - Removes the deploy setup from the repo
+
+  - id: COLLECTION
+    name: Storing data in collections
+    entities: [collections, collection_items]
+    stories:
+      - id: COLLECTION-01
+        story: Admin can create a collection in a project
+        version: v2.x
+        requirements:
+          - Names are unique within the project
+      - id: COLLECTION-02
+        story: Editor can write items to a collection
+        version: v2.x
+        requirements:
+          - Single or batch
+          - A run can read and write its own project's collections
+      - id: COLLECTION-03
+        story: Viewer can read items from a collection
+        version: v2.x
+      - id: COLLECTION-04
+        story: Editor can delete items from a collection
+        version: v2.x
+        requirements:
+          - Deleting all items needs admin
+          - Deleting a missing item is not an error
+      - id: COLLECTION-05
+        story: Admin can rename a collection
+        version: v2.x
+      - id: COLLECTION-06
+        story: Admin can delete a collection
+        version: v2.x
+        requirements:
+          - Removes all its items
+
+  - id: CHANNEL
+    name: Proxying through channels
+    entities: [channels, channel_requests]
+    stories:
+      - id: CHANNEL-01
+        story: Editor can create a channel to a destination URL
+        version: v2.x
+        requirements:
+          - Client and destination authentication are set separately
+      - id: CHANNEL-02
+        story: Client can send a request through a channel to its destination
+        version: v2.x
+        requirements:
+          - Clients must match one of the channel's auth methods, if it has any
+          - Each forwarded request is logged with its outcome
+      - id: CHANNEL-03
+        story: Viewer can review a channel's request log
+        version: v2.x
+        requirements:
+          - Shows the destination's response or error
+      - id: CHANNEL-04
+        story: Editor can edit a channel
+        version: v2.x
+      - id: CHANNEL-05
+        story: Editor can turn a channel off and on
+        version: v2.x
+        requirements:
+          - A disabled channel refuses requests
+      - id: CHANNEL-06
+        story: Editor can delete a channel
+        version: v2.x
+        requirements:
+          - Deletion is immediate and removes the channel's request log

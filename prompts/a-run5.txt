@@ -1,0 +1,194 @@
+You are one session in an overnight experiment on OpenFn's Lightning. The experiment measures how much uncertainty there is in building Lightning's v3 API by having several sessions build the same thing independently and comparing where they disagree. Nobody is watching: never stop to ask a question. Where something is unclear, choose, write the choice down, and carry on.
+
+SETUP (do this first)
+1. In the lightning checkout: `git checkout -B experiment/a-run5 4103af7fadf64609f262cfd40ed23d3576b35f47` and confirm `git rev-parse HEAD` is 4103af7fadf64609f262cfd40ed23d3576b35f47. Every session starts from exactly this commit.
+2. `source /etc/profile.d/elixir.sh` (Erlang 28 + Elixir 1.19 are in /opt). Start Postgres: `service postgresql start && su postgres -c "psql -qc \"ALTER USER postgres PASSWORD 'postgres';\""`.
+3. The container's setup script normally precompiled Lightning. If `MIX_ENV=test mix compile` is not already clean, run `mix deps.get`, `MIX_ENV=test mix compile` and `MIX_ENV=test mix lightning.install_runtime` (the last creates priv/openfn, which the app needs to boot). A quick check that the setup works: `mix test test/lightning_web/controllers/api/collection_controller_test.exs` passes at the base commit.
+4. Run `date -u` and note the time. You have about 90 minutes of work from here.
+
+GIT RULES
+- Commit to experiment/a-run5 and push it with `git push -u origin experiment/a-run5` (retry network errors with backoff). Push at least every time a story is done, so a stop loses little.
+- Never open a pull request. Never push to any other branch.
+- Never fetch, check out, diff against, or read any other `experiment/*` branch, or any branch except your own. Fetch only your own branch by name if you need to.
+
+TIME BOX
+At about 90 minutes from SETUP step 4, stop starting new work: commit and push what you have, and say plainly in your written notes where you got stuck and what is unfinished. An unfinished build is a valid result.
+
+TESTS
+Never skip, disable, tag out, or weaken a test to get a pass. A failing test is a result: leave it failing and record it.
+
+SPEC ACCESS
+You do NOT get the API spec. Do not attach, clone, fetch or read OpenFn/lightning-api-spec, and do not look for copies of it elsewhere. Design your own routes, status codes and request and response shapes from the stories, the existing code in the repo, and its CLAUDE.md and .claude/rules.
+
+YOUR JOB: BUILD THESE 12 STORIES
+Build the API that makes these stories true: every requirement line and scenario line, and the cross-cutting scenarios that apply. Design the HTTP API for these stories yourself. Follow the repo's CLAUDE.md and .claude/rules, and the conventions of the API routes already in the codebase.
+
+- Work story by story. For each, write your own tests (ExUnit, under test/), make them pass, commit and push. Run `mix format` and keep the build free of compile warnings (warnings_as_errors is on).
+- Request/response only: build HTTP routes, not LiveView pages.
+- Before stopping, run your whole set of new tests and the existing tests near what you changed, and record the result.
+
+Write DECISIONS.md at the repo root. For each story, in this exact shape:
+
+## <STORY-ID> <story sentence>
+- Status: done | partial | not started
+- Routes: METHOD /path, one per line
+- Status codes: for success and for each refusal (and which error code)
+- Request fields:
+- Response fields:
+- Migrations: table and column changes, or none
+- Authorisation: how it is enforced (which policy, role, scope or token grant)
+- Unsure about: each thing you were unsure of, the options you saw, and which you chose and why
+
+End DECISIONS.md with a section "## Where I stopped" (what is unfinished and why) and "## Test run" (the command and pass/fail counts).
+
+Stories to build (12):
+```yaml
+COLLECTION:
+  name: Storing data in collections
+  entities:
+  - collections
+  - collection_items
+  stories:
+  - id: COLLECTION-05
+    story: Admin can rename a collection
+    version: v2.x
+PROJECT:
+  name: Managing projects
+  entities:
+  - projects
+  - provisioning_documents
+  - project_files
+  stories:
+  - id: PROJECT-03
+    story: Admin can edit a project's name and description
+    version: v2.x
+    scenarios:
+      project.sandbox: Changes stay with the sandbox; a merge does not carry them
+  - id: PROJECT-12
+    story: Owner can delete a project
+    version: v2.x
+    scenarios:
+      project.sandbox: Deleting from the sandbox's settings is immediate and takes its own sandboxes
+    requirements:
+    - Deletion is scheduled; collaborators lose access and the project's triggers stop at once
+    - Every collaborator is emailed
+    - Purging removes its sandboxes, workflows and history
+  - id: PROJECT-13
+    story: Owner can copy a project
+    version: v3.x
+CREDENTIAL:
+  name: Managing credentials
+  entities:
+  - credentials
+  - keychain_credentials
+  - oauth_clients
+  - projects
+  stories:
+  - id: CREDENTIAL-07
+    story: Credential owner can edit a credential
+    version: v2.x
+    scenarios:
+      actor.superuser: Refused unless they own it
+      actor.service_account: Allowed
+      record.scheduled_for_deletion: Refused
+COLLAB:
+  name: Managing collaborators
+  entities:
+  - project_users
+  - users
+  stories:
+  - id: COLLAB-05
+    story: Admin can remove a collaborator from a project
+    version: v2.x
+    scenarios:
+      project.sandbox: Admins and owners of the parent project cannot be removed
+    requirements:
+    - The owner cannot be removed, nor can admins remove themselves
+    - The removed collaborator's credentials are unlinked from the project
+SANDBOX:
+  name: Working in sandboxes
+  entities:
+  - sandboxes
+  - projects
+  - workflows
+  - credentials
+  - collections
+  - dataclips
+  - channels
+  stories:
+  - id: SANDBOX-04
+    story: Admin can merge a sandbox into another project in its workspace
+    version: v2.x
+    requirements:
+    - Needs editor on the target
+    - Choose which workflows, credentials and collections to bring across
+    - Warns when the target changed since the sandbox was made
+    - The sandbox is scheduled for deletion afterwards
+    - A GitHub-connected target is synced to the repo before and after the merge
+    - Workflows open in the editor are reset to the merged version, dropping unsaved changes
+  - id: SANDBOX-07
+    story: Editor can create a promotion request from a sandbox
+    version: v3.x
+    requirements:
+    - Lists what the sandbox changes against its parent
+    - Merges the changes into the parent as a new version, including what the sandbox removed
+WORKFLOW:
+  name: Building workflows
+  entities:
+  - workflows
+  - jobs
+  - triggers
+  - edges
+  - webhook_auth_methods
+  - workflow_templates
+  stories:
+  - id: WORKFLOW-04
+    story: Editor can create a workflow by importing YAML
+    version: v2.x
+    requirements:
+    - Invalid YAML is rejected with a clear reason
+  - id: WORKFLOW-33
+    story: Viewer can export a workflow as YAML
+    version: v2.x
+  - id: WORKFLOW-37
+    story: Editor can copy a workflow
+    version: v3.x
+GITHUB:
+  name: Syncing with GitHub
+  entities:
+  - repo_connections
+  - projects
+  - workflows
+  stories:
+  - id: GITHUB-02
+    story: Editor can save a workflow and push it to GitHub
+    version: v2.x
+```
+Scenario definitions and cross-cutting scenarios:
+```yaml
+scenarios:
+  role.viewer: Actor is a project viewer
+  role.owner: Actor is a project owner
+  role.none: Actor is not a collaborator on the project
+  actor.superuser: Actor is an instance superuser
+  actor.support: Actor is a support user who is not a collaborator, on a project that allows support access
+  actor.service_account: Actor is the instance service account
+  auth.sudo_expired: Action needs recent re-authentication and actor has none
+  auth.unconfirmed: Actor has not confirmed their email address
+  project.sandbox: Target project is a sandbox (has a parent)
+  project.zero_persistence: Target project keeps no input/output data
+  trigger.disabled: The trigger is turned off
+  trigger.synchronous: The webhook caller waits for the run to finish
+  record.missing: Target record does not exist
+  record.scheduled_for_deletion: Target record is scheduled for deletion
+  webhook.auth_failed: Request lacks valid credentials for the trigger's webhook auth
+  instance.feature_off: The instance has the feature disabled or unconfigured (e.g. signup, AI, GitHub)
+cross_cutting_scenarios:
+  role.none: Every project-scoped story; the project is not found
+  auth.mfa_missing: Every project-scoped story; actor is sent to set up MFA instead
+  project.scheduled_for_deletion: Every project-scoped story; the project is not found
+  auth.missing_grant: Every story done with a token; a token without the needed grant is refused
+```
+The stories come from Lightning's feature map. Its rules: project roles, lowest first, are viewer < editor < admin < owner. "Main" is the project itself, as opposed to one of its sandboxes. Cross-cutting scenarios apply to every story in scope without being listed. The map describes Lightning v3.0 with every feature flag off.
+
+When you finish, reply with one line: stories done / partial / not started, and the commit SHA you pushed.

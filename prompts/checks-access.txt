@@ -1,0 +1,119 @@
+You are one session in an overnight experiment on OpenFn's Lightning. The experiment measures how much uncertainty there is in building Lightning's v3 API by having several sessions build the same thing independently and comparing where they disagree. Nobody is watching: never stop to ask a question. Where something is unclear, choose, write the choice down, and carry on.
+
+SETUP (do this first)
+1. In the lightning checkout: `git checkout -B experiment/checks-access 4103af7fadf64609f262cfd40ed23d3576b35f47` and confirm `git rev-parse HEAD` is 4103af7fadf64609f262cfd40ed23d3576b35f47. Every session starts from exactly this commit.
+2. `source /etc/profile.d/elixir.sh` (Erlang 28 + Elixir 1.19 are in /opt). Start Postgres: `service postgresql start && su postgres -c "psql -qc \"ALTER USER postgres PASSWORD 'postgres';\""`.
+3. The container's setup script normally precompiled Lightning. If `MIX_ENV=test mix compile` is not already clean, run `mix deps.get`, `MIX_ENV=test mix compile` and `MIX_ENV=test mix lightning.install_runtime` (the last creates priv/openfn, which the app needs to boot). A quick check that the setup works: `mix test test/lightning_web/controllers/api/collection_controller_test.exs` passes at the base commit.
+4. Run `date -u` and note the time. You have about 90 minutes of work from here.
+
+GIT RULES
+- Commit to experiment/checks-access and push it with `git push -u origin experiment/checks-access` (retry network errors with backoff). Push at least every time a story is done, so a stop loses little.
+- Never open a pull request. Never push to any other branch.
+- Never fetch, check out, diff against, or read any other `experiment/*` branch, or any branch except your own. Fetch only your own branch by name if you need to.
+
+TIME BOX
+At about 90 minutes from SETUP step 4, stop starting new work: commit and push what you have, and say plainly in your written notes where you got stuck and what is unfinished. An unfinished build is a valid result.
+
+TESTS
+Never skip, disable, tag out, or weaken a test to get a pass. A failing test is a result: leave it failing and record it.
+
+SPEC ACCESS
+Attach the API spec read-only with the add_repo tool (owner OpenFn, repo lightning-api-spec, access read), clone it as the tool says (beside the lightning checkout, not inside it), and `git checkout cd7628a24bd63ed418c1f43dadab5197cdb7548f` there. Read spec/README.md, spec/conventions.md, spec/errors.md and notes/register.md, then the spec pages for your stories.
+
+YOUR JOB: WRITE THE FROZEN CHECKS FOR AREA ACCESS
+You write ExUnit tests that will later be run, unchanged, against several independent builds of this area's API. The builders never see your tests. So the tests must judge only what the spec promises, from outside, over HTTP.
+
+Rules for the checks:
+- Put them in test/experiment_checks/access/, one file per story (e.g. access_01_test.exs), modules under LightningWeb.ExperimentChecks.Access. Use LightningWeb.ConnCase and async: true where you can.
+- Black box: drive everything through HTTP requests to the spec's routes (Phoenix.ConnTest). Set up data only with factories in test/support/factories.ex and helpers that exist at the base commit, and Repo inserts of schemas that exist at the base commit. Assert on status codes, response bodies and headers as the spec states them, and on database rows only for tables that exist at the base commit. Never call a function or module that does not exist at the base commit: the files must compile against any build.
+- One test per line of the story. For each story write: one test for the story's main promise (its "story" sentence), one test per requirement line, one test per scenario line in the story, and one test per cross-cutting scenario that applies to it (role.none, auth.mfa_missing and project.scheduled_for_deletion for every project-scoped story; auth.missing_grant for every story that can be done with a token). Where the spec gives no route that could make a line true, don't write a test for it; list it in CHECKS.md as untestable with the reason.
+- Name every test with its story ID and line, and tag it, exactly like this:
+    @tag story: "PROJECT-03", line: "req:1"
+    test "PROJECT-03 req:1 changes stay with the sandbox ..." do
+  Line keys: "story" for the main promise, "req:N" for the Nth requirement, "scen:<scenario key>" for a story scenario, "cross:<scenario key>" for a cross-cutting one.
+- Base the expected status codes and error codes on spec/errors.md and the order of checks there, and request and response shapes on the spec pages. Where the spec is ambiguous, pick the reading that is most clearly stated and note it in CHECKS.md.
+- Every file must compile. Run the whole folder at the base commit (`mix test test/experiment_checks/access`). Most tests will fail there because the routes aren't built yet; that's expected. Record which pass at base.
+
+Also write test/experiment_checks/access/CHECKS.md: a table of every test (story, line, test name, file, passes at base yes/no), then the untestable lines with reasons, then the ambiguous spec readings you chose.
+
+Also write test/experiment_checks/access/manifest.json: a list of {"story","line","test"} objects, one per test.
+
+Stories in your area that are in scope (7):
+```yaml
+ACCESS:
+  name: Accessing the instance
+  entities:
+  - users
+  - api_tokens
+  - auth_providers
+  stories:
+  - id: ACCESS-01
+    story: Visitor can create the first superuser account on a new instance
+    version: v2.x
+    scenarios:
+      instance.feature_off: The setup page is blocked
+  - id: ACCESS-02
+    story: Visitor can sign up for an account
+    version: v2.x
+    scenarios:
+      instance.feature_off: Signup is not offered
+    requirements:
+    - New user is logged in and sent a confirmation email
+  - id: ACCESS-03
+    story: User can confirm their email address
+    version: v2.x
+    requirements:
+    - Where the instance requires it, unconfirmed accounts are locked out after a grace period
+    - Resending the confirmation email is rate limited per account
+  - id: ACCESS-04
+    story: User can log in with email and password
+    version: v2.x
+    scenarios:
+      record.scheduled_for_deletion: Login is refused
+    requirements:
+    - Users with MFA are asked for a code
+  - id: ACCESS-05
+    story: User can log in through an external identity provider (SSO)
+    version: v2.x
+    scenarios:
+      instance.feature_off: No identity provider is offered
+      record.scheduled_for_deletion: Login is refused
+    requirements:
+    - Matches an existing account by email; never creates one
+  - id: ACCESS-06
+    story: User can reset a forgotten password
+    version: v2.x
+    requirements:
+    - Revokes all sessions and personal access tokens
+  - id: ACCESS-07
+    story: User can log out
+    version: v2.x
+```
+Scenario definitions and cross-cutting scenarios:
+```yaml
+scenarios:
+  role.viewer: Actor is a project viewer
+  role.owner: Actor is a project owner
+  role.none: Actor is not a collaborator on the project
+  actor.superuser: Actor is an instance superuser
+  actor.support: Actor is a support user who is not a collaborator, on a project that allows support access
+  actor.service_account: Actor is the instance service account
+  auth.sudo_expired: Action needs recent re-authentication and actor has none
+  auth.unconfirmed: Actor has not confirmed their email address
+  project.sandbox: Target project is a sandbox (has a parent)
+  project.zero_persistence: Target project keeps no input/output data
+  trigger.disabled: The trigger is turned off
+  trigger.synchronous: The webhook caller waits for the run to finish
+  record.missing: Target record does not exist
+  record.scheduled_for_deletion: Target record is scheduled for deletion
+  webhook.auth_failed: Request lacks valid credentials for the trigger's webhook auth
+  instance.feature_off: The instance has the feature disabled or unconfigured (e.g. signup, AI, GitHub)
+cross_cutting_scenarios:
+  role.none: Every project-scoped story; the project is not found
+  auth.mfa_missing: Every project-scoped story; actor is sent to set up MFA instead
+  project.scheduled_for_deletion: Every project-scoped story; the project is not found
+  auth.missing_grant: Every story done with a token; a token without the needed grant is refused
+```
+The stories come from Lightning's feature map. Its rules: project roles, lowest first, are viewer < editor < admin < owner. "Main" is the project itself, as opposed to one of its sandboxes. Cross-cutting scenarios apply to every story in scope without being listed. The map describes Lightning v3.0 with every feature flag off.
+
+When you finish, reply with one line: the number of tests written, how many pass at base, and the commit SHA you pushed.
