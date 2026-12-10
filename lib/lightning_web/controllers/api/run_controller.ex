@@ -311,8 +311,12 @@ defmodule LightningWeb.API.RunController do
     end
   end
 
-  defp retry_step(_run, %{"step_id" => _not_a_string}),
-    do: Errors.refuse([Errors.entry(@step_pointer, {"is invalid", code: :type})])
+  defp retry_step(_run, %{"step_id" => not_a_string})
+       when not is_nil(not_a_string),
+       do:
+         Errors.refuse([
+           Errors.entry(@step_pointer, {"is invalid", code: :type})
+         ])
 
   defp retry_step(_run, _attributes),
     do:
