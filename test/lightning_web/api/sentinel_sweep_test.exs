@@ -358,9 +358,12 @@ defmodule LightningWeb.API.SentinelSweepTest do
 
   # Only the service account may read every credential, and nobody may delete
   # every one, so a person hears 403 for any id there. A `PUT` may create, so a
-  # malformed id there stays 400.
+  # malformed id there stays 400. v3's `PATCH` only edits, so it is refused like
+  # a read.
   defp unseen_credential?(%{verb: verb, path: path}),
-    do: path == "/api/credentials/:id" and verb in [:get, :delete]
+    do:
+      (path == "/api/credentials/:id" and verb in [:get, :delete]) or
+        (path == "/api/v3/credentials/:id" and verb == :patch)
 
   # Provisioning takes the project to replace from an `id` in the query, which
   # the sweep plants, so its path has no real id to find either.

@@ -239,6 +239,8 @@ defmodule LightningWeb.Router do
 
     delete "/projects/:project_id/members/:id", API.MembershipController, :delete
 
+    patch "/credentials/:id", API.CredentialController, :edit
+
     get "/me", API.MeController, :show
     get "/me/memberships", API.MeController, :memberships
     get "/me/tokens", API.MeController, :tokens

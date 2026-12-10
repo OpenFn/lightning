@@ -208,6 +208,7 @@ The service account must send `project_id` to list credentials at
 | `PUT`    | `/api/credentials/:id`                  | Creates or replaces a credential                       | `credentials:write`             |
 | `POST`   | `/api/credentials`                      | Creates a credential you own                           | Not open to the service account |
 | `DELETE` | `/api/credentials/:id`                  | Deletes a credential you own                           | Not open to the service account |
+| `PATCH`  | `/api/v3/credentials/:id`               | Edits a credential's name or body, for its owner       | `credentials:write`             |
 
 ### Workflows and runs
 

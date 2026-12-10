@@ -38,6 +38,10 @@ defmodule LightningWeb.API.CredentialController do
 
   action_fallback FallbackController
 
+  # First, so every answer from this controller, refusals too, has the
+  # version's view.
+  plug LightningWeb.API.Version, v3: LightningWeb.API.V3.CredentialJSON
+
   # Both index routes need the `credentials:write` grant, and that is all this
   # plug checks.
   plug AuthorizeAction,
@@ -50,7 +54,7 @@ defmodule LightningWeb.API.CredentialController do
 
   plug AuthorizeAction,
        {:credentials, :edit_credential}
-       when action in [:show, :update]
+       when action in [:show, :update, :edit]
 
   plug AuthorizeAction,
        {:credentials, :delete_credential}
@@ -242,6 +246,86 @@ defmodule LightningWeb.API.CredentialController do
       end
     end
   end
+
+  @doc """
+  Edits a credential's name or its body, for its owner and the service
+  account. Only `/api/v3` routes to it.
+
+  Takes `{"data": {"type": "credentials", "attributes": {"name", "body"}}}`;
+  either may be left out, and what is left out stays as it is. `body` replaces
+  the credential's `main` body whole. The schema, owner and project links don't
+  change here. A superuser who doesn't own the credential is refused 403 like
+  anyone else who doesn't, and a credential scheduled for deletion answers 409
+  `scheduled_for_deletion` to a caller who may edit it.
+  """
+  @spec edit(Plug.Conn.t(), map()) :: Plug.Conn.t() | {:error, term()}
+  def edit(conn, _params) do
+    {_location, id} = param = Request.param(conn, "id")
+
+    with {:ok, credential} <-
+           Target.record(
+             conn.assigns.scope,
+             param,
+             {:credentials, :edit_credential},
+             &fetch_credential/1
+           ),
+         {:ok, body} <-
+           Request.document(conn, "credentials",
+             id: id,
+             attributes: [:name, :body]
+           ),
+         :ok <- Errors.refuse(body.entries ++ edit_body_entries(body)) do
+      attributes = body.attributes
+
+      links =
+        Enum.map(
+          credential.project_credentials,
+          &%{"id" => &1.id, "project_id" => &1.project_id}
+        )
+
+      params =
+        %{"project_credentials" => links}
+        |> put_present("name", attributes)
+        |> then(fn params ->
+          case attributes do
+            %{"body" => main} ->
+              Map.put(params, "credential_bodies", [
+                %{"name" => "main", "body" => main}
+              ])
+
+            _no_body ->
+              params
+          end
+        end)
+
+      case Credentials.update_credential(
+             credential,
+             params,
+             conn.assigns.current_resource
+           ) do
+        {:ok, credential} ->
+          render_credential(conn, credential)
+
+        {:error, %Ecto.Changeset{} = changeset} ->
+          {:error, Errors.problem(changeset, %{}, under: body.attributes_under)}
+
+        error ->
+          error
+      end
+    end
+  end
+
+  defp put_present(params, key, attributes) do
+    case Map.fetch(attributes, key) do
+      {:ok, value} -> Map.put(params, key, value)
+      :error -> params
+    end
+  end
+
+  defp edit_body_entries(%{attributes: %{"body" => main}}) when not is_map(main),
+    do: [Errors.entry([:data, :attributes, :body], {"is invalid", code: :type})]
+
+  defp edit_body_entries(_body), do: []
 
   # A replace that leaves out the schema keeps the credential's.
   defp schema(%{"schema" => schema}, _target), do: schema
