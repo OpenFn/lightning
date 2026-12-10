@@ -913,6 +913,40 @@ defmodule ResolverTest do
                Resolver.resolve_credential(run, other_credential.id)
     end
 
+    test "a run in a sandbox uses the credential's values for the sandbox's environment",
+         %{user: user, project: parent} do
+      sandbox =
+        insert(:project,
+          parent: parent,
+          env: "staging",
+          project_users: [%{user: user}]
+        )
+
+      credential =
+        insert(:credential, user: user)
+        |> with_body(%{name: "main", body: %{"key" => "main"}})
+        |> with_body(%{name: "staging", body: %{"key" => "staging"}})
+
+      %{jobs: [job]} =
+        workflow =
+        build(:workflow, project: sandbox)
+        |> with_job(%{
+          project_credential: %{credential: credential, project: sandbox}
+        })
+        |> insert()
+
+      %{runs: [run]} =
+        insert(:workorder, workflow: workflow)
+        |> with_run(%{
+          snapshot: snapshot_of(workflow),
+          dataclip: insert(:dataclip),
+          starting_job: job
+        })
+
+      assert {:ok, resolved} = Resolver.resolve_credential(run, credential.id)
+      assert resolved.body == %{"key" => "staging"}
+    end
+
     test "logs environment_mismatch at warning level when credential lacks the project environment body",
          %{user: user} do
       project =
