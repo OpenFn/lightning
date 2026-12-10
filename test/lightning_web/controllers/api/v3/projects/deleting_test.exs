@@ -4,7 +4,6 @@ defmodule LightningWeb.API.V3.Projects.DeletingTest do
   import Lightning.Factories
   import LightningWeb.API.ProblemHelpers
   import LightningWeb.ApiProjectsHelpers
-  import Swoosh.TestAssertions
 
   alias Lightning.Projects
   alias Lightning.Projects.Project
@@ -50,12 +49,19 @@ defmodule LightningWeb.API.V3.Projects.DeletingTest do
       assert body["data"]["id"] == project.id
       refute Repo.get!(Trigger, trigger.id).enabled
 
-      for user <- [owner, editor] do
-        assert_email_sent(
-          subject: "Project scheduled for deletion",
-          to: [Swoosh.Email.Recipient.format(user)]
-        )
-      end
+      sent =
+        for _user <- [owner, editor] do
+          assert_received {:email,
+                           %{subject: "Project scheduled for deletion"} = email}
+
+          email.to
+        end
+
+      assert Enum.sort(sent) ==
+               Enum.sort(
+                 for user <- [owner, editor],
+                     do: [Swoosh.Email.Recipient.format(user)]
+               )
 
       conn =
         build_conn()
