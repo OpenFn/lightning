@@ -135,11 +135,13 @@ defmodule Lightning.AiAssistant.Conversations do
   @spec get_session_for_project(Ecto.UUID.t(), Ecto.UUID.t()) ::
           {:ok, ChatSession.t()} | {:error, :not_found}
   def get_session_for_project(project_id, id) do
-    with {:ok, ^project_id} <- get_project_id(id) do
-      {:ok, session} = AiAssistant.get_session(id)
-      {:ok, %{session | message_count: length(session.messages)}}
-    else
-      _other -> {:error, :not_found}
+    case get_project_id(id) do
+      {:ok, ^project_id} ->
+        {:ok, session} = AiAssistant.get_session(id)
+        {:ok, %{session | message_count: length(session.messages)}}
+
+      _other ->
+        {:error, :not_found}
     end
   end
 
