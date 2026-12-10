@@ -126,6 +126,51 @@ defmodule LightningWeb.API.JobController do
     end
   end
 
+  @doc """
+  Where to read the documentation of a job's adaptor, at the version the job
+  uses: the adaptor's docs page, its source and its npm package. Lightning
+  doesn't host adaptor docs itself; the app reads them from npm in the
+  browser.
+
+  ## Examples
+
+      GET /api/projects/a1b2c3d4-.../jobs/a1b2c3d4-.../adaptor_docs
+  """
+  @spec adaptor_docs(Plug.Conn.t(), map()) :: Plug.Conn.t() | {:error, term()}
+  def adaptor_docs(conn, _params) do
+    with {:ok, job} <-
+           Target.in_project(
+             conn.assigns.scope,
+             Request.param(conn, "project_id"),
+             {:project_users, :access_project},
+             Request.param(conn, "job_id"),
+             &Jobs.get_job_for_project/2
+           ) do
+      json(conn, %{adaptor: adaptor_links(job.adaptor)})
+    end
+  end
+
+  defp adaptor_links(specifier) do
+    {package, version} =
+      case Regex.run(~r/^(@?[^@]+)(?:@(.+))?$/, specifier || "") do
+        [_all, package, version] -> {package, version}
+        [_all, package] -> {package, "latest"}
+        nil -> {specifier, "latest"}
+      end
+
+    short = package |> String.replace_prefix("@openfn/language-", "")
+
+    %{
+      specifier: specifier,
+      package: package,
+      version: version,
+      docs_url: "https://docs.openfn.org/adaptors/packages/#{short}-docs",
+      source_url:
+        "https://github.com/OpenFn/adaptors/tree/#{URI.encode_www_form(package <> "@" <> version)}/packages/#{short}/src",
+      package_url: "https://www.npmjs.com/package/#{package}/v/#{version}"
+    }
+  end
+
   defp list(project_or_scope, conn, params, filters) do
     page = Jobs.paginate_jobs_for(project_or_scope, Filters.page(params))
 

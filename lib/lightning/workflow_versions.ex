@@ -468,4 +468,16 @@ defmodule Lightning.WorkflowVersions do
 
   defp common_prefix_len(a, b),
     do: Enum.zip(a, b) |> Enum.take_while(fn {x, y} -> x == y end) |> length()
+
+  @doc """
+  A page of the workflow's recorded versions, newest first.
+  """
+  @spec paginate_for(Workflow.t(), keyword()) :: Scrivener.Page.t()
+  def paginate_for(%Workflow{id: id}, page) do
+    from(v in WorkflowVersion,
+      where: v.workflow_id == ^id,
+      order_by: [desc: v.inserted_at, desc: v.id]
+    )
+    |> Repo.paginate(page)
+  end
 end

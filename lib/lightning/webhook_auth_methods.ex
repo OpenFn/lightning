@@ -818,4 +818,128 @@ defmodule Lightning.WebhookAuthMethods do
       auth_method
     end
   end
+
+  @doc """
+  A page of the project's webhook auth methods, ordered by name, leaving out
+  those scheduled for deletion, with their triggers loaded.
+  """
+  @spec paginate_for_project(Project.t(), keyword()) :: Scrivener.Page.t()
+  def paginate_for_project(%Project{id: project_id}, page) do
+    WebhookAuthMethod
+    |> where(project_id: ^project_id)
+    |> where([wam], is_nil(wam.scheduled_deletion))
+    |> order_by([wam], asc: wam.name, asc: wam.id)
+    |> preload(:triggers)
+    |> Repo.paginate(page)
+  end
+
+  @doc """
+  The project's webhook auth method with this id, triggers loaded, or
+  `{:error, :not_found}`. One scheduled for deletion answers
+  `{:error, :scheduled_for_deletion}`.
+  """
+  @spec fetch_for_project(Project.t(), Ecto.UUID.t()) ::
+          {:ok, WebhookAuthMethod.t()}
+          | {:error, :not_found | :scheduled_for_deletion}
+  def fetch_for_project(%Project{} = project, id) do
+    case find_for_project(project, id, include: [:triggers]) do
+      nil -> {:error, :not_found}
+      %{scheduled_deletion: nil} = method -> {:ok, method}
+      _scheduled -> {:error, :scheduled_for_deletion}
+    end
+  end
+
+  @doc """
+  Creates the method under `id` in the project, or replaces the one there.
+  On create, `auth_type`, `username` and `password` are read and an `api`
+  method gets a generated key; on replace only `name` and, for `basic`,
+  `password`. An id held by another project's method is
+  `{:error, :id_taken}`.
+  """
+  @spec put_auth_method(Project.t(), Ecto.UUID.t(), map(), actor: User.t()) ::
+          {:ok, :created | :updated, WebhookAuthMethod.t()}
+          | {:error, Ecto.Changeset.t() | :id_taken | :scheduled_for_deletion}
+  def put_auth_method(%Project{} = project, id, attrs, actor: %User{} = user) do
+    case Repo.get(WebhookAuthMethod, id) do
+      nil ->
+        attrs =
+          attrs
+          |> Map.take(["name", "auth_type", "username", "password"])
+          |> Map.put("project_id", project.id)
+
+        changeset =
+          WebhookAuthMethod.changeset(%WebhookAuthMethod{id: id}, attrs)
+
+        Multi.new()
+        |> Multi.insert(:auth_method, changeset)
+        |> Multi.insert(:audit, fn %{auth_method: auth_method} ->
+          WebhookAuthMethodAudit.event(
+            "created",
+            auth_method.id,
+            user,
+            changeset
+          )
+        end)
+        |> Repo.transaction()
+        |> case do
+          {:ok, %{auth_method: method}} ->
+            {:ok, :created, Repo.preload(method, :triggers)}
+
+          {:error, :auth_method, changeset, _changes} ->
+            {:error, changeset}
+        end
+
+      %WebhookAuthMethod{project_id: project_id}
+      when project_id != project.id ->
+        {:error, :id_taken}
+
+      %WebhookAuthMethod{scheduled_deletion: %DateTime{}} ->
+        {:error, :scheduled_for_deletion}
+
+      method ->
+        attrs = Map.take(attrs, ["name", "password"])
+
+        if WebhookAuthMethod.update_changeset(method, attrs).changes == %{} and
+             WebhookAuthMethod.update_changeset(method, attrs).valid? do
+          {:ok, :updated, Repo.preload(method, :triggers)}
+        else
+          with {:ok, method} <- update_auth_method(method, attrs, actor: user),
+               do: {:ok, :updated, Repo.preload(method, :triggers, force: true)}
+        end
+    end
+  end
+
+  @doc """
+  The methods among `ids` that belong to the project and aren't scheduled for
+  deletion. A sandbox's methods are its parent's.
+  """
+  @spec list_by_ids_for_project(Project.t(), [Ecto.UUID.t()]) ::
+          [WebhookAuthMethod.t()]
+  def list_by_ids_for_project(%Project{} = project, ids) do
+    project_id = methods_owner_id(project)
+
+    WebhookAuthMethod
+    |> where([wam], wam.id in ^ids and wam.project_id == ^project_id)
+    |> where([wam], is_nil(wam.scheduled_deletion))
+    |> Repo.all()
+  end
+
+  @doc """
+  The id of the project whose webhook auth methods `project` uses: its own,
+  or for a sandbox, its root parent's.
+  """
+  @spec methods_owner_id(Project.t()) :: Ecto.UUID.t()
+  def methods_owner_id(%Project{parent_id: nil, id: id}), do: id
+
+  def methods_owner_id(%Project{parent_id: parent_id}),
+    do: Project |> Repo.get!(parent_id) |> methods_owner_id()
+
+  @doc """
+  The project whose webhook auth methods `project` uses.
+  """
+  @spec methods_owner(Project.t()) :: Project.t()
+  def methods_owner(%Project{parent_id: nil} = project), do: project
+
+  def methods_owner(%Project{} = project),
+    do: Repo.get!(Project, methods_owner_id(project))
 end

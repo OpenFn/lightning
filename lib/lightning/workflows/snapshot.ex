@@ -371,4 +371,30 @@ defmodule Lightning.Workflows.Snapshot do
   defp child_attrs(child, fields) do
     child |> Map.from_struct() |> Map.take(fields)
   end
+
+  @doc """
+  A page of the workflow's snapshots, newest first.
+  """
+  @spec paginate_for(Workflow.t(), keyword()) :: Scrivener.Page.t()
+  def paginate_for(%Workflow{} = workflow, page) do
+    from(s in __MODULE__,
+      where: s.workflow_id == ^workflow.id,
+      order_by: [desc: s.lock_version, desc: s.inserted_at]
+    )
+    |> Repo.paginate(page)
+  end
+
+  @doc """
+  The workflow's snapshot with this id, or `{:error, :not_found}`, also for
+  an id that isn't a UUID or names another workflow's snapshot.
+  """
+  @spec fetch_for(Workflow.t(), term()) :: {:ok, t()} | {:error, :not_found}
+  def fetch_for(%Workflow{} = workflow, id) do
+    if Lightning.Validators.valid_uuid?(id) do
+      from(s in __MODULE__, where: s.id == ^id and s.workflow_id == ^workflow.id)
+      |> Repo.fetch_one()
+    else
+      {:error, :not_found}
+    end
+  end
 end

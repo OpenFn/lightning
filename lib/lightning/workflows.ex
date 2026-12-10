@@ -1064,6 +1064,87 @@ defmodule Lightning.Workflows do
   end
 
   @doc """
+  The params to create a copy of `workflow` (jobs, triggers and edges loaded),
+  in the shape `POST /api/projects/:project_id/workflows` takes: each job and
+  trigger keeps its id as the client id that edges and the cron cursor name,
+  for the caller to replace with new UUIDs. Triggers come over disabled and
+  without a custom path, so the copy neither fires nor takes the original's
+  URL. With no `name`, the copy is named after the original with the first
+  free `(copy)` suffix in its project.
+  """
+  @spec copy_params(Workflow.t(), String.t() | nil) :: map()
+  def copy_params(%Workflow{} = workflow, name) do
+    %{
+      "name" => name || available_copy_name(workflow),
+      "concurrency" => workflow.concurrency,
+      "enable_job_logs" => workflow.enable_job_logs,
+      "jobs" =>
+        Enum.map(workflow.jobs, fn job ->
+          %{
+            "id" => job.id,
+            "name" => job.name,
+            "body" => job.body,
+            "adaptor" => job.adaptor,
+            "project_credential_id" => job.project_credential_id,
+            "keychain_credential_id" => job.keychain_credential_id
+          }
+        end),
+      "triggers" =>
+        Enum.map(workflow.triggers, fn trigger ->
+          %{
+            "id" => trigger.id,
+            "type" => to_string(trigger.type),
+            "enabled" => false,
+            "comment" => trigger.comment,
+            "cron_expression" => trigger.cron_expression,
+            "cron_cursor_job_id" => trigger.cron_cursor_job_id,
+            "webhook_reply" =>
+              trigger.webhook_reply && to_string(trigger.webhook_reply),
+            "webhook_response_config" =>
+              trigger.webhook_response_config &&
+                Map.take(trigger.webhook_response_config, [
+                  :success_code,
+                  :error_code
+                ])
+          }
+        end),
+      "edges" =>
+        Enum.map(workflow.edges, fn edge ->
+          %{
+            "source_job_id" => edge.source_job_id,
+            "source_trigger_id" => edge.source_trigger_id,
+            "target_job_id" => edge.target_job_id,
+            "condition_type" => to_string(edge.condition_type),
+            "condition_expression" => edge.condition_expression,
+            "condition_label" => edge.condition_label,
+            "enabled" => edge.enabled
+          }
+        end)
+    }
+  end
+
+  defp available_copy_name(%Workflow{name: name, project_id: project_id}) do
+    trimmed = trim_to_fit_suffix(name)
+    base = "#{trimmed} (copy)"
+
+    existing =
+      from(w in Workflow,
+        where:
+          w.project_id == ^project_id and like(w.name, ^"#{trimmed} (copy%"),
+        select: w.name
+      )
+      |> Repo.all()
+      |> MapSet.new()
+
+    Stream.iterate(1, &(&1 + 1))
+    |> Stream.map(fn
+      1 -> base
+      n -> "#{trimmed} (copy #{n})"
+    end)
+    |> Enum.find(&(not MapSet.member?(existing, &1)))
+  end
+
+  @doc """
   Computes the `name_del`-style name a workflow should take when it is soft
   deleted, so it frees up its original name for reuse within the project.
 

@@ -72,9 +72,25 @@ defmodule Lightning.Workflows.WebhookAuthMethod do
   end
 
   def update_changeset(struct, params) do
-    struct
-    |> cast(params, [:name])
-    |> validate_required([:name])
+    changeset =
+      struct
+      |> cast(params, [:name])
+      |> validate_required([:name])
+      |> unique_constraint(
+        :name,
+        name: "webhook_auth_methods_name_project_id_index",
+        message: "must be unique within the project"
+      )
+
+    # A basic method's password can be replaced; leaving it out keeps it.
+    if struct.auth_type == :basic do
+      changeset
+      |> cast(params, [:password])
+      |> validate_required([:password], message: "can't be blank")
+      |> validate_length(:password, min: 8, max: 72)
+    else
+      changeset
+    end
   end
 
   defp validate_auth_fields(changeset) do

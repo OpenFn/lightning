@@ -161,4 +161,67 @@ defmodule Lightning.WorkflowTemplates do
   def list_workflow_templates(%Workflow{} = workflow) do
     Repo.all(from t in WorkflowTemplate, where: t.workflow_id == ^workflow.id)
   end
+
+  @doc """
+  A page of templates, ordered by name. `q` matches name or description,
+  case-insensitively; `tags` keeps templates carrying every tag given.
+  """
+  @spec paginate_templates(keyword(), keyword()) :: Scrivener.Page.t()
+  def paginate_templates(filters, page) do
+    WorkflowTemplate
+    |> filter_q(filters[:q])
+    |> filter_tags(filters[:tags])
+    |> order_by([t], asc: t.name, asc: t.id)
+    |> Repo.paginate(page)
+  end
+
+  defp filter_q(query, q) when is_binary(q) and q != "" do
+    like = "%" <> String.replace(q, ~r/[\\%_]/, &("\\" <> &1)) <> "%"
+    where(query, [t], ilike(t.name, ^like) or ilike(t.description, ^like))
+  end
+
+  defp filter_q(query, _q), do: query
+
+  defp filter_tags(query, [_ | _] = tags),
+    do: where(query, [t], fragment("? @> ?", t.tags, ^tags))
+
+  defp filter_tags(query, _tags), do: query
+
+  @doc """
+  Publishes `workflow` as it is now as its template, creating it or replacing
+  the one it has. Answers whether it created or updated.
+  """
+  @spec publish(Workflow.t(), map()) ::
+          {:ok, :created | :updated, WorkflowTemplate.t()}
+          | {:error, Ecto.Changeset.t()}
+  def publish(%Workflow{} = workflow, attrs) do
+    workflow = Repo.preload(workflow, [:jobs, :triggers, :edges])
+    {:ok, code} = Lightning.Workflows.YamlFormat.V2.serialize_workflow(workflow)
+
+    attrs =
+      attrs
+      |> Map.take(["name", "description", "tags"])
+      |> Map.merge(%{
+        "code" => code,
+        "positions" => workflow.positions,
+        "workflow_id" => workflow.id
+      })
+      |> Map.update("tags", [], &(&1 || []))
+
+    case get_template_by_workflow_id(workflow.id) do
+      nil ->
+        with {:ok, template} <-
+               %WorkflowTemplate{}
+               |> WorkflowTemplate.changeset(attrs)
+               |> Repo.insert(),
+             do: {:ok, :created, template}
+
+      template ->
+        with {:ok, template} <-
+               template
+               |> WorkflowTemplate.changeset(attrs)
+               |> Repo.update(),
+             do: {:ok, :updated, template}
+    end
+  end
 end
