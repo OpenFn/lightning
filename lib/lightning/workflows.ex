@@ -932,7 +932,7 @@ defmodule Lightning.Workflows do
       | entries:
           Repo.preload(
             page.entries,
-            workflow_preloads(Keyword.get(opts, :include, []))
+            workflow_preloads(Keyword.get(opts, :include, []) -- [:stats])
           )
     }
   end

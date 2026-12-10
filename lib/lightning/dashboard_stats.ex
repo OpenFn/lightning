@@ -218,6 +218,27 @@ defmodule Lightning.DashboardStats do
   end
 
   @doc """
+  Stats for `workflows` keyed by workflow id, and the project's metric cards
+  summed across every workflow of `project_id` that isn't marked deleted, not
+  only the ones given. Both cover the last #{@days_back} days.
+  """
+  def workflow_list_stats(project_id, workflows) do
+    by_id =
+      workflows
+      |> get_workflows_stats()
+      |> Map.new(&{&1.workflow.id, &1})
+
+    all =
+      from(w in Workflow,
+        where: w.project_id == ^project_id and is_nil(w.deleted_at)
+      )
+      |> Repo.all()
+      |> get_workflows_stats()
+
+    %{workflows: by_id, project: aggregate_project_metrics(all)}
+  end
+
+  @doc """
   Start of the window every dashboard figure is bound to.
 
   The history links in `LightningWeb.WorkflowLive.DashboardComponents` use it

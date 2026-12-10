@@ -83,6 +83,7 @@ defmodule LightningWeb.API.WorkflowsController do
   use LightningWeb, :controller
 
   alias Ecto.Changeset
+  alias Lightning.DashboardStats
   alias Lightning.Workflows
   alias Lightning.Workflows.GraphRules
   alias Lightning.Workflows.Presence
@@ -140,12 +141,16 @@ defmodule LightningWeb.API.WorkflowsController do
            conn
            |> Filters.workflows()
            |> Errors.refuse_parameters() do
+      page =
+        Workflows.paginate_project_workflows(project.id, page, include: include)
+
       render(conn, "index.json",
-        page:
-          Workflows.paginate_project_workflows(project.id, page,
-            include: include
-          ),
+        page: page,
         include: include,
+        stats:
+          if(:stats in include,
+            do: DashboardStats.workflow_list_stats(project.id, page.entries)
+          ),
         filters: filters,
         conn: conn
       )

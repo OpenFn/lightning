@@ -25,18 +25,19 @@ defmodule LightningWeb.API.V3.WorkflowJSON do
 
   # Included through the workflow's jobs; the workflow has no relationship of
   # these names.
-  @nested [:"jobs.project_credential", :"jobs.keychain_credential"]
+  # `stats` is no relationship at all; see `with_stats/2`.
+  @nested [:"jobs.project_credential", :"jobs.keychain_credential", :stats]
 
   @fields ~w(name lock_version concurrency enable_job_logs positions state inserted_at updated_at)a
 
-  def render("index.json", %{
-        page: page,
-        include: include,
-        filters: filters,
-        conn: conn
-      }) do
+  def render(
+        "index.json",
+        %{page: page, include: include, filters: filters, conn: conn} = assigns
+      ) do
+    stats = Map.get(assigns, :stats)
+
     %{
-      data: Enum.map(page.entries, &workflow(&1, include)),
+      data: Enum.map(page.entries, &with_stats(workflow(&1, include), stats)),
       included:
         included(
           for workflow <- page.entries,
@@ -45,9 +46,41 @@ defmodule LightningWeb.API.V3.WorkflowJSON do
               records != :not_loaded,
               do: records
         ),
-      meta: page_meta(page),
+      meta: page |> page_meta() |> with_project_stats(stats),
       links: pagination_links(conn, page, filters)
     }
+  end
+
+  # `include=stats`: each workflow's figures go in its resource `meta`, and the
+  # project's metric cards, summed across all its workflows rather than the
+  # page, in the document's `meta`. They are figures, not records, so they are
+  # neither a relationship nor in `included`.
+  defp with_stats(resource, nil), do: resource
+
+  defp with_stats(%{id: id} = resource, %{workflows: by_id}) do
+    stats = Map.fetch!(by_id, id)
+
+    Map.put(resource, :meta, %{
+      stats: %{
+        last_work_order: stats.last_workorder,
+        last_failed_work_order: stats.last_failed_workorder,
+        work_orders: stats.grouped_workorders_count,
+        work_orders_count: stats.workorders_count,
+        failed_work_orders_count: stats.failed_workorders_count,
+        runs: stats.grouped_runs_count,
+        step_count: stats.step_count,
+        step_success_rate: stats.step_success_rate
+      }
+    })
+  end
+
+  defp with_project_stats(meta, nil), do: meta
+
+  defp with_project_stats(meta, %{project: metrics}) do
+    Map.put(meta, :stats, %{
+      work_orders: metrics.work_order_metrics,
+      runs: metrics.run_metrics
+    })
   end
 
   @doc """
