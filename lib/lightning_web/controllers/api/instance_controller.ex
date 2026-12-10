@@ -18,7 +18,7 @@ defmodule LightningWeb.API.InstanceController do
 
   def show(conn, _params) do
     {session, conn} = SessionToken.read(conn)
-    github? = VersionControl.github_enabled?()
+    github? = !!VersionControl.github_enabled?()
 
     json(conn, %{
       data: %{
