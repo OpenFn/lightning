@@ -43,6 +43,10 @@ and this project adheres to
 
 ### Added
 
+- `DELETE /api/projects/:project_id/collections/:id` deletes a collection and
+  every item in it. Project owners and admins, superusers and the service
+  account with `collections:write` may call it, and each delete is recorded in
+  the audit trail.
 - `/api/v3`, beside `/api` (v2), which keeps its request and response shapes.
   Projects come first: `GET /api/v3/projects` and `GET /api/v3/projects/:id`
   answer as `/api` does, with links under `/api/v3`. `PUT /api/v3/projects/:id`
