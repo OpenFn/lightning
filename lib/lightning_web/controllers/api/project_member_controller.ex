@@ -165,8 +165,13 @@ defmodule LightningWeb.API.ProjectMemberController do
       {_, {:ok, project}} ->
         {:ok, project, %{add: false, change: true}}
 
-      {refused, _} ->
-        refused
+      # Neither: the refusal that says more wins, so a caller whom the
+      # change rule admits still hears 404 or 409 for the project.
+      {{:error, add_reason} = refused, {:error, change_reason} = other} ->
+        if add_reason in [:no_standing, :forbidden] and
+             change_reason not in [:no_standing, :forbidden],
+           do: other,
+           else: refused
     end
   end
 
