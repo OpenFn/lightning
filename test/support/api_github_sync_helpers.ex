@@ -21,8 +21,9 @@ defmodule LightningWeb.API.GithubSyncHelpers do
   """
 
   @doc """
-  Stubs GitHub so every call succeeds, and sends `{:github, method, path}` to
-  the test for each, `path` being the URL after `https://api.github.com/`.
+  Stubs GitHub so every call succeeds, and sends `{:github, method, path}` and
+  `{:github_body, path, body}` to the test for each, `path` being the URL after
+  `https://api.github.com/` and `body` the request body as sent.
 
   Options:
 
@@ -37,6 +38,7 @@ defmodule LightningWeb.API.GithubSyncHelpers do
     Mox.stub(Lightning.Tesla.Mock, :call, fn env, _opts ->
       path = String.replace_prefix(env.url, "https://api.github.com/", "")
       send(test, {:github, env.method, path})
+      send(test, {:github_body, path, env.body})
 
       if opts[:down] do
         {:ok, %Tesla.Env{status: 500, body: %{"message" => "down"}}}
