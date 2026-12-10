@@ -45,7 +45,11 @@ defmodule Lightning.AiAssistant.Sessions do
       left_join: jw in Workflow,
       on: jw.id == j.workflow_id,
       where: s.id == ^id and not s.is_deleted,
-      select: coalesce(s.project_id, coalesce(w.project_id, jw.project_id))
+      select:
+        type(
+          coalesce(s.project_id, coalesce(w.project_id, jw.project_id)),
+          Ecto.UUID
+        )
     )
     |> Repo.one()
     |> case do
@@ -95,15 +99,19 @@ defmodule Lightning.AiAssistant.Sessions do
       on: j.id == s.job_id,
       left_join: jw in Workflow,
       on: jw.id == j.workflow_id,
-      left_join: m in ChatMessage,
-      on: m.chat_session_id == s.id and m.status != :cancelled,
       where: not s.is_deleted,
       where:
         coalesce(s.project_id, coalesce(w.project_id, jw.project_id)) ==
-          ^project_id,
-      group_by: s.id,
+          type(^project_id, Ecto.UUID),
       order_by: [desc: s.updated_at, desc: s.id],
-      select: %{s | message_count: count(m.id)}
+      select: %{
+        s
+        | message_count:
+            fragment(
+              "(SELECT count(*) FROM ai_chat_messages m WHERE m.chat_session_id = ? AND m.status != 'cancelled')::integer",
+              s.id
+            )
+      }
     )
     |> filter_by(filter)
     |> Repo.paginate(page)
