@@ -154,6 +154,7 @@ defmodule LightningWeb.ExperimentChecks.Monitor.Monitor01Test do
 
     assert first["job_id"] == job.id
     assert first["step_name"] == job.name
+
     assert %{"count" => 1, "exit_reason" => "crash", "error_type" => "TypeError"} =
              second
   end
@@ -226,7 +227,10 @@ defmodule LightningWeb.ExperimentChecks.Monitor.Monitor01Test do
        %{conn: conn, viewer: viewer, project: project, workflow: workflow} do
     project
     |> Ecto.Changeset.change(
-      scheduled_deletion: DateTime.add(DateTime.utc_now(), 86_400, :second)
+      scheduled_deletion:
+        DateTime.utc_now()
+        |> DateTime.add(86_400, :second)
+        |> DateTime.truncate(:second)
     )
     |> Lightning.Repo.update!()
 

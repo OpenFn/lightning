@@ -115,7 +115,10 @@ defmodule LightningWeb.ExperimentChecks.Monitor.Monitor03Test do
        %{conn: conn, viewer: viewer, project: project, workflow: workflow} do
     project
     |> Ecto.Changeset.change(
-      scheduled_deletion: DateTime.add(DateTime.utc_now(), 86_400, :second)
+      scheduled_deletion:
+        DateTime.utc_now()
+        |> DateTime.add(86_400, :second)
+        |> DateTime.truncate(:second)
     )
     |> Lightning.Repo.update!()
 

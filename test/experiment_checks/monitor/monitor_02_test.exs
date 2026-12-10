@@ -27,7 +27,8 @@ defmodule LightningWeb.ExperimentChecks.Monitor.Monitor02Test do
 
   defp ago(days), do: DateTime.add(DateTime.utc_now(), -days * 86_400, :second)
 
-  defp iso(days), do: days |> ago() |> DateTime.truncate(:second) |> DateTime.to_iso8601()
+  defp iso(days),
+    do: days |> ago() |> DateTime.truncate(:second) |> DateTime.to_iso8601()
 
   defp run_at(workflow, state, days_ago, attrs \\ []) do
     at = ago(days_ago)
@@ -83,7 +84,14 @@ defmodule LightningWeb.ExperimentChecks.Monitor.Monitor02Test do
     assert ids(errors) == [bad.id]
     assert errors["meta"]["total_entries"] == 1
 
-    assert [%{"attributes" => %{"state" => "failed", "error_type" => "RuntimeError"}}] =
+    assert [
+             %{
+               "attributes" => %{
+                 "state" => "failed",
+                 "error_type" => "RuntimeError"
+               }
+             }
+           ] =
              errors["data"]
   end
 
@@ -151,7 +159,10 @@ defmodule LightningWeb.ExperimentChecks.Monitor.Monitor02Test do
 
     project
     |> Ecto.Changeset.change(
-      scheduled_deletion: DateTime.add(DateTime.utc_now(), 86_400, :second)
+      scheduled_deletion:
+        DateTime.utc_now()
+        |> DateTime.add(86_400, :second)
+        |> DateTime.truncate(:second)
     )
     |> Lightning.Repo.update!()
 
