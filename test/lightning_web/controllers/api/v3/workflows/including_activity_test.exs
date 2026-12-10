@@ -23,8 +23,8 @@ defmodule LightningWeb.API.V3.Workflows.IncludingActivityTest do
     }
   end
 
-  describe "listing with stats, last_run and last_work_order" do
-    test "puts each workflow's counts, newest run and latest work order in included",
+  describe "listing with stats and last_work_order" do
+    test "puts each workflow's counts and latest work order in included",
          context do
       %{busy: busy, idle: idle} = context
 
@@ -33,28 +33,19 @@ defmodule LightningWeb.API.V3.Workflows.IncludingActivityTest do
           inserted_at: ago(3, :hour)
         )
 
-      run =
-        run(context, work_order, :failed, ago(2, :hour),
-          started_at: ago(2, :hour),
-          finished_at: ago(1, :hour),
-          error_type: "RuntimeError"
-        )
-
       before = DateTime.utc_now()
-      response = list(context, "stats,last_run,last_work_order")
+      response = list(context, "stats,last_work_order")
       since = since(response, before)
 
       assert response["data"] |> Enum.map(& &1["relationships"]) == [
                %{
                  "project" => to_one("projects", context.project),
                  "stats" => to_one("workflow-stats", busy),
-                 "last_run" => to_one("runs", run),
                  "last_work_order" => to_one("work-orders", work_order)
                },
                %{
                  "project" => to_one("projects", context.project),
                  "stats" => to_one("workflow-stats", idle),
-                 "last_run" => %{"data" => nil},
                  "last_work_order" => %{"data" => nil}
                }
              ]
@@ -67,18 +58,6 @@ defmodule LightningWeb.API.V3.Workflows.IncludingActivityTest do
                    "work_orders_count" => 1,
                    "failed_work_orders_count" => 1,
                    "since" => since
-                 }
-               },
-               %{
-                 "type" => "runs",
-                 "id" => run.id,
-                 "attributes" => %{
-                   "state" => "failed",
-                   "started_at" => iso(run.started_at),
-                   "finished_at" => iso(run.finished_at),
-                   "priority" => "normal",
-                   "error_type" => "RuntimeError",
-                   "inserted_at" => iso(run.inserted_at)
                  }
                },
                %{
@@ -101,19 +80,17 @@ defmodule LightningWeb.API.V3.Workflows.IncludingActivityTest do
                }
              ]
 
-      assert response["links"]["self"] =~
-               "include=stats%2Clast_run%2Clast_work_order"
+      assert response["links"]["self"] =~ "include=stats%2Clast_work_order"
     end
 
     test "each comes alone, and none comes unless asked for", context do
-      run(context, work_order(context, context.busy, :success, ago(1, :hour)))
+      work_order(context, context.busy, :success, ago(1, :hour))
 
       for {include, names, types} <- [
             {nil, ["project"], []},
             {"triggers", ["project", "triggers"], ["triggers", "triggers"]},
             {"stats", ["project", "stats"],
              ["workflow-stats", "workflow-stats"]},
-            {"last_run", ["last_run", "project"], ["runs"]},
             {"last_work_order", ["last_work_order", "project"], ["work-orders"]}
           ] do
         response = list(context, include)
@@ -161,67 +138,53 @@ defmodule LightningWeb.API.V3.Workflows.IncludingActivityTest do
       refute Map.has_key?(stats, {"work-orders", old.id})
     end
 
-    test "picks the newest run and latest work order ever, a retry and records older than 30 days included",
+    test "picks the work order with the latest activity ever, one retried since and one older than 30 days included",
          context do
       %{busy: busy, idle: idle} = context
 
-      old_work_order = work_order(context, idle, :success, ago(60, :day))
-      old_run = run(context, old_work_order, :success, ago(60, :day))
+      old = work_order(context, idle, :success, ago(60, :day))
 
-      first = work_order(context, busy, :failed, ago(3, :day))
-      run(context, first, :failed, ago(5, :day))
+      work_order(context, busy, :failed, ago(3, :day))
 
-      # A retry: a new run on the older work order, which brings its activity
-      # forward.
-      retried = work_order(context, busy, :success, ago(1, :hour))
-      run(context, retried, :failed, ago(4, :day))
-      retry = run(context, retried, :success, ago(2, :hour))
+      # Made first, but a retry since brought its activity forward.
+      retried =
+        work_order(context, busy, :success, ago(1, :hour),
+          inserted_at: ago(5, :day)
+        )
 
-      later = work_order(context, busy, :pending, ago(2, :hour))
-      run(context, later, :available, ago(3, :hour))
+      work_order(context, busy, :pending, ago(2, :hour),
+        inserted_at: ago(1, :day)
+      )
 
-      # Another project's newer records never show.
+      # Another project's newer work order never shows.
       other = insert(:simple_workflow)
-      other_context = %{context | dataclip: insert(:dataclip)}
-      run(context, work_order(other_context, other, :success, ago(1, :minute)))
 
-      response = list(context, "last_run,last_work_order")
+      work_order(
+        %{context | dataclip: insert(:dataclip)},
+        other,
+        :success,
+        ago(1, :minute)
+      )
 
-      assert response["data"]
-             |> Enum.map(&Map.delete(&1["relationships"], "project")) ==
-               [
-                 %{
-                   "last_run" => to_one("runs", retry),
-                   "last_work_order" => to_one("work-orders", retried)
-                 },
-                 %{
-                   "last_run" => to_one("runs", old_run),
-                   "last_work_order" => to_one("work-orders", old_work_order)
-                 }
-               ]
+      response = list(context, "last_work_order")
+
+      assert Enum.map(response["data"], & &1["relationships"]["last_work_order"]) ==
+               [to_one("work-orders", retried), to_one("work-orders", old)]
 
       assert Enum.map(response["included"], &{&1["type"], &1["id"]}) == [
-               {"runs", retry.id},
                {"work-orders", retried.id},
-               {"runs", old_run.id},
-               {"work-orders", old_work_order.id}
+               {"work-orders", old.id}
              ]
     end
 
-    test "breaks a tie on the same time by id", context do
+    test "breaks a tie on the same activity by id", context do
       at = ago(1, :hour)
 
-      [low, high] =
+      [_, high] =
         for(_ <- 1..2, do: work_order(context, context.busy, :success, at))
         |> Enum.sort_by(& &1.id)
 
-      [_, run_high] =
-        [run(context, low, :success, at), run(context, high, :success, at)]
-        |> Enum.sort_by(& &1.id)
-
-      [busy | _] = list(context, "last_run,last_work_order")["data"]
-
-      assert busy["relationships"]["last_run"] == to_one("runs", run_high)
+      [busy | _] = list(context, "last_work_order")["data"]
 
       assert busy["relationships"]["last_work_order"] ==
                to_one("work-orders", high)
@@ -262,25 +225,6 @@ defmodule LightningWeb.API.V3.Workflows.IncludingActivityTest do
         state: state,
         inserted_at: last_activity,
         last_activity: last_activity
-      ] ++ attrs
-    )
-  end
-
-  defp run(
-         context,
-         work_order,
-         state \\ :success,
-         inserted_at \\ ago(1, :hour),
-         attrs \\ []
-       ) do
-    insert(
-      :run,
-      [
-        work_order: work_order,
-        starting_trigger: work_order.trigger,
-        dataclip: context.dataclip,
-        state: state,
-        inserted_at: inserted_at
       ] ++ attrs
     )
   end

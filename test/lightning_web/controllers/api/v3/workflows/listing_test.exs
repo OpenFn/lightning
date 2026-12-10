@@ -164,17 +164,10 @@ defmodule LightningWeb.API.V3.Workflows.ListingTest do
         workflow = insert(:simple_workflow, project: project)
         insert(:trigger, workflow: workflow, enabled: false)
 
-        work_order =
-          insert(:workorder,
-            workflow: workflow,
-            dataclip: dataclip,
-            state: :failed
-          )
-
-        insert(:run,
-          work_order: work_order,
+        insert(:workorder,
+          workflow: workflow,
           dataclip: dataclip,
-          starting_trigger: hd(workflow.triggers)
+          state: :failed
         )
 
         insert(:job,
@@ -200,7 +193,7 @@ defmodule LightningWeb.API.V3.Workflows.ListingTest do
         list(conn, project,
           include:
             "triggers,jobs,edges,jobs.project_credential,jobs.keychain_credential," <>
-              "stats,last_run,last_work_order",
+              "stats,last_work_order",
           page_size: "100"
         )
       end

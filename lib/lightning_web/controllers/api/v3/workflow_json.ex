@@ -15,11 +15,10 @@ defmodule LightningWeb.API.V3.WorkflowJSON do
 
   `include=stats` brings a `workflow-stats` record per workflow, with the
   workflow's id: the work orders active in the workflow dashboard's window, how
-  many of them failed, and `since`, the window's start. `include=last_run`
-  brings the workflow's newest `runs` record and `include=last_work_order` its
-  latest `work-orders` record, ever, each `null` when there is none. These go on
-  the workflow list only: the projects routes include no workflow
-  relationships.
+  many of them failed, and `since`, the window's start.
+  `include=last_work_order` brings the workflow's `work-orders` record with the
+  latest activity ever, `null` when there is none. These go on the workflow
+  list only: the projects routes include no workflow relationships.
 
   `include=jobs.project_credential` brings each job's `project-credentials`
   join row and the `credentials` it points at, as `include=members` on a
@@ -95,9 +94,6 @@ defmodule LightningWeb.API.V3.WorkflowJSON do
   defp related(%{stats: stats} = workflow, :stats) when is_map(stats),
     do: workflow_stats(workflow.id, stats)
 
-  defp related(%{last_run: run}, :last_run) when run != :not_loaded,
-    do: run && run(run)
-
   defp related(%{last_work_order: work_order}, :last_work_order)
        when work_order != :not_loaded,
        do: work_order && work_order(work_order)
@@ -170,23 +166,6 @@ defmodule LightningWeb.API.V3.WorkflowJSON do
       id: workflow_id,
       attributes:
         Map.take(stats, [:work_orders_count, :failed_work_orders_count, :since])
-    }
-
-  # v2's run attributes, so `runs` means the same in both versions, and when it
-  # was made.
-  defp run(run),
-    do: %{
-      type: "runs",
-      id: run.id,
-      attributes:
-        Map.take(run, [
-          :state,
-          :started_at,
-          :finished_at,
-          :priority,
-          :error_type,
-          :inserted_at
-        ])
     }
 
   defp work_order(work_order),

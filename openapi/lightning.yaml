@@ -298,8 +298,8 @@ paths:
         record is a relationship. There is no filter, search or sort: an
         enabled, search or sort parameter is ignored, as any parameter the route
         doesn't read is. With include, each workflow can also carry its work
-        order counts over the last 30 days (stats), its newest run (last_run)
-        and its latest work order (last_work_order).
+        order counts over the last 30 days (stats) and its latest work order
+        (last_work_order).
       parameters:
         - name: project_id
           in: path
@@ -315,9 +315,8 @@ paths:
             project-credentials and the credentials they point at;
             jobs.keychain_credential brings keychain-credentials and their
             default credentials. stats brings a workflow-stats record per
-            workflow; last_run its newest runs record and last_work_order its
-            latest work-orders record, each null when there is none. Any other
-            value refuses the whole request.
+            workflow; last_work_order its latest work-orders record, null when
+            there is none. Any other value refuses the whole request.
           style: form
           explode: false
           schema:
@@ -331,9 +330,8 @@ paths:
                 - jobs.project_credential
                 - jobs.keychain_credential
                 - stats
-                - last_run
                 - last_work_order
-          example: [triggers, stats, last_run]
+          example: [triggers, stats, last_work_order]
         - $ref: '#/components/parameters/Page'
         - $ref: '#/components/parameters/PageSize'
       responses:
@@ -1248,7 +1246,6 @@ components:
               - $ref: '#/components/schemas/KeychainCredential'
               - $ref: '#/components/schemas/Credential'
               - $ref: '#/components/schemas/WorkflowStats'
-              - $ref: '#/components/schemas/Run'
               - $ref: '#/components/schemas/WorkOrder'
         links:
           $ref: '#/components/schemas/PageLinks'
@@ -1325,10 +1322,10 @@ components:
         relationships:
           type: object
           description: >
-            Always its project; triggers, jobs, edges, stats, last_run and
-            last_work_order each when include asked for it, absent otherwise,
-            and only on the workflow list. A relationship asked for and empty is
-            {"data": []}, or {"data": null} for one record.
+            Always its project; triggers, jobs, edges, stats and last_work_order
+            each when include asked for it, absent otherwise, and only on the
+            workflow list. A relationship asked for and empty is {"data": []},
+            or {"data": null} for one record.
           additionalProperties: false
           required: [project]
           properties:
@@ -1375,19 +1372,6 @@ components:
               properties:
                 data:
                   $ref: '#/components/schemas/WorkflowStatsIdentifier'
-            last_run:
-              type: object
-              description: >
-                The workflow's newest run ever, by when it was made; null when
-                it has never run.
-              additionalProperties: false
-              required: [data]
-              properties:
-                data:
-                  type: object
-                  nullable: true
-                  allOf:
-                    - $ref: '#/components/schemas/RunIdentifier'
             last_work_order:
               type: object
               description: >
@@ -1414,18 +1398,6 @@ components:
           type: string
           format: uuid
           description: The workflow's id.
-
-    RunIdentifier:
-      type: object
-      additionalProperties: false
-      required: [type, id]
-      properties:
-        type:
-          type: string
-          enum: [runs]
-        id:
-          type: string
-          format: uuid
 
     WorkOrderIdentifier:
       type: object
@@ -1474,64 +1446,6 @@ components:
               format: date-time
               description: >
                 The start of the window, 30 days before the response was made.
-
-    Run:
-      type: object
-      description: >
-        One attempt to run a workflow for a work order. A retry is a new run on
-        the same work order.
-      additionalProperties: false
-      required: [type, id, attributes]
-      properties:
-        type:
-          type: string
-          enum: [runs]
-        id:
-          type: string
-          format: uuid
-        attributes:
-          type: object
-          additionalProperties: false
-          required:
-            - state
-            - started_at
-            - finished_at
-            - priority
-            - error_type
-            - inserted_at
-          properties:
-            state:
-              type: string
-              enum:
-                - available
-                - claimed
-                - started
-                - success
-                - failed
-                - crashed
-                - cancelled
-                - killed
-                - exception
-                - lost
-            started_at:
-              type: string
-              format: date-time
-              nullable: true
-            finished_at:
-              type: string
-              format: date-time
-              nullable: true
-            priority:
-              type: string
-              enum: [immediate, normal]
-            error_type:
-              type: string
-              nullable: true
-              description: What went wrong, for a run that didn't succeed.
-            inserted_at:
-              type: string
-              format: date-time
-              description: When the run was made, before it was queued.
 
     WorkOrder:
       type: object

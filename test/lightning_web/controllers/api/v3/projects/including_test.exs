@@ -332,9 +332,7 @@ defmodule LightningWeb.API.V3.Projects.IncludingTest do
       for value <- [
             "secrets",
             "workflows.stats",
-            "workflows.last_run",
-            "workflows.last_work_order",
-            "last_run"
+            "workflows.last_work_order"
           ] do
         conn
         |> get(~p"/api/v3/projects?include=workflows,#{value}")

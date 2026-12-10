@@ -42,7 +42,7 @@ defmodule LightningWeb.API.V3.Workflows.WhoMayReachItTest do
   end
 
   describe "who may reach it" do
-    test "listing: any member and the service account see the project's workflows, with their stats, last run and last work order",
+    test "listing: any member and the service account see the project's workflows, with their stats and last work order",
          context do
       callers = context.members ++ [{:service_account, context.service_account}]
 
@@ -50,7 +50,7 @@ defmodule LightningWeb.API.V3.Workflows.WhoMayReachItTest do
         response =
           caller
           |> get(
-            ~p"/api/v3/projects/#{context.project}/workflows?include=stats,last_run,last_work_order"
+            ~p"/api/v3/projects/#{context.project}/workflows?include=stats,last_work_order"
           )
           |> json_response(200)
 
@@ -61,7 +61,7 @@ defmodule LightningWeb.API.V3.Workflows.WhoMayReachItTest do
         assert id == context.workflow.id
 
         assert Map.keys(relationships) ==
-                 ["last_run", "last_work_order", "project", "stats"],
+                 ["last_work_order", "project", "stats"],
                "#{who} didn't get every include"
       end
     end

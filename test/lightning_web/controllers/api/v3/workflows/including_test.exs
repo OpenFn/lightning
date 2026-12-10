@@ -385,12 +385,12 @@ defmodule LightningWeb.API.V3.Workflows.IncludingTest do
          context do
       allowed =
         "use triggers or jobs or edges or jobs.project_credential or jobs.keychain_credential" <>
-          " or stats or last_run or last_work_order"
+          " or stats or last_work_order"
 
       for value <- [
             "triggers,secrets",
             "stats.workflow",
-            "runs",
+            "last_run",
             "jobs.workflow"
           ] do
         unknown = value |> String.split(",") |> List.last()

@@ -17,7 +17,6 @@ defmodule Lightning.Workflows do
   alias Lightning.DashboardStats
   alias Lightning.Projects.Project
   alias Lightning.Repo
-  alias Lightning.Run
   alias Lightning.Workflows.Audit
   alias Lightning.Workflows.Edge
   alias Lightning.Workflows.Events
@@ -925,8 +924,6 @@ defmodule Lightning.Workflows do
       (`Lightning.DashboardStats.batch_count_workorders/2`), a map of
       `work_orders_count`, `failed_work_orders_count` and `since`, the start of
       the window they were counted over.
-    * `:last_run`: sets `last_run` to the workflow's newest run ever, by
-      `inserted_at` then `id`, or `nil`.
     * `:last_work_order`: sets `last_work_order` to the workflow's work order
       with the latest `last_activity` ever, then by `id`, or `nil`.
   """
@@ -958,7 +955,7 @@ defmodule Lightning.Workflows do
     ids = Enum.map(workflows, & &1.id)
 
     loaded =
-      for name <- [:stats, :last_run, :last_work_order],
+      for name <- [:stats, :last_work_order],
           name in include,
           do: {name, activity(name, ids)}
 
@@ -983,21 +980,6 @@ defmodule Lightning.Workflows do
         since: since
       }
     end
-  end
-
-  # Runs carry no workflow id, so no index orders a workflow's runs: this
-  # sorts every run of the page's workflows.
-  # ponytail: one sort over the page's runs, ~100ms for 200k runs; a
-  # `runs.workflow_id` with an index on it and `inserted_at` makes it a lookup.
-  defp activity(:last_run, ids) do
-    from(r in Run,
-      join: wo in assoc(r, :work_order),
-      where: wo.workflow_id in ^ids,
-      distinct: wo.workflow_id,
-      order_by: [desc: r.inserted_at, desc: r.id],
-      select: {wo.workflow_id, r}
-    )
-    |> latest_by_workflow()
   end
 
   # One index lookup per workflow, on `work_orders (workflow_id,

@@ -83,10 +83,9 @@ defmodule Lightning.Workflows.Workflow do
     field :delete, :boolean, virtual: true
 
     # Set only by `Lightning.Workflows.paginate_project_workflows/3`'s
-    # `:include`; `:not_loaded` otherwise. `last_run` and `last_work_order` are
-    # `nil` for a workflow that has none.
+    # `:include`; `:not_loaded` otherwise. `last_work_order` is `nil` for a
+    # workflow that has none.
     field :stats, :any, virtual: true, default: :not_loaded
-    field :last_run, :any, virtual: true, default: :not_loaded
     field :last_work_order, :any, virtual: true, default: :not_loaded
 
     timestamps()
