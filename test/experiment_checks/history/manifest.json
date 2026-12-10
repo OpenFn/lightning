@@ -1,0 +1,227 @@
+[
+  {
+    "story": "HISTORY-01",
+    "line": "story",
+    "test": "HISTORY-01 story a viewer can filter and search the project's work orders"
+  },
+  {
+    "story": "HISTORY-01",
+    "line": "req:1",
+    "test": "HISTORY-01 req:1 the filtered view can be shared as a link"
+  },
+  {
+    "story": "HISTORY-01",
+    "line": "req:2",
+    "test": "HISTORY-01 req:2 channel requests are listed alongside work orders"
+  },
+  {
+    "story": "HISTORY-01",
+    "line": "cross:role.none",
+    "test": "HISTORY-01 cross:role.none a non-collaborator is refused"
+  },
+  {
+    "story": "HISTORY-01",
+    "line": "cross:auth.mfa_missing",
+    "test": "HISTORY-01 cross:auth.mfa_missing a viewer without MFA on an MFA project is refused"
+  },
+  {
+    "story": "HISTORY-01",
+    "line": "cross:project.scheduled_for_deletion",
+    "test": "HISTORY-01 cross:project.scheduled_for_deletion a project being deleted is refused"
+  },
+  {
+    "story": "HISTORY-01",
+    "line": "cross:auth.missing_grant",
+    "test": "HISTORY-01 cross:auth.missing_grant a token without projects:write is refused"
+  },
+  {
+    "story": "HISTORY-02",
+    "line": "story",
+    "test": "HISTORY-02 story a viewer sees a work order's runs and each run's steps"
+  },
+  {
+    "story": "HISTORY-02",
+    "line": "cross:role.none",
+    "test": "HISTORY-02 cross:role.none a non-collaborator is refused"
+  },
+  {
+    "story": "HISTORY-02",
+    "line": "cross:auth.mfa_missing",
+    "test": "HISTORY-02 cross:auth.mfa_missing a viewer without MFA on an MFA project is refused"
+  },
+  {
+    "story": "HISTORY-02",
+    "line": "cross:project.scheduled_for_deletion",
+    "test": "HISTORY-02 cross:project.scheduled_for_deletion a project being deleted is refused"
+  },
+  {
+    "story": "HISTORY-02",
+    "line": "cross:auth.missing_grant",
+    "test": "HISTORY-02 cross:auth.missing_grant a token without projects:write is refused"
+  },
+  {
+    "story": "HISTORY-03",
+    "line": "story",
+    "test": "HISTORY-03 story a viewer can view a dataclip"
+  },
+  {
+    "story": "HISTORY-03",
+    "line": "req:1",
+    "test": "HISTORY-03 req:1 values from the step's credentials are masked"
+  },
+  {
+    "story": "HISTORY-03",
+    "line": "scen:project.zero_persistence",
+    "test": "HISTORY-03 scen:project.zero_persistence nothing to show"
+  },
+  {
+    "story": "HISTORY-03",
+    "line": "cross:role.none",
+    "test": "HISTORY-03 cross:role.none a non-collaborator is refused"
+  },
+  {
+    "story": "HISTORY-03",
+    "line": "cross:auth.mfa_missing",
+    "test": "HISTORY-03 cross:auth.mfa_missing a viewer without MFA on an MFA project is refused"
+  },
+  {
+    "story": "HISTORY-03",
+    "line": "cross:project.scheduled_for_deletion",
+    "test": "HISTORY-03 cross:project.scheduled_for_deletion a dataclip of a project being deleted is not shown"
+  },
+  {
+    "story": "HISTORY-03",
+    "line": "cross:auth.missing_grant",
+    "test": "HISTORY-03 cross:auth.missing_grant a token without the needed grant is refused"
+  },
+  {
+    "story": "HISTORY-04",
+    "line": "story",
+    "test": "HISTORY-04 story an editor retries many work orders at once"
+  },
+  {
+    "story": "HISTORY-04",
+    "line": "req:1",
+    "test": "HISTORY-04 req:1 retries from the start or from a chosen step"
+  },
+  {
+    "story": "HISTORY-04",
+    "line": "req:2",
+    "test": "HISTORY-04 req:2 work orders whose input was erased are skipped and reported"
+  },
+  {
+    "story": "HISTORY-04",
+    "line": "scen:project.zero_persistence",
+    "test": "HISTORY-04 scen:project.zero_persistence all are skipped"
+  },
+  {
+    "story": "HISTORY-04",
+    "line": "cross:role.none",
+    "test": "HISTORY-04 cross:role.none a non-collaborator is refused"
+  },
+  {
+    "story": "HISTORY-04",
+    "line": "cross:auth.mfa_missing",
+    "test": "HISTORY-04 cross:auth.mfa_missing an editor without MFA on an MFA project is refused"
+  },
+  {
+    "story": "HISTORY-04",
+    "line": "cross:project.scheduled_for_deletion",
+    "test": "HISTORY-04 cross:project.scheduled_for_deletion a project being deleted is refused"
+  },
+  {
+    "story": "HISTORY-04",
+    "line": "cross:auth.missing_grant",
+    "test": "HISTORY-04 cross:auth.missing_grant a token without the needed grant is refused"
+  },
+  {
+    "story": "HISTORY-05",
+    "line": "story",
+    "test": "HISTORY-05 story an editor cancels many work orders at once"
+  },
+  {
+    "story": "HISTORY-05",
+    "line": "req:1",
+    "test": "HISTORY-05 req:1 only runs not yet started are cancelled"
+  },
+  {
+    "story": "HISTORY-05",
+    "line": "cross:role.none",
+    "test": "HISTORY-05 cross:role.none a non-collaborator is refused"
+  },
+  {
+    "story": "HISTORY-05",
+    "line": "cross:auth.mfa_missing",
+    "test": "HISTORY-05 cross:auth.mfa_missing an editor without MFA on an MFA project is refused"
+  },
+  {
+    "story": "HISTORY-05",
+    "line": "cross:project.scheduled_for_deletion",
+    "test": "HISTORY-05 cross:project.scheduled_for_deletion a project being deleted is refused"
+  },
+  {
+    "story": "HISTORY-05",
+    "line": "cross:auth.missing_grant",
+    "test": "HISTORY-05 cross:auth.missing_grant a token without the needed grant is refused"
+  },
+  {
+    "story": "HISTORY-06",
+    "line": "story",
+    "test": "HISTORY-06 story an editor exports history"
+  },
+  {
+    "story": "HISTORY-06",
+    "line": "req:1",
+    "test": "HISTORY-06 req:1 requester is emailed when it is ready; any collaborator can download it"
+  },
+  {
+    "story": "HISTORY-06",
+    "line": "cross:role.none",
+    "test": "HISTORY-06 cross:role.none a non-collaborator is refused"
+  },
+  {
+    "story": "HISTORY-06",
+    "line": "cross:auth.mfa_missing",
+    "test": "HISTORY-06 cross:auth.mfa_missing an editor without MFA on an MFA project is refused"
+  },
+  {
+    "story": "HISTORY-06",
+    "line": "cross:project.scheduled_for_deletion",
+    "test": "HISTORY-06 cross:project.scheduled_for_deletion a project being deleted is refused"
+  },
+  {
+    "story": "HISTORY-06",
+    "line": "cross:auth.missing_grant",
+    "test": "HISTORY-06 cross:auth.missing_grant a token without the needed grant is refused"
+  },
+  {
+    "story": "HISTORY-07",
+    "line": "story",
+    "test": "HISTORY-07 story the service account reads runs, work orders and log lines across projects"
+  },
+  {
+    "story": "HISTORY-07",
+    "line": "req:1",
+    "test": "HISTORY-07 req:1 the service account must name a project"
+  },
+  {
+    "story": "HISTORY-07",
+    "line": "cross:role.none",
+    "test": "HISTORY-07 cross:role.none a person who is not a collaborator is refused"
+  },
+  {
+    "story": "HISTORY-07",
+    "line": "cross:auth.mfa_missing",
+    "test": "HISTORY-07 cross:auth.mfa_missing a member without MFA on an MFA project is refused"
+  },
+  {
+    "story": "HISTORY-07",
+    "line": "cross:project.scheduled_for_deletion",
+    "test": "HISTORY-07 cross:project.scheduled_for_deletion a project being deleted is refused"
+  },
+  {
+    "story": "HISTORY-07",
+    "line": "cross:auth.missing_grant",
+    "test": "HISTORY-07 cross:auth.missing_grant a service account token without projects:write is refused"
+  }
+]
