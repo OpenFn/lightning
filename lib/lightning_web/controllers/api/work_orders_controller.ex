@@ -63,8 +63,8 @@ defmodule LightningWeb.API.WorkOrdersController do
   """
   use LightningWeb, :controller
 
-  alias Lightning.WorkOrders
   alias Lightning.Jobs
+  alias Lightning.WorkOrders
   alias LightningWeb.API.BulkSelection
   alias LightningWeb.API.Errors
   alias LightningWeb.API.FallbackController
