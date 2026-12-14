@@ -114,7 +114,8 @@ defmodule LightningWeb.API.VersionsTest do
           {:put, ~p"/api/projects/#{Ecto.UUID.generate()}"},
           {:get, ~p"/api/me"},
           {:get, ~p"/api/me/memberships"},
-          {:get, ~p"/api/me/tokens"}
+          {:get, ~p"/api/me/tokens"},
+          {:delete, ~p"/api/me/tokens/#{Ecto.UUID.generate()}"}
         ] do
       conn
       |> dispatch(@endpoint, verb, path, "{}")
