@@ -66,15 +66,31 @@ defmodule LightningWeb.API.V3.Credentials.ReadingTest do
       project = insert(:project, project_users: [%{user: user, role: :owner}])
       {raw, oauth} = credentials_with_secrets(user, project)
 
-      for credential <- [raw, oauth] do
+      for {credential, environments} <- [
+            {raw, ["main", "staging"]},
+            {oauth, ["main"]}
+          ] do
         conn =
           get(
             conn,
             ~p"/api/v3/credentials/#{credential}?include=project_credentials"
           )
 
-        assert %{"data" => %{"id" => id}} = json_response(conn, 200)
-        assert id == credential.id
+        link = link_between(credential, project)
+
+        assert json_response(conn, 200) == %{
+                 "data" =>
+                   credential_record(
+                     credential,
+                     environments,
+                     links_relationship([link])
+                   ),
+                 "included" => [link_record(link), project_record(project)],
+                 "links" => %{
+                   "self" =>
+                     "#{LightningWeb.Endpoint.url()}/api/v3/credentials/#{credential.id}"
+                 }
+               }
 
         for secret <- secrets(),
             do: refute(conn.resp_body =~ secret, "#{secret} was rendered")

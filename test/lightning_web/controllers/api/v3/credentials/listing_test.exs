@@ -131,9 +131,10 @@ defmodule LightningWeb.API.V3.Credentials.ListingTest do
          %{conn: conn, user: user} do
       project = insert(:project, project_users: [%{user: user, role: :owner}])
 
-      add_credential = fn ->
+      add_credential = fn name ->
         insert(:credential,
           user: user,
+          name: name,
           oauth_client: build(:oauth_client),
           project_credentials: [
             %{project_id: project.id},
@@ -146,25 +147,66 @@ defmodule LightningWeb.API.V3.Credentials.ListingTest do
 
       list = fn ->
         conn
-        |> get(~p"/api/v3/credentials?include=project_credentials&page_size=100")
+        |> get(~p"/api/v3/credentials?include=project_credentials&page_size=10")
         |> json_response(200)
       end
 
-      add_credential.()
+      first = add_credential.("a")
       {_response, one_credential} = count_queries(list)
 
-      for _ <- 1..3, do: add_credential.()
-      assert {%{"data" => [_, _, _, _]}, ^one_credential} = count_queries(list)
+      credentials = [first | Enum.map(~w(b c d), add_credential)]
+      links = Enum.map(credentials, &link_between(&1, project))
+
+      expected =
+        single_page(
+          "/api/v3/credentials",
+          Enum.zip_with(credentials, links, fn credential, link ->
+            credential_record(
+              credential,
+              ["main", "staging"],
+              links_relationship([link])
+            )
+          end),
+          for(link <- links, do: link_record(link))
+          |> List.insert_at(1, project_record(project)),
+          "project_credentials"
+        )
+
+      assert count_queries(list) == {expected, one_credential}
     end
 
     test "never answers a secret value, an OAuth token or a client secret",
          %{conn: conn, user: user} do
       project = insert(:project, project_users: [%{user: user, role: :owner}])
-      credentials_with_secrets(user, project)
+      {raw, oauth} = credentials_with_secrets(user, project)
+
+      [raw_link, oauth_link] =
+        for c <- [raw, oauth], do: link_between(c, project)
 
       conn = get(conn, ~p"/api/v3/credentials?include=project_credentials")
 
-      assert %{"data" => [_, _]} = json_response(conn, 200)
+      assert json_response(conn, 200) ==
+               single_page(
+                 "/api/v3/credentials",
+                 [
+                   credential_record(
+                     raw,
+                     ["main", "staging"],
+                     links_relationship([raw_link])
+                   ),
+                   credential_record(
+                     oauth,
+                     ["main"],
+                     links_relationship([oauth_link])
+                   )
+                 ],
+                 [
+                   link_record(raw_link),
+                   project_record(project),
+                   link_record(oauth_link)
+                 ],
+                 "project_credentials"
+               )
 
       for secret <- secrets(),
           do: refute(conn.resp_body =~ secret, "#{secret} was rendered")
@@ -216,7 +258,10 @@ defmodule LightningWeb.API.V3.Credentials.ListingTest do
     test "never answers a secret value, an OAuth token or a client secret",
          %{conn: conn, user: user} do
       project = insert(:project, project_users: [%{user: user, role: :viewer}])
-      credentials_with_secrets(insert(:user), project)
+      {raw, oauth} = credentials_with_secrets(insert(:user), project)
+
+      [raw_link, oauth_link] =
+        for c <- [raw, oauth], do: link_between(c, project)
 
       conn =
         get(
@@ -224,7 +269,28 @@ defmodule LightningWeb.API.V3.Credentials.ListingTest do
           ~p"/api/v3/projects/#{project}/credentials?include=project_credentials"
         )
 
-      assert %{"data" => [_, _]} = json_response(conn, 200)
+      assert json_response(conn, 200) ==
+               single_page(
+                 "/api/v3/projects/#{project.id}/credentials",
+                 [
+                   credential_record(
+                     raw,
+                     :hidden,
+                     links_relationship([raw_link])
+                   ),
+                   credential_record(
+                     oauth,
+                     :hidden,
+                     links_relationship([oauth_link])
+                   )
+                 ],
+                 [
+                   link_record(raw_link),
+                   project_record(project),
+                   link_record(oauth_link)
+                 ],
+                 "project_credentials"
+               )
 
       for secret <- secrets(),
           do: refute(conn.resp_body =~ secret, "#{secret} was rendered")
@@ -249,9 +315,10 @@ defmodule LightningWeb.API.V3.Credentials.ListingTest do
          %{conn: conn, user: user} do
       project = insert(:project, project_users: [%{user: user, role: :viewer}])
 
-      add_credential = fn ->
+      add_credential = fn name ->
         insert(:credential,
           user: insert(:user),
+          name: name,
           oauth_client: build(:oauth_client),
           project_credentials: [
             %{project_id: project.id},
@@ -259,22 +326,34 @@ defmodule LightningWeb.API.V3.Credentials.ListingTest do
           ]
         )
         |> with_body(%{name: "main"})
-        |> with_body(%{name: "staging"})
       end
 
       list = fn ->
         conn
         |> get(
-          ~p"/api/v3/projects/#{project}/credentials?include=project_credentials&page_size=100"
+          ~p"/api/v3/projects/#{project}/credentials?include=project_credentials&page_size=10"
         )
         |> json_response(200)
       end
 
-      add_credential.()
+      first = add_credential.("a")
       {_response, one_credential} = count_queries(list)
 
-      for _ <- 1..3, do: add_credential.()
-      assert {%{"data" => [_, _, _, _]}, ^one_credential} = count_queries(list)
+      credentials = [first | Enum.map(~w(b c d), add_credential)]
+      links = Enum.map(credentials, &link_between(&1, project))
+
+      expected =
+        single_page(
+          "/api/v3/projects/#{project.id}/credentials",
+          Enum.zip_with(credentials, links, fn credential, link ->
+            credential_record(credential, :hidden, links_relationship([link]))
+          end),
+          for(link <- links, do: link_record(link))
+          |> List.insert_at(1, project_record(project)),
+          "project_credentials"
+        )
+
+      assert count_queries(list) == {expected, one_credential}
     end
   end
 
@@ -317,58 +396,19 @@ defmodule LightningWeb.API.V3.Credentials.ListingTest do
 
   describe "listing with bodies that can't be decrypted" do
     test "answers as ever, since no body is loaded", %{conn: conn, user: user} do
-      project = insert(:project, project_users: [%{user: user, role: :owner}])
-
-      credential =
-        insert(:credential,
-          user: user,
-          project_credentials: [%{project_id: project.id}]
-        )
-        |> with_body(%{name: "main"})
+      credential = insert(:credential, user: user) |> with_body(%{name: "main"})
 
       Lightning.Repo.query!(
         "UPDATE credential_bodies SET body = 'not ciphertext'::bytea WHERE credential_id = $1",
         [Ecto.UUID.dump!(credential.id)]
       )
 
-      link =
-        Lightning.Repo.get_by!(Lightning.Projects.ProjectCredential,
-          credential_id: credential.id
-        )
-
-      for {path, page_url} <- [
-            {~p"/api/v3/credentials?include=project_credentials",
-             "/api/v3/credentials?include=project_credentials&page=1&page_size=10"},
-            {~p"/api/v3/projects/#{project}/credentials?include=project_credentials",
-             "/api/v3/projects/#{project.id}/credentials?include=project_credentials&page=1&page_size=10"}
-          ] do
-        page_url = LightningWeb.Endpoint.url() <> page_url
-
-        assert conn |> get(path) |> json_response(200) == %{
-                 "data" => [
-                   credential_record(
-                     credential,
-                     ["main"],
-                     links_relationship([link])
-                   )
-                 ],
-                 "included" => [link_record(link), project_record(project)],
-                 "meta" => %{
-                   "total_entries" => 1,
-                   "total_pages" => 1,
-                   "page_number" => 1,
-                   "page_size" => 10
-                 },
-                 "links" => %{
-                   "self" => page_url,
-                   "first" => page_url,
-                   "last" => page_url,
-                   "next" => nil,
-                   "prev" => nil
-                 }
-               },
-               path
-      end
+      assert conn |> get(~p"/api/v3/credentials") |> json_response(200) ==
+               single_page(
+                 "/api/v3/credentials",
+                 [credential_record(credential, ["main"])],
+                 []
+               )
     end
   end
 end

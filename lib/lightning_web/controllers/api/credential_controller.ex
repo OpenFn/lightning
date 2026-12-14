@@ -533,16 +533,11 @@ defmodule LightningWeb.API.CredentialController do
     end
   end
 
-  # A write is v2 only, and answers as v2's `show/2` does.
-  defp render_written(conn, credential),
-    do:
-      render_credential(
-        conn,
-        "create.json",
-        credential,
-        [:project_credentials],
-        []
-      )
+  # A write answers as `show/2` does, as the request's version reads it.
+  defp render_written(conn, credential) do
+    with {:ok, %{include: include, fields: fields}} <- Filters.credential(conn),
+         do: render_credential(conn, "create.json", credential, include, fields)
+  end
 
   # A credential can be linked to projects the caller has no standing in,
   # because its owner lost access or because a list holds someone else's

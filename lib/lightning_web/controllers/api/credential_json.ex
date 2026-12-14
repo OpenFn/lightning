@@ -25,9 +25,8 @@ defmodule LightningWeb.API.CredentialJSON do
 
   def show(assigns), do: create(assigns)
 
-  # Renders every link and project the credential carries. The controller
-  # prunes both to what the caller may see, so another tenant's project ids,
-  # names and descriptions never reach this module.
+  # Renders every link and project the credential carries.
+  # `Credentials.preload_visible/4` prunes both to what the caller may see.
   defp credential_data(%Credential{} = credential) do
     %{
       id: credential.id,

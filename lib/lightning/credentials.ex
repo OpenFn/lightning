@@ -151,9 +151,6 @@ defmodule Lightning.Credentials do
     |> Repo.paginate(page)
   end
 
-  # `project_credentials` holds each credential and project pair once (a unique
-  # index), so the join gives one row per credential without grouping. Grouping
-  # would break the page count.
   defp project_credentials_query(project) do
     from c in linked_to_project_query(project),
       preload: [
@@ -165,6 +162,9 @@ defmodule Lightning.Credentials do
       ]
   end
 
+  # `project_credentials` holds each credential and project pair once (a unique
+  # index), so the join gives one row per credential without grouping. Grouping
+  # would break the page count.
   defp linked_to_project_query(project) do
     from c in Credential,
       join: pc in assoc(c, :project_credentials),

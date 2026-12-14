@@ -179,6 +179,41 @@ defmodule LightningWeb.ApiV3CredentialsHelpers do
     }
   end
 
+  @doc """
+  A whole first page of up to ten records at `path`, its page links carrying
+  `include` when given.
+  """
+  def single_page(path, data, included, include \\ nil) do
+    query = if include, do: "include=#{include}&", else: ""
+    url = "#{LightningWeb.Endpoint.url()}#{path}?#{query}page=1&page_size=10"
+
+    %{
+      "data" => data,
+      "included" => included,
+      "meta" => %{
+        "total_entries" => length(data),
+        "total_pages" => 1,
+        "page_number" => 1,
+        "page_size" => 10
+      },
+      "links" => %{
+        "self" => url,
+        "first" => url,
+        "last" => url,
+        "next" => nil,
+        "prev" => nil
+      }
+    }
+  end
+
+  @doc "The link between `credential` and `project`, as stored."
+  def link_between(credential, project),
+    do:
+      Lightning.Repo.get_by!(Lightning.Projects.ProjectCredential,
+        credential_id: credential.id,
+        project_id: project.id
+      )
+
   @doc "A to-many relationship naming each of `links`."
   def links_relationship(links) do
     %{
