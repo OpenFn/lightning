@@ -189,6 +189,11 @@ and this project adheres to
   minor versions. Phoenix now caps the memory used to decode one socket message
   at 32 MB by default, and closes the socket of a message that needs more.
   [#PR](https://github.com/OpenFn/lightning/pull/PR)
+- The worker socket allows up to 256 MB, not Phoenix 1.7.26's 32 MB, to decode
+  one message, so workers can still send step outputs of several megabytes.
+  Outputs over about 7 MB, or smaller ones with very dense JSON, can still close
+  the worker's connection and leave the run unfinished.
+  [#PR](https://github.com/OpenFn/lightning/pull/PR)
 - Mint moves from 1.11.0 to 1.12.1 and HPAX from 1.1.0 to 1.1.1, for
   CVE-2026-144982, CVE-2026-140329, CVE-2026-134902, CVE-2026-143856,
   CVE-2026-144881, CVE-2026-142018, CVE-2026-129527, CVE-2026-139970 and

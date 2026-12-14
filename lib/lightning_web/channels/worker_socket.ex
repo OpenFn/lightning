@@ -1,5 +1,15 @@
 defmodule LightningWeb.WorkerSocket do
-  use Phoenix.Socket
+  # Workers send each step's output in a `step:complete` message: as an
+  # escaped JSON string by default, or as JSON structure when started with
+  # `--no-stringify-state`. Frames can be up to 11 MB (`max_frame_size` in the
+  # endpoint). Decoding needs many times a message's size in memory: a 3.65 MB
+  # message of records needed about 135 MB, over Phoenix's default of
+  # 4,000,000 words (32 MB), so the socket was closed and the run never
+  # finished. 32,000,000 words (256 MB) covers such outputs up to about 7 MB as
+  # a string and 10 MB as structure; larger or denser outputs still close the
+  # socket. One socket decodes one message at a time, so the memory in use
+  # grows with the number of connected workers.
+  use Phoenix.Socket, max_parse_heap_size: 32_000_000
 
   alias Lightning.Workers
   # A Socket handler
