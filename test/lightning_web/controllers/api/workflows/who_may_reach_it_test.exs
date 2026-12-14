@@ -221,4 +221,91 @@ defmodule LightningWeb.API.Workflows.WhoMayReachItTest do
       )
     )
   end
+
+  describe "who may reach it, at 2026-12-01" do
+    @describetag api_version: "2026-12-01"
+
+    setup %{conn: conn, project: project} do
+      members =
+        for role <- [:admin, :owner] do
+          user = insert(:user)
+          insert(:project_user, project: project, user: user, role: role)
+          {role, assign_bearer(conn, user)}
+        end
+
+      %{members: members}
+    end
+
+    test "listing: any member and the service account see the project's workflows, with their stats and last work order",
+         context do
+      callers =
+        [editor: context.editor, viewer: context.viewer] ++
+          context.members ++ [service_account: context.service_account]
+
+      for {who, caller} <- callers do
+        response =
+          caller
+          |> get(
+            ~p"/api/projects/#{context.project}/workflows?include=stats,last_work_order"
+          )
+          |> json_response(200)
+
+        assert [%{"id" => id, "relationships" => relationships}] =
+                 response["data"],
+               "#{who} was refused"
+
+        assert id == context.own.id
+
+        assert Map.keys(relationships) ==
+                 ["last_work_order", "project", "stats"],
+               "#{who} didn't get every include"
+      end
+    end
+
+    test "listing: a refused caller gets 403 for every project id, a superuser or the service account 404 for an unknown one and 400 for a malformed one, a member 409 for a project scheduled for deletion",
+         context do
+      %{project: project, mfa_project: mfa_project} = context
+      unknown = Ecto.UUID.generate()
+      refused = {403, :forbidden, []}
+      owner = insert(:user)
+
+      doomed =
+        insert(:project,
+          scheduled_deletion: DateTime.utc_now(),
+          project_users: [%{user: owner, role: :owner}]
+        )
+
+      member_of_doomed = assign_bearer(context.conn, owner)
+
+      rows =
+        for(
+          pid <- [project.id, unknown, "not-a-uuid"],
+          do: {context.stranger, pid, refused}
+        ) ++
+          for(
+            pid <- [mfa_project.id, unknown, "not-a-uuid"],
+            do: {context.short_of_mfa, pid, refused}
+          ) ++
+          [
+            {context.superuser, project.id, refused},
+            {member_of_doomed, doomed.id, {409, :scheduled_for_deletion, []}}
+          ] ++
+          for(
+            caller <- [context.superuser, context.service_account],
+            row <- [
+              {unknown, {404, :not_found, []}},
+              {"not-a-uuid",
+               {400, :invalid_parameter,
+                [not_a_uuid_entry(%{"path" => "project_id"})]}}
+            ],
+            do: Tuple.insert_at(row, 0, caller)
+          )
+
+      for {caller, pid, {status, code, entries}} <- rows do
+        caller
+        |> get(~p"/api/projects/#{pid}/workflows")
+        |> assert_problem(status, code, entries)
+      end
+    end
+  end
 end

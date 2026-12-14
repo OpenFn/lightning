@@ -8,9 +8,7 @@ defmodule LightningWeb.API.Projects.RefusingABodyTest do
 
   alias Lightning.Projects.Project
 
-  # Every request here is for the 2026-12-01 version.
-  setup %{conn: conn},
-    do: %{conn: put_req_header(conn, "lightning-api-version", "2026-12-01")}
+  @moduletag api_version: "2026-12-01"
 
   setup %{conn: conn} do
     {:ok, conn: put_req_header(conn, "accept", "application/json")}
