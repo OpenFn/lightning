@@ -45,18 +45,18 @@ and this project adheres to
 
 - API versions as release dates, sent in the `Lightning-API-Version` header:
   `2022-03-01`, what `/api` has always answered and what a request without the
-  header gets, and `2027-03-31`. Any other value is a 400 `invalid_header`
+  header gets, and `2026-12-01`. Any other value is a 400 `invalid_header`
   listing the released dates. Every response names its version in the same
-  header, added to `Vary`. `PUT /api/projects/:id` is from `2027-03-31` and
+  header, added to `Vary`. `PUT /api/projects/:id` is from `2026-12-01` and
   takes a JSON:API body, `{"data": {"type": "projects", "attributes": {...}}}`,
   with `notify` in the top-level `meta`, and points errors into it, as in
   `#/data/attributes/name`.
   [#5292](https://github.com/OpenFn/lightning/pull/5292)
-- `POST /api/projects`, from `2027-03-31`, creates a project the caller owns, as
+- `POST /api/projects`, from `2026-12-01`, creates a project the caller owns, as
   the dashboard does: any person may, the service account may not. It takes the
   name as typed and stores its URL-safe form, and answers 201 with a `Location`
   header. [#5292](https://github.com/OpenFn/lightning/pull/5292)
-- `GET /api/projects/:project_id/workflows` at `2027-03-31` pages through a
+- `GET /api/projects/:project_id/workflows` at `2026-12-01` pages through a
   project's workflows for any member, viewers included, and the service account.
   It lists them by name and carries every field the `2022-03-01` list does. It
   takes
@@ -67,18 +67,18 @@ and this project adheres to
   `GET /api/projects?include=workflows` includes each workflow in this same
   shape, not its name only.
   [#5310](https://github.com/OpenFn/lightning/pull/5310)
-- `GET /api/projects/:project_id/workflows` at `2027-03-31` also takes
+- `GET /api/projects/:project_id/workflows` at `2026-12-01` also takes
   `include=stats,last_work_order`: each workflow's work orders over the last 30
   days and how many failed, as the workflow dashboard counts them, with the
   window's start (`workflow-stats`), and its latest work order (`work-orders`).
   Each costs one query per page.
-- `GET /api/me`, from `2027-03-31`, reads the signed-in person's account, and
+- `GET /api/me`, from `2026-12-01`, reads the signed-in person's account, and
   `GET /api/me/memberships` pages through their project memberships, each with
   `abilities` the project policy gives them there: `can_edit_project`,
   `can_edit_workflows`, `can_run` and `can_manage_members`. People only: the
   service account and a repo connection get 403.
   [#5299](https://github.com/OpenFn/lightning/pull/5299)
-- `GET /api/me/tokens`, from `2027-03-31`, lists the signed-in person's personal
+- `GET /api/me/tokens`, from `2026-12-01`, lists the signed-in person's personal
   access tokens, newest first and paged like `/api/me/memberships`, with when
   each was made and last used. A token is never sent whole: one of at least 200
   bytes shows `...` and its last four characters, and any other shows only
@@ -91,7 +91,7 @@ and this project adheres to
   membership with role `support` and the project's id; where they also hold a
   membership, that one is listed instead.
 - `GET /api/projects` takes `include=workflows,members` and returns each
-  project's workflows and members alongside it. From `2027-03-31` any other
+  project's workflows and members alongside it. From `2026-12-01` any other
   `include` is a 400; at `2022-03-01` it is ignored, as before. The list also
   gives `meta.total_entries`, and projects now carry `inserted_at` and
   `updated_at`, on `GET` and `PUT /api/projects/:id` too.

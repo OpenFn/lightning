@@ -251,7 +251,7 @@ server it is `http://localhost:4000`.
    curl -s -X PUT https://lightning.example.org/api/projects/$PROJECT_ID \
      -H "Authorization: Bearer $TOKEN" \
      -H "Content-Type: application/json" \
-     -H "Lightning-API-Version: 2027-03-31" \
+     -H "Lightning-API-Version: 2026-12-01" \
      -d '{"data":{"type":"projects","attributes":{"name":"intake","members":[{"email":"admin@example.org","role":"owner"}]}}}'
    ```
 
@@ -268,8 +268,8 @@ server it is `http://localhost:4000`.
          "env": "main",
          "requires_mfa": false,
          "retention_policy": "retain_all",
-         "inserted_at": "2027-04-01T09:30:00Z",
-         "updated_at": "2027-04-01T09:30:00Z"
+         "inserted_at": "2026-12-02T09:30:00Z",
+         "updated_at": "2026-12-02T09:30:00Z"
        },
        "relationships": {},
        "links": {

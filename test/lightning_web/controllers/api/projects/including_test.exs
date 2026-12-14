@@ -5,9 +5,9 @@ defmodule LightningWeb.API.Projects.IncludingTest do
   import Lightning.QueryCountHelpers
   import LightningWeb.API.ProblemHelpers
 
-  # Every request here is for the 2027-03-31 version.
+  # Every request here is for the 2026-12-01 version.
   setup %{conn: conn},
-    do: %{conn: put_req_header(conn, "lightning-api-version", "2027-03-31")}
+    do: %{conn: put_req_header(conn, "lightning-api-version", "2026-12-01")}
 
   setup %{conn: conn} do
     {:ok, conn: put_req_header(conn, "accept", "application/json")}

@@ -2,10 +2,10 @@ openapi: 3.0.3
 info:
   title: Lightning API
   description: >
-    Lightning's HTTP API at version 2027-03-31, which a client asks for in the
+    Lightning's HTTP API at version 2026-12-01, which a client asks for in the
     Lightning-API-Version header. Earlier versions are not described here. This
     file starts with projects and grows a route at a time.
-  version: '2027-03-31'
+  version: '2026-12-01'
   license:
     name: LGPL-3.0-only
     url: https://www.gnu.org/licenses/lgpl-3.0.html
@@ -507,7 +507,7 @@ components:
         answered in the same header.
       schema:
         type: string
-        enum: ['2027-03-31']
+        enum: ['2026-12-01']
     Page:
       name: page
       in: query

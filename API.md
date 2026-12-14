@@ -52,7 +52,7 @@ number of seconds left. Every node in a cluster shares the count.
 
 A version is a release date. Send the one your client is written for in the
 `Lightning-API-Version` header, as `YYYY-MM-DD`. The released versions are
-`2022-03-01` and `2027-03-31`. A request without the header is for `2022-03-01`.
+`2022-03-01` and `2026-12-01`. A request without the header is for `2022-03-01`.
 Any other value is a 400 `invalid_header` whose entry lists the released
 versions; a date between two is never rounded to either. Every response names
 the version it answered in `Lightning-API-Version`, and lists
@@ -60,7 +60,7 @@ the version it answered in `Lightning-API-Version`, and lists
 
 A version keeps every route of the one before it, with the same tokens and
 grants, and changes only how some routes read a request and shape a response. A
-route a version adds answers 404 to an earlier version. From `2027-03-31`, a
+route a version adds answers 404 to an earlier version. From `2026-12-01`, a
 route that writes a record takes a JSON:API resource document,
 `{"data": {"type", "attributes"}}`, and its errors point into that document, as
 in `#/data/attributes/name`.
@@ -174,9 +174,9 @@ with 403 `forbidden`.
 | `POST`   | `/api/session`        | Signs in, or finishes signing in with an MFA code              | None                            |
 | `GET`    | `/api/session`        | Reads the session and its CSRF token                           | Session only                    |
 | `DELETE` | `/api/session`        | Signs out                                                      | Session only                    |
-| `GET`    | `/api/me`             | Reads the signed-in person's account, from `2027-03-31`        | Not open to the service account |
-| `GET`    | `/api/me/memberships` | Lists the signed-in person's memberships, from `2027-03-31`    | Not open to the service account |
-| `GET`    | `/api/me/tokens`      | Lists the signed-in person's tokens, masked, from `2027-03-31` | Not open to the service account |
+| `GET`    | `/api/me`             | Reads the signed-in person's account, from `2026-12-01`        | Not open to the service account |
+| `GET`    | `/api/me/memberships` | Lists the signed-in person's memberships, from `2026-12-01`    | Not open to the service account |
+| `GET`    | `/api/me/tokens`      | Lists the signed-in person's tokens, masked, from `2026-12-01` | Not open to the service account |
 | `GET`    | `/api/users`          | Lists users, or finds one by `email`                           | `users:read`                    |
 | `GET`    | `/api/users/:id`      | Reads a user                                                   | `users:read`                    |
 | `POST`   | `/api/users`          | Creates a user                                                 | `users:write`                   |
@@ -189,8 +189,8 @@ with 403 `forbidden`.
 | ------ | ------------------------------------------- | ------------------------------------------------------------- | ------------------------------- |
 | `GET`  | `/api/projects`                             | Lists projects                                                | `projects:write`                |
 | `GET`  | `/api/projects/:id`                         | Reads a project                                               | `projects:write`                |
-| `PUT`  | `/api/projects/:id`                         | Creates or replaces a project, from `2027-03-31`              | `projects:write`                |
-| `POST` | `/api/projects`                             | Creates a project the caller owns, from `2027-03-31`          | Not open to the service account |
+| `PUT`  | `/api/projects/:id`                         | Creates or replaces a project, from `2026-12-01`              | `projects:write`                |
+| `POST` | `/api/projects`                             | Creates a project the caller owns, from `2026-12-01`          | Not open to the service account |
 | `GET`  | `/api/provision/:id`                        | Reads a project as a [provisioning](PROVISIONING.md) document | `projects:write`                |
 | `GET`  | `/api/provision/yaml`                       | Reads a project, named by `id`, as YAML                       | `projects:write`                |
 | `POST` | `/api/provision`                            | Applies a [provisioning](PROVISIONING.md) document            | Not open to the service account |
@@ -218,7 +218,7 @@ lines at the top level.
 
 | Method  | Path                                        | What it does                                         | Token grant      |
 | ------- | ------------------------------------------- | ---------------------------------------------------- | ---------------- |
-| `GET`   | `/api/projects/:project_id/workflows`       | Lists a project's workflows, paged from `2027-03-31` | `projects:write` |
+| `GET`   | `/api/projects/:project_id/workflows`       | Lists a project's workflows, paged from `2026-12-01` | `projects:write` |
 | `GET`   | `/api/projects/:project_id/workflows/:id`   | Reads a workflow                                     | `projects:write` |
 | `POST`  | `/api/projects/:project_id/workflows`       | Creates a workflow                                   | `projects:write` |
 | `PATCH` | `/api/projects/:project_id/workflows/:id`   | Changes a workflow                                   | `projects:write` |

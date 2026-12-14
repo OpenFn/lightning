@@ -10,9 +10,9 @@ defmodule LightningWeb.API.Me.MembershipsTest do
 
   @roles [:owner, :admin, :editor, :viewer]
 
-  # Every request here is for the 2027-03-31 version.
+  # Every request here is for the 2026-12-01 version.
   setup %{conn: conn},
-    do: %{conn: put_req_header(conn, "lightning-api-version", "2027-03-31")}
+    do: %{conn: put_req_header(conn, "lightning-api-version", "2026-12-01")}
 
   setup %{conn: conn} do
     user = insert(:user)
@@ -278,7 +278,7 @@ defmodule LightningWeb.API.Me.MembershipsTest do
 
       assert %{"data" => []} =
                build_conn()
-               |> put_req_header("lightning-api-version", "2027-03-31")
+               |> put_req_header("lightning-api-version", "2026-12-01")
                |> session_conn(user)
                |> memberships()
     end

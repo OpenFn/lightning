@@ -13,7 +13,7 @@ defmodule LightningWeb.API.Version do
   keeps the date in `conn.private.api_version`, and answers with it in
   `lightning-api-version`, adding `lightning-api-version` to `vary`.
 
-  Write a version in code as `~V[2027-03-31]`, never `~D`: the sigil checks the
+  Write a version in code as `~V[2026-12-01]`, never `~D`: the sigil checks the
   date against the released ones when the code compiles, so a typo breaks the
   build instead of gating nothing. A controller imports what it uses:
 
@@ -21,11 +21,11 @@ defmodule LightningWeb.API.Version do
         only: [sigil_V: 2, require_since: 2, put_view_since: 2]
 
       # 404 to a request for an earlier version, as if the route weren't there.
-      plug :require_since, ~V[2027-03-31] when action == :create
+      plug :require_since, ~V[2026-12-01] when action == :create
 
       # The newest view on or before the request's version; an earlier
       # request keeps the controller's own view.
-      plug :put_view_since, %{~V[2027-03-31] => LightningWeb.API.WorkflowsJSONAPI}
+      plug :put_view_since, %{~V[2026-12-01] => LightningWeb.API.WorkflowsJSONAPI}
 
   A reader whose request shape changed at a date asks `since?/2`, newest date
   first, as `LightningWeb.API.Filters.workflows/1` does. An action never asks
@@ -36,7 +36,7 @@ defmodule LightningWeb.API.Version do
   alias LightningWeb.API.Errors
   alias LightningWeb.API.Problem
 
-  @released [~D[2022-03-01], ~D[2027-03-31]]
+  @released [~D[2022-03-01], ~D[2026-12-01]]
   @header "lightning-api-version"
 
   @doc "The released versions, oldest first."

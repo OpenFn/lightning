@@ -54,7 +54,7 @@ defmodule LightningWeb.API.VersionsTest do
       for {sent, answered} <- [
             {nil, "2022-03-01"},
             {"2022-03-01", "2022-03-01"},
-            {"2027-03-31", "2027-03-31"}
+            {"2026-12-01", "2026-12-01"}
           ] do
         conn =
           if sent, do: put_req_header(conn, @header, sent), else: conn
@@ -125,22 +125,22 @@ defmodule LightningWeb.API.VersionsTest do
   test "since?/2 is true for the date itself and every later version" do
     for {version, expected} <- [
           {~D[2022-03-01], false},
-          {~D[2027-03-31], true}
+          {~D[2026-12-01], true}
         ] do
       conn = %Plug.Conn{private: %{api_version: version}}
-      assert Version.since?(conn, ~D[2027-03-31]) == expected, inspect(version)
+      assert Version.since?(conn, ~D[2026-12-01]) == expected, inspect(version)
     end
   end
 
   test "~V refuses, when the code compiles, a date that isn't released" do
-    for date <- ["2027-04-01", "2027-3-31", "latest"] do
+    for date <- ["2027-04-01", "2026-12-1", "latest"] do
       assert_raise CompileError, ~r/is not a released API version/, fn ->
         Code.eval_string("import LightningWeb.API.Version; ~V[#{date}]")
       end
     end
 
-    assert {~D[2027-03-31], _} =
-             Code.eval_string("import LightningWeb.API.Version; ~V[2027-03-31]")
+    assert {~D[2026-12-01], _} =
+             Code.eval_string("import LightningWeb.API.Version; ~V[2026-12-01]")
   end
 
   defp route_pipeline(verb, path) do

@@ -1,7 +1,7 @@
 defmodule LightningWeb.API.WorkflowsJSONAPI do
   @moduledoc """
   The workflows list as a JSON:API document, which
-  `LightningWeb.API.WorkflowsController` answers from `2027-03-31`.
+  `LightningWeb.API.WorkflowsController` answers from `2026-12-01`.
   `LightningWeb.API.WorkflowsJSON` is the list before it, and every
   single-workflow route at every version.
 

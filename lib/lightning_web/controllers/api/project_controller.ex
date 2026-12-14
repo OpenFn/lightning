@@ -7,7 +7,7 @@ defmodule LightningWeb.API.ProjectController do
   (default 10, at most 100), and `include`, a comma-separated list of
   `workflows` and `members`. `2022-03-01` ignores any other value.
 
-  `POST` and `PUT` are new in `2027-03-31`; an earlier version gets 404. They
+  `POST` and `PUT` are new in `2026-12-01`; an earlier version gets 404. They
   take a resource document, `{"data": {"type": "projects", "attributes":
   {...}}}`, with `notify` in the top-level `meta`, and point errors where the
   document sent the key, such as `#/data/attributes/name`. Any key a route
@@ -42,7 +42,7 @@ defmodule LightningWeb.API.ProjectController do
 
   action_fallback FallbackController
 
-  plug :require_since, ~V[2027-03-31] when action in [:create, :update]
+  plug :require_since, ~V[2026-12-01] when action in [:create, :update]
 
   plug AuthorizeAction,
        {:project_users, :access_project}
@@ -81,7 +81,7 @@ defmodule LightningWeb.API.ProjectController do
   asked for is absent; one asked for and empty is `{"data": []}`. `members`
   are `project-memberships` records, each with its `role` and its `project`
   and `user`; the users come in `included` too, with only their names and
-  email. From `2027-03-31` an unknown value is 400 `invalid_parameter` with
+  email. From `2026-12-01` an unknown value is 400 `invalid_parameter` with
   an `invalid_include` entry; `2022-03-01` ignores it.
 
   ## Returns
@@ -145,7 +145,7 @@ defmodule LightningWeb.API.ProjectController do
 
   @doc """
   Creates a project the caller owns, as the dashboard does: any person may.
-  New in `2027-03-31`.
+  New in `2026-12-01`.
 
   The body's attributes are `name`, as the person typed it, and
   `description`. `Lightning.Projects.create_own_project/2` holds what the

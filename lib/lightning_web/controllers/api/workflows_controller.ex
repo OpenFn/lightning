@@ -103,7 +103,7 @@ defmodule LightningWeb.API.WorkflowsController do
   # version's view. Only the project's list renders through a view; the other
   # actions answer with `json/2` and `WorkflowsJSON.workflow/1` at every
   # version.
-  plug :put_view_since, %{~V[2027-03-31] => LightningWeb.API.WorkflowsJSONAPI}
+  plug :put_view_since, %{~V[2026-12-01] => LightningWeb.API.WorkflowsJSONAPI}
 
   @access_project {:project_users, :access_project}
 
@@ -117,7 +117,7 @@ defmodule LightningWeb.API.WorkflowsController do
   deleted ones left out, by name; a project the caller can't see answers 403
   `forbidden`. `LightningWeb.API.Filters.workflows/1` reads the request as its
   version does: `2022-03-01` lists every workflow with its jobs, triggers and
-  edges; `2027-03-31` lists a page (`page`, `page_size`) and includes only what `include` names
+  edges; `2026-12-01` lists a page (`page`, `page_size`) and includes only what `include` names
   (see `Filters.workflows/1`).
 
   Without `project_id`, in `2022-03-01`'s shape at every version, lists the workflows of every project the
@@ -129,7 +129,7 @@ defmodule LightningWeb.API.WorkflowsController do
       GET /api/workflows?project_id=a1b2c3d4-5e6f-7a8b-9c0d-1e2f3a4b5c6d
       GET /api/projects/a1b2c3d4-5e6f-7a8b-9c0d-1e2f3a4b5c6d/workflows
       GET /api/projects/a1b2c3d4-.../workflows?include=triggers,jobs
-      (with `Lightning-API-Version: 2027-03-31`)
+      (with `Lightning-API-Version: 2026-12-01`)
   """
   @spec index(Plug.Conn.t(), map()) :: Plug.Conn.t() | {:error, term()}
   def index(conn, %{"project_id" => _}) do

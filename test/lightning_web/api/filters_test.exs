@@ -240,6 +240,6 @@ defmodule LightningWeb.API.FiltersTest do
   end
 
   # A request as the API pipelines leave it, for `version`.
-  defp dated(params, version \\ ~D[2027-03-31]),
+  defp dated(params, version \\ ~D[2026-12-01]),
     do: %Plug.Conn{params: params, private: %{api_version: version}}
 end

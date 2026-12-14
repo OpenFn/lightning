@@ -278,7 +278,7 @@ defmodule LightningWeb.API.RouteGrantsTest do
   defp bearer(conn, token),
     do: put_req_header(conn, "authorization", "Bearer " <> token)
 
-  # PUT /api/projects/:id is new in 2027-03-31; an earlier version gets 404.
+  # PUT /api/projects/:id is new in 2026-12-01; an earlier version gets 404.
   defp dated(conn),
-    do: put_req_header(conn, "lightning-api-version", "2027-03-31")
+    do: put_req_header(conn, "lightning-api-version", "2026-12-01")
 end

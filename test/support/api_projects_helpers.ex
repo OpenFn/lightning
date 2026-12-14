@@ -12,31 +12,31 @@ defmodule LightningWeb.ApiProjectsHelpers do
 
   @doc """
   `POST /api/projects` with `attributes` in a resource document, for the
-  `2027-03-31` version.
+  `2026-12-01` version.
   """
   def post_project(conn, attributes),
     do: post_project_document(conn, document(attributes))
 
-  @doc "`POST /api/projects` with `body` as it is, for `2027-03-31`."
+  @doc "`POST /api/projects` with `body` as it is, for `2026-12-01`."
   def post_project_document(conn, body) do
     conn
     |> put_req_header("content-type", "application/json")
-    |> put_req_header("lightning-api-version", "2027-03-31")
+    |> put_req_header("lightning-api-version", "2026-12-01")
     |> post(~p"/api/projects", Jason.encode!(body))
   end
 
   @doc """
   `PUT /api/projects/:id` with `attributes` in a resource document, and
-  `meta` when given, for `2027-03-31`.
+  `meta` when given, for `2026-12-01`.
   """
   def put_project_attributes(conn, id, attributes, meta \\ nil),
     do: put_project_document(conn, id, document(attributes, meta))
 
-  @doc "`PUT /api/projects/:id` with `body` as it is, for `2027-03-31`."
+  @doc "`PUT /api/projects/:id` with `body` as it is, for `2026-12-01`."
   def put_project_document(conn, id, body) do
     conn
     |> put_req_header("content-type", "application/json")
-    |> put_req_header("lightning-api-version", "2027-03-31")
+    |> put_req_header("lightning-api-version", "2026-12-01")
     |> put(~p"/api/projects/#{id}", Jason.encode!(body))
   end
 

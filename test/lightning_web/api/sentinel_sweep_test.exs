@@ -117,11 +117,11 @@ defmodule LightningWeb.API.SentinelSweepTest do
   # A route a version adds answers 404 to a request for an earlier version,
   # once the token is checked.
   @added %{
-    {:post, "/api/projects"} => ~D[2027-03-31],
-    {:put, "/api/projects/:id"} => ~D[2027-03-31],
-    {:get, "/api/me"} => ~D[2027-03-31],
-    {:get, "/api/me/memberships"} => ~D[2027-03-31],
-    {:get, "/api/me/tokens"} => ~D[2027-03-31]
+    {:post, "/api/projects"} => ~D[2026-12-01],
+    {:put, "/api/projects/:id"} => ~D[2026-12-01],
+    {:get, "/api/me"} => ~D[2026-12-01],
+    {:get, "/api/me/memberships"} => ~D[2026-12-01],
+    {:get, "/api/me/tokens"} => ~D[2026-12-01]
   }
 
   setup do

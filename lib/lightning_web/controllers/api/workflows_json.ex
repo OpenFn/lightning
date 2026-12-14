@@ -2,7 +2,7 @@ defmodule LightningWeb.API.WorkflowsJSON do
   @moduledoc """
   The workflows view: a list is `{"workflows": [...]}` and one workflow
   `{"workflow": {...}}`, each with its jobs, triggers and edges as stored.
-  From `2027-03-31` the list answers with `LightningWeb.API.WorkflowsJSONAPI`
+  From `2026-12-01` the list answers with `LightningWeb.API.WorkflowsJSONAPI`
   instead.
   """
   alias Lightning.Workflows.Workflow

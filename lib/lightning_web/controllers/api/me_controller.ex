@@ -2,7 +2,7 @@ defmodule LightningWeb.API.MeController do
   @moduledoc """
   The signed-in person: their account, their own project memberships with
   what each lets them do, and their personal access tokens. New in
-  `2027-03-31`: an earlier version gets 404.
+  `2026-12-01`: an earlier version gets 404.
 
   A caller with no account of its own, the service account or a repo
   connection, gets 403 `forbidden`.
@@ -22,7 +22,7 @@ defmodule LightningWeb.API.MeController do
 
   action_fallback FallbackController
 
-  plug :require_since, ~V[2027-03-31]
+  plug :require_since, ~V[2026-12-01]
 
   plug AuthorizeAction, {:users, :read_own_account}
 

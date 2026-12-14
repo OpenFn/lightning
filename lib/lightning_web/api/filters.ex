@@ -136,7 +136,7 @@ defmodule LightningWeb.API.Filters do
   The projects list's filters, or a changeset with an error on every bad
   parameter: `include`, a comma-separated list of `workflows` and `members`.
 
-  From `2027-03-31` any other `include` is a changeset error, as JSON:API has
+  From `2026-12-01` any other `include` is a changeset error, as JSON:API has
   it. `2022-03-01` drops what it doesn't know and reads the rest, since
   `v2.20.1` ignored `include` and a client written for it may send anything.
   """
@@ -146,7 +146,7 @@ defmodule LightningWeb.API.Filters do
 
     params =
       cond do
-        Version.since?(conn, ~V[2027-03-31]) -> split_list(params, "include")
+        Version.since?(conn, ~V[2026-12-01]) -> split_list(params, "include")
         Version.since?(conn, ~V[2022-03-01]) -> known_include(params, allowed)
       end
 
@@ -174,7 +174,7 @@ defmodule LightningWeb.API.Filters do
   its page links carry. This is the one place the list's versions differ in
   what they read.
 
-  From `2027-03-31` it reads `page` and `page_size` as `page/1` does, and
+  From `2026-12-01` it reads `page` and `page_size` as `page/1` does, and
   `include`, a comma-separated list of `triggers`, `jobs`, `edges`,
   `jobs.project_credential`, `jobs.keychain_credential`, `stats` and
   `last_work_order`; anything else in `include` is a changeset error. A
@@ -188,7 +188,7 @@ defmodule LightningWeb.API.Filters do
           | {:error, Changeset.t()}
   def workflows(%Plug.Conn{params: params} = conn) do
     cond do
-      Version.since?(conn, ~V[2027-03-31]) ->
+      Version.since?(conn, ~V[2026-12-01]) ->
         paged_workflows(params)
 
       Version.since?(conn, ~V[2022-03-01]) ->
