@@ -127,30 +127,21 @@ defmodule Lightning.Credentials do
 
   @doc """
   A page of the credentials linked to `project`, or of those the scope's user
-  owns, ordered by name. Each carries its OAuth client's id and name and
-  nothing else: no bodies, links, projects or client secret.
-  `preload_visible/3` loads its links.
+  owns, ordered by name, with nothing preloaded: no bodies, links, projects or
+  OAuth client. `preload_visible/4` loads what a response shows.
   """
   @spec paginate_credentials_for(Project.t() | Scope.t(), keyword()) ::
           Scrivener.Page.t()
   def paginate_credentials_for(%Project{} = project, page) do
     project
     |> linked_to_project_query()
-    |> preload(oauth_client: ^oauth_client_name_query())
     |> paginate_by_name(page)
   end
 
   def paginate_credentials_for(%Scope{actor: %User{id: user_id}}, page) do
-    from(c in Credential,
-      where: c.user_id == ^user_id,
-      preload: [oauth_client: ^oauth_client_name_query()]
-    )
+    from(c in Credential, where: c.user_id == ^user_id)
     |> paginate_by_name(page)
   end
-
-  # Only what a listing shows of an OAuth client, never its secret.
-  defp oauth_client_name_query,
-    do: from(o in OauthClient, select: struct(o, [:id, :name]))
 
   # Two owners may give a project's credentials the same name, so the id keeps
   # a page boundary between them stable.
@@ -206,27 +197,45 @@ defmodule Lightning.Credentials do
     do: Repo.preload(credential, :project_credentials)
 
   @doc """
-  Loads on each of `credentials` its OAuth client's id and name, never its
-  secret, and what `include` names, keeping only what `scope` may see. Each name costs the same number of
-  queries for any number of credentials.
+  Loads on each of `credentials` what `include` and `fields` name, keeping
+  only what `scope` may see. Each costs the same number of queries for any
+  number of credentials, and nothing not named costs a query.
 
-  `:project_credentials` loads, fresh even when they were loaded before, the
-  credential's links to projects whose credentials `scope` may list, oldest
-  first, and as its `projects` the projects of those links that `scope` may
-  access. A link the caller may not see is left out, since a credential can be
-  linked to projects its owner has left or the caller was never in. Without
-  it, both stay as they were, which may be not loaded.
+  `:project_credentials` in `include` loads, fresh even when they were loaded
+  before, the credential's links to projects whose credentials `scope` may
+  list, oldest first, and as its `projects` the projects of those links that
+  `scope` may access. A link the caller may not see is left out, since a
+  credential can be linked to projects its owner has left or the caller was
+  never in. Without it, both are reset to not loaded, so links loaded for a
+  policy check never reach a response.
+
+  `:oauth_client_name` in `fields` loads the OAuth client's id and name, never
+  its secret.
   """
-  @spec preload_visible([Credential.t()], Scope.t(), [:project_credentials]) ::
-          [Credential.t()]
-  def preload_visible(credentials, %Scope{} = scope, include) do
+  @spec preload_visible(
+          [Credential.t()],
+          Scope.t(),
+          [:project_credentials],
+          [:oauth_client_name | :environments]
+        ) :: [Credential.t()]
+  def preload_visible(credentials, %Scope{} = scope, include, fields) do
     credentials =
-      Repo.preload(credentials, oauth_client: oauth_client_name_query())
+      if :oauth_client_name in fields,
+        do: Repo.preload(credentials, oauth_client: oauth_client_name_query()),
+        else: credentials
 
     if :project_credentials in include,
       do: preload_visible_links(credentials, scope),
-      else: credentials
+      else:
+        Enum.map(
+          credentials,
+          &Ecto.reset_fields(&1, [:project_credentials, :projects])
+        )
   end
+
+  # Only what a response shows of an OAuth client, never its secret.
+  defp oauth_client_name_query,
+    do: from(o in OauthClient, select: struct(o, [:id, :name]))
 
   defp preload_visible_links(credentials, scope) do
     credentials =
@@ -280,15 +289,26 @@ defmodule Lightning.Credentials do
       ) == :ok
 
   @doc """
-  The names of the environments of each of `credentials` whose environments
-  `scope` may see (`:see_credential_environments`, its owner or an operator),
-  by credential id, A to Z. A credential `scope` may not see them for has no
-  key; one with no body has an empty list. Only the name column is read, and
-  only for those credentials, so no body is loaded or decrypted.
+  When `fields` names `:environments`, the names of the environments of each
+  of `credentials` whose environments `scope` may see
+  (`:see_credential_environments`, its owner or an operator), by credential
+  id, A to Z. A credential `scope` may not see them for has no key; one with
+  no body has an empty list. Only the name column is read, and only for those
+  credentials, so no body is loaded or decrypted. Without `:environments`, no
+  query runs and the answer is empty.
   """
-  @spec environment_names([Credential.t()], Scope.t()) ::
-          %{Ecto.UUID.t() => [String.t()]}
-  def environment_names(credentials, %Scope{} = scope) do
+  @spec environment_names(
+          [Credential.t()],
+          Scope.t(),
+          [:oauth_client_name | :environments]
+        ) :: %{Ecto.UUID.t() => [String.t()]}
+  def environment_names(credentials, %Scope{} = scope, fields) do
+    if :environments in fields,
+      do: visible_environment_names(credentials, scope),
+      else: %{}
+  end
+
+  defp visible_environment_names(credentials, scope) do
     ids =
       for credential <- credentials,
           Permissions.permit(

@@ -132,6 +132,53 @@ defmodule LightningWeb.ApiV3CredentialsHelpers do
   defp project_env(%{env: nil, parent_id: nil}), do: "main"
   defp project_env(%{env: env}), do: env
 
+  @doc """
+  A credential with a main and a sandbox-x body, owned by someone in none of
+  its projects, linked to a project that allows support access, and everyone
+  who may read it, each with whether they see its environments: its owner, a
+  member of each role, a support user and the service account.
+  """
+  def credential_readers(conn) do
+    owner = insert(:user)
+
+    members =
+      for role <- [:viewer, :editor, :admin, :owner], do: {role, insert(:user)}
+
+    project =
+      insert(:project,
+        allow_support_access: true,
+        project_users:
+          for({role, user} <- members, do: %{user: user, role: role})
+      )
+
+    credential =
+      insert(:credential,
+        user: owner,
+        project_credentials: [%{project_id: project.id}]
+      )
+      |> with_body(%{name: "main"})
+      |> with_body(%{name: "sandbox-x"})
+
+    {service_account, _account} =
+      Lightning.ServiceAccountHelpers.with_service_account(conn, [
+        "credentials:write"
+      ])
+
+    pat = &LightningWeb.ApiCredentialsHelpers.with_pat(conn, &1)
+
+    %{
+      project: project,
+      credential: credential,
+      owner: {pat.(owner), true},
+      project_readers:
+        for({role, user} <- members, do: {role, pat.(user), false}) ++
+          [
+            {:support, pat.(insert(:user, support_user: true)), false},
+            {:service_account, service_account, true}
+          ]
+    }
+  end
+
   @doc "A to-many relationship naming each of `links`."
   def links_relationship(links) do
     %{

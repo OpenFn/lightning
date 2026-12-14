@@ -11,6 +11,36 @@ defmodule LightningWeb.API.V3.Credentials.ReadingTest do
 
   setup [:assign_bearer_for_api]
 
+  describe "who reads it, and what each sees" do
+    test "its owner and the service account get it with its environments; a member of any role in a linked project and support staff where allowed get it without them",
+         %{conn: conn} do
+      %{credential: credential, owner: owner, project_readers: readers} =
+        credential_readers(conn)
+
+      for {who, caller, sees_environments?} <- [
+            {:owner, elem(owner, 0), true} | readers
+          ] do
+        response =
+          caller
+          |> get(~p"/api/v3/credentials/#{credential}")
+          |> json_response(200)
+
+        environments =
+          if sees_environments?, do: ["main", "sandbox-x"], else: :hidden
+
+        assert response == %{
+                 "data" => credential_record(credential, environments),
+                 "included" => [],
+                 "links" => %{
+                   "self" =>
+                     "#{LightningWeb.Endpoint.url()}/api/v3/credentials/#{credential.id}"
+                 }
+               },
+               "#{who} got another answer"
+      end
+    end
+  end
+
   describe "reading" do
     test "answers the credential with the names of its environments and its OAuth client, linked to itself",
          %{conn: conn, user: user} do

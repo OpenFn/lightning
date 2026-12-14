@@ -129,12 +129,6 @@ defmodule LightningWeb.API.V3.Credentials.IncludingTest do
                    [project_record(named), project_record(unnamed)],
                "links" => %{"self" => self_url(credential)}
              }
-
-      assert for(
-               %{"type" => "projects", "attributes" => attributes} <-
-                 response["included"],
-               do: attributes["env"]
-             ) == ["staging", nil]
     end
   end
 

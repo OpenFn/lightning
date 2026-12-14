@@ -50,13 +50,11 @@ defmodule LightningWeb.API.V3.Credentials.WhoMayReachItTest do
     %{
       conn: conn,
       project: project,
-      supported: supported,
       unsupported: unsupported,
       mfa_project: mfa_project,
       credential: credential,
       unsupported_credential: unsupported_credential,
       owner: with_pat(conn, owner),
-      members: for({role, user} <- members, do: {role, with_pat(conn, user)}),
       support: with_pat(conn, support),
       short_of_mfa: with_pat(conn, short_of_mfa),
       stranger: with_pat(conn, stranger),
@@ -66,23 +64,6 @@ defmodule LightningWeb.API.V3.Credentials.WhoMayReachItTest do
   end
 
   describe "who may read one" do
-    test "its owner, a member of any role in a linked project, support staff where the project allows it, and the service account",
-         context do
-      callers =
-        [owner: context.owner, support: context.support] ++
-          context.members ++ [service_account: context.service_account]
-
-      for {who, caller} <- callers do
-        response =
-          caller
-          |> get(~p"/api/v3/credentials/#{context.credential}")
-          |> json_response(200)
-
-        assert response["data"]["id"] == context.credential.id,
-               "#{who} was refused"
-      end
-    end
-
     test "anyone else gets the same 403 for it, an unknown id and a malformed one; the service account hears 404 and 400",
          context do
       unknown = Ecto.UUID.generate()
@@ -114,29 +95,6 @@ defmodule LightningWeb.API.V3.Credentials.WhoMayReachItTest do
   end
 
   describe "who may list a project's" do
-    test "a member of any role, support staff where the project allows it, and the service account",
-         context do
-      callers =
-        for(
-          {role, caller} <- context.members,
-          do: {role, caller, context.project}
-        ) ++
-          [
-            {:support, context.support, context.supported},
-            {:service_account, context.service_account, context.project}
-          ]
-
-      for {who, caller, project} <- callers do
-        response =
-          caller
-          |> get(~p"/api/v3/projects/#{project}/credentials")
-          |> json_response(200)
-
-        assert [%{"id" => id}] = response["data"], "#{who} was refused"
-        assert id == context.credential.id
-      end
-    end
-
     test "anyone else gets the same 403 for any project id; a superuser or the service account hears 404 and 400, a member 409 for a project scheduled for deletion",
          context do
       unknown = Ecto.UUID.generate()
@@ -186,15 +144,8 @@ defmodule LightningWeb.API.V3.Credentials.WhoMayReachItTest do
   end
 
   describe "who may list their own" do
-    test "a person may, the service account may not, since it owns no credentials, even naming a project in the query",
+    test "the service account may not, since it owns no credentials, even naming a project in the query",
          context do
-      assert %{"data" => [%{"id" => id}]} =
-               context.owner
-               |> get(~p"/api/v3/credentials")
-               |> json_response(200)
-
-      assert id == context.credential.id
-
       for query <- [%{}, %{project_id: context.project.id}] do
         context.service_account
         |> get(~p"/api/v3/credentials?#{query}")

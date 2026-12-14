@@ -211,9 +211,9 @@ defmodule LightningWeb.API.CredentialController do
              {:credentials, :see_credential},
              &fetch_credential/1
            ),
-         {:ok, %{include: include}} <-
+         {:ok, %{include: include, fields: fields}} <-
            conn |> Filters.credential() |> Errors.refuse_parameters() do
-      render_credential(conn, "show.json", credential, include)
+      render_credential(conn, "show.json", credential, include, fields)
     end
   end
 
@@ -536,40 +536,49 @@ defmodule LightningWeb.API.CredentialController do
   # A write is v2 only, and answers as v2's `show/2` does.
   defp render_written(conn, credential),
     do:
-      render_credential(conn, "create.json", credential, [:project_credentials])
+      render_credential(
+        conn,
+        "create.json",
+        credential,
+        [:project_credentials],
+        []
+      )
 
   # A credential can be linked to projects the caller has no standing in,
   # because its owner lost access or because a list holds someone else's
-  # credentials. `Credentials.preload_visible/3` leaves those links out.
-  defp render_credential(conn, template, credential, include) do
+  # credentials. `Credentials.preload_visible/4` leaves those links out, and
+  # resets the ones the policy check loaded when `include` doesn't name them.
+  defp render_credential(conn, template, credential, include, fields) do
+    scope = conn.assigns.scope
+
     credentials =
-      Credentials.preload_visible([credential], conn.assigns.scope, include)
+      Credentials.preload_visible([credential], scope, include, fields)
 
     render(conn, template,
       credential: hd(credentials),
       include: include,
-      environments:
-        Credentials.environment_names(credentials, conn.assigns.scope),
+      environments: Credentials.environment_names(credentials, scope, fields),
       conn: conn
     )
   end
 
   defp list(project_or_scope, conn, parent) do
-    with {:ok, %{page: page, include: include, filters: filters}} <-
+    scope = conn.assigns.scope
+
+    with {:ok, %{page: page, include: include, fields: fields, filters: filters}} <-
            conn |> Filters.credentials() |> Errors.refuse_parameters() do
       page =
         project_or_scope
         |> Credentials.paginate_credentials_for(page)
         |> Map.update!(
           :entries,
-          &Credentials.preload_visible(&1, conn.assigns.scope, include)
+          &Credentials.preload_visible(&1, scope, include, fields)
         )
 
       render(conn, "index.json",
         page: page,
         include: include,
-        environments:
-          Credentials.environment_names(page.entries, conn.assigns.scope),
+        environments: Credentials.environment_names(page.entries, scope, fields),
         filters: Map.merge(filters, parent),
         conn: conn
       )

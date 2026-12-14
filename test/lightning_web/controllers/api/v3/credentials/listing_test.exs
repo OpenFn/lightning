@@ -278,9 +278,45 @@ defmodule LightningWeb.API.V3.Credentials.ListingTest do
     end
   end
 
-  describe "listing on either version" do
-    test "decrypts no body, so a body that can't be decrypted doesn't matter",
-         %{conn: conn, user: user} do
+  describe "who lists a project's, and what each sees" do
+    test "a member of any role and support staff where allowed get every linked credential without its environments; the service account with them",
+         %{conn: conn} do
+      %{project: project, credential: credential, project_readers: readers} =
+        credential_readers(conn)
+
+      page_url =
+        "#{LightningWeb.Endpoint.url()}/api/v3/projects/#{project.id}/credentials?page=1&page_size=10"
+
+      for {who, caller, sees_environments?} <- readers do
+        environments =
+          if sees_environments?, do: ["main", "sandbox-x"], else: :hidden
+
+        assert caller
+               |> get(~p"/api/v3/projects/#{project}/credentials")
+               |> json_response(200) == %{
+                 "data" => [credential_record(credential, environments)],
+                 "included" => [],
+                 "meta" => %{
+                   "total_entries" => 1,
+                   "total_pages" => 1,
+                   "page_number" => 1,
+                   "page_size" => 10
+                 },
+                 "links" => %{
+                   "self" => page_url,
+                   "first" => page_url,
+                   "last" => page_url,
+                   "next" => nil,
+                   "prev" => nil
+                 }
+               },
+               "#{who} got another answer"
+      end
+    end
+  end
+
+  describe "listing with bodies that can't be decrypted" do
+    test "answers as ever, since no body is loaded", %{conn: conn, user: user} do
       project = insert(:project, project_users: [%{user: user, role: :owner}])
 
       credential =
@@ -295,13 +331,43 @@ defmodule LightningWeb.API.V3.Credentials.ListingTest do
         [Ecto.UUID.dump!(credential.id)]
       )
 
-      for path <- [
-            ~p"/api/credentials",
-            ~p"/api/projects/#{project}/credentials",
-            ~p"/api/v3/credentials?include=project_credentials",
-            ~p"/api/v3/projects/#{project}/credentials?include=project_credentials"
+      link =
+        Lightning.Repo.get_by!(Lightning.Projects.ProjectCredential,
+          credential_id: credential.id
+        )
+
+      for {path, page_url} <- [
+            {~p"/api/v3/credentials?include=project_credentials",
+             "/api/v3/credentials?include=project_credentials&page=1&page_size=10"},
+            {~p"/api/v3/projects/#{project}/credentials?include=project_credentials",
+             "/api/v3/projects/#{project.id}/credentials?include=project_credentials&page=1&page_size=10"}
           ] do
-        assert conn |> get(path) |> json_response(200), path
+        page_url = LightningWeb.Endpoint.url() <> page_url
+
+        assert conn |> get(path) |> json_response(200) == %{
+                 "data" => [
+                   credential_record(
+                     credential,
+                     ["main"],
+                     links_relationship([link])
+                   )
+                 ],
+                 "included" => [link_record(link), project_record(project)],
+                 "meta" => %{
+                   "total_entries" => 1,
+                   "total_pages" => 1,
+                   "page_number" => 1,
+                   "page_size" => 10
+                 },
+                 "links" => %{
+                   "self" => page_url,
+                   "first" => page_url,
+                   "last" => page_url,
+                   "next" => nil,
+                   "prev" => nil
+                 }
+               },
+               path
       end
     end
   end

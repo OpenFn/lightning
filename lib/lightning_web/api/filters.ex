@@ -54,6 +54,9 @@ defmodule LightningWeb.API.Filters do
                                 &Atom.to_string/1
                               )
 
+  # What v3's credential view shows beyond a credential's own columns.
+  @v3_credential_fields [:oauth_client_name, :environments]
+
   @run_states Lightning.Run.states() |> Enum.map(&to_string/1)
   @work_order_states Lightning.WorkOrder.states() |> Enum.map(&to_string/1)
   @log_levels Ecto.Enum.dump_values(LogLine, :level)
@@ -223,19 +226,22 @@ defmodule LightningWeb.API.Filters do
 
   @doc """
   A credential list request, read as its API version reads it: the page to
-  load, the records to include with each credential, and the filters its page
-  links carry.
+  load, the records to include with each credential, the fields its view
+  shows beyond the credential's own columns, and the filters its page links
+  carry.
 
   v3 reads `page` and `page_size` as `page/1` does, and `include`, which may
   name `project_credentials`; anything else in `include` is a changeset error.
-  v2 reads `page` and `page_size`, and always includes each credential's
-  project links, as it always has.
+  Its view shows `:oauth_client_name` and `:environments`. v2 reads `page` and
+  `page_size`, always includes each credential's project links, as it always
+  has, and shows neither field, so neither is loaded for it.
   """
   @spec credentials(Plug.Conn.t()) ::
           {:ok,
            %{
              page: keyword(),
              include: [:project_credentials],
+             fields: [:oauth_client_name | :environments],
              filters: map()
            }}
           | {:error, Changeset.t()}
@@ -244,7 +250,13 @@ defmodule LightningWeb.API.Filters do
 
   defp read_credentials(:v2, params),
     do:
-      {:ok, %{page: page(params), include: [:project_credentials], filters: %{}}}
+      {:ok,
+       %{
+         page: page(params),
+         include: [:project_credentials],
+         fields: [],
+         filters: %{}
+       }}
 
   defp read_credentials(:v3, params) do
     with {:ok, filters} <- credential_include(params) do
@@ -252,6 +264,7 @@ defmodule LightningWeb.API.Filters do
        %{
          page: page(params),
          include: Map.get(filters, :include, []),
+         fields: @v3_credential_fields,
          filters: filters
        }}
     end
@@ -259,20 +272,31 @@ defmodule LightningWeb.API.Filters do
 
   @doc """
   A single credential's request, read as its API version reads it: the records
-  to include with the credential. v3 reads `include` as `credentials/1` does;
-  v2 always includes the credential's project links.
+  to include with the credential and the fields its view shows, as
+  `credentials/1` reads them. v2 always includes the credential's project
+  links.
   """
   @spec credential(Plug.Conn.t()) ::
-          {:ok, %{include: [:project_credentials]}} | {:error, Changeset.t()}
+          {:ok,
+           %{
+             include: [:project_credentials],
+             fields: [:oauth_client_name | :environments]
+           }}
+          | {:error, Changeset.t()}
   def credential(%Plug.Conn{} = conn),
     do: read_credential(Version.of(conn), conn.params)
 
   defp read_credential(:v2, _params),
-    do: {:ok, %{include: [:project_credentials]}}
+    do: {:ok, %{include: [:project_credentials], fields: []}}
 
   defp read_credential(:v3, params) do
     with {:ok, filters} <- credential_include(params),
-         do: {:ok, %{include: Map.get(filters, :include, [])}}
+         do:
+           {:ok,
+            %{
+              include: Map.get(filters, :include, []),
+              fields: @v3_credential_fields
+            }}
   end
 
   defp credential_include(params) do

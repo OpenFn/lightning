@@ -1465,8 +1465,8 @@ defmodule Lightning.CredentialsTest do
     end
   end
 
-  describe "preload_visible/3" do
-    test "with project_credentials, loads the links and projects the scope may see, oldest first, and the OAuth client" do
+  describe "preload_visible/4" do
+    test "with project_credentials, loads the links and projects the scope may see, oldest first" do
       user = insert(:user)
       first = insert(:project, project_users: [%{user: user, role: :viewer}])
       second = insert(:project, project_users: [%{user: user, role: :owner}])
@@ -1477,8 +1477,7 @@ defmodule Lightning.CredentialsTest do
           project_users: [%{user: user, role: :owner}]
         )
 
-      credential =
-        insert(:credential, oauth_client: build(:oauth_client, name: "client"))
+      credential = insert(:credential)
 
       for {project, seconds} <- [
             {second, 2},
@@ -1497,38 +1496,63 @@ defmodule Lightning.CredentialsTest do
         Credentials.preload_visible(
           [Credentials.get_credential(credential.id)],
           Lightning.Scope.new(user),
-          [:project_credentials]
+          [:project_credentials],
+          []
         )
 
       assert Enum.map(loaded.project_credentials, & &1.project_id) ==
                [first.id, second.id]
 
       assert Enum.map(loaded.projects, & &1.id) == [first.id, second.id]
-      assert loaded.oauth_client.name == "client"
-      assert loaded.oauth_client.client_secret == nil
+      refute Ecto.assoc_loaded?(loaded.oauth_client)
     end
 
-    test "without include, loads only the OAuth client" do
+    test "without project_credentials, resets links loaded before, so none the scope can't see is handed on" do
+      credential =
+        insert(:credential, project_credentials: [%{project: insert(:project)}])
+
+      fetched =
+        credential.id
+        |> Credentials.get_credential()
+        |> Credentials.preload_links()
+
+      assert [_unseen] = fetched.project_credentials
+
+      [loaded] =
+        Credentials.preload_visible(
+          [fetched],
+          Lightning.Scope.new(insert(:user)),
+          [],
+          []
+        )
+
+      refute Ecto.assoc_loaded?(loaded.project_credentials)
+      refute Ecto.assoc_loaded?(loaded.projects)
+    end
+
+    test "with oauth_client_name, loads the OAuth client's id and name and never its secret" do
       credential =
         insert(:credential,
-          oauth_client: build(:oauth_client, name: "client"),
-          project_credentials: [%{project: insert(:project)}]
+          oauth_client:
+            build(:oauth_client, name: "client", client_secret: "never-loaded")
         )
 
       [loaded] =
         Credentials.preload_visible(
           [Credentials.get_credential(credential.id)],
           Lightning.Scope.new(insert(:user)),
-          []
+          [],
+          [:oauth_client_name]
         )
 
-      assert loaded.oauth_client.name == "client"
-      refute Ecto.assoc_loaded?(loaded.project_credentials)
-      refute Ecto.assoc_loaded?(loaded.projects)
+      assert %{name: "client", client_secret: nil, client_id: nil} =
+               loaded.oauth_client
+
+      assert loaded.oauth_client.id == credential.oauth_client_id
     end
   end
 
-  describe "environment_names/2" do
+  describe "environment_names/3" do
     test "answers the environment names A to Z of each credential the scope owns, an empty list for one without a body" do
       owner = insert(:user)
 
@@ -1544,7 +1568,8 @@ defmodule Lightning.CredentialsTest do
 
       assert Credentials.environment_names(
                [credential, other, bare],
-               Lightning.Scope.new(owner)
+               Lightning.Scope.new(owner),
+               [:environments]
              ) == %{
                credential.id => ["main", "staging"],
                other.id => ["production"],
@@ -1567,7 +1592,8 @@ defmodule Lightning.CredentialsTest do
 
       assert Credentials.environment_names(
                [credential],
-               Lightning.Scope.new(member)
+               Lightning.Scope.new(member),
+               [:environments]
              ) == %{}
     end
 
@@ -1582,9 +1608,23 @@ defmodule Lightning.CredentialsTest do
 
       assert Credentials.environment_names(
                [credential],
-               Lightning.Scope.new(owner)
+               Lightning.Scope.new(owner),
+               [:environments]
              ) ==
                %{credential.id => ["main"]}
+    end
+
+    test "without :environments, answers nothing and runs no query" do
+      owner = insert(:user)
+      credential = insert(:credential, user: owner) |> with_body(%{name: "main"})
+
+      assert Lightning.QueryCountHelpers.count_queries(fn ->
+               Credentials.environment_names(
+                 [credential],
+                 Lightning.Scope.new(owner),
+                 [:oauth_client_name]
+               )
+             end) == {%{}, 0}
     end
   end
 

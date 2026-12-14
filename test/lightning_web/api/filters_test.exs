@@ -217,7 +217,7 @@ defmodule LightningWeb.API.FiltersTest do
   end
 
   describe "credentials/1 and credential/1" do
-    test "v2 always includes the links and reads page and page_size, whatever include says" do
+    test "v2 always includes the links, reads page and page_size, whatever include says, and shows no extra field" do
       for include <- ["owner", %{"a" => "b"}] do
         conn = %Plug.Conn{
           params: %{"include" => include, "page" => "2", "page_size" => "5"}
@@ -228,15 +228,16 @@ defmodule LightningWeb.API.FiltersTest do
                   %{
                     page: [page: 2, page_size: 5],
                     include: [:project_credentials],
+                    fields: [],
                     filters: %{}
                   }}
 
         assert Filters.credential(conn) ==
-                 {:ok, %{include: [:project_credentials]}}
+                 {:ok, %{include: [:project_credentials], fields: []}}
       end
     end
 
-    test "v3 includes only what include names, and page links carry it" do
+    test "v3 includes only what include names, page links carry it, and its view shows the OAuth client's name and the environments" do
       for {params, include, filters} <- [
             {%{}, [], %{}},
             {%{"include" => ""}, [], %{}},
@@ -244,10 +245,21 @@ defmodule LightningWeb.API.FiltersTest do
              [:project_credentials], %{include: [:project_credentials]}}
           ] do
         assert Filters.credentials(v3(params)) ==
-                 {:ok, %{page: [], include: include, filters: filters}},
+                 {:ok,
+                  %{
+                    page: [],
+                    include: include,
+                    fields: [:oauth_client_name, :environments],
+                    filters: filters
+                  }},
                inspect(params)
 
-        assert Filters.credential(v3(params)) == {:ok, %{include: include}},
+        assert Filters.credential(v3(params)) ==
+                 {:ok,
+                  %{
+                    include: include,
+                    fields: [:oauth_client_name, :environments]
+                  }},
                inspect(params)
       end
     end
