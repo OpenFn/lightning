@@ -145,6 +145,19 @@ defmodule LightningWeb.API.FiltersTest do
   end
 
   describe "projects/1" do
+    test "at 2022-03-01, drops what it doesn't know and reads the rest" do
+      for {include, expected} <- [
+            {"workflows,secrets,members", %{include: [:workflows, :members]}},
+            {"secrets", %{}},
+            {["members", "Workflows"], %{include: [:members]}},
+            {%{"a" => "b"}, %{}}
+          ] do
+        assert Filters.projects(dated(%{"include" => include}, ~D[2022-03-01])) ==
+                 {:ok, expected},
+               inspect(include)
+      end
+    end
+
     test "answers the relationships asked for, each once, and none for an empty list" do
       for {params, expected} <- [
             {%{}, %{}},
@@ -155,7 +168,7 @@ defmodule LightningWeb.API.FiltersTest do
             {%{"include" => ["members", "workflows"]},
              %{include: [:members, :workflows]}}
           ] do
-        assert Filters.projects(params) == {:ok, expected},
+        assert Filters.projects(dated(params)) == {:ok, expected},
                inspect(params)
       end
     end
@@ -172,7 +185,7 @@ defmodule LightningWeb.API.FiltersTest do
              "can't include #{String.duplicate("x", 40)}; use workflows or members"}
           ] do
         assert {:error, changeset} =
-                 Filters.projects(%{"include" => include})
+                 Filters.projects(dated(%{"include" => include}))
 
         assert Errors.parameters(changeset).errors == [
                  %{parameter: "include", code: :invalid_include, detail: detail}
@@ -181,7 +194,7 @@ defmodule LightningWeb.API.FiltersTest do
       end
 
       assert {:error, changeset} =
-               Filters.projects(%{"include" => %{"a" => "b"}})
+               Filters.projects(dated(%{"include" => %{"a" => "b"}}))
 
       assert Errors.parameters(changeset).errors == [
                %{parameter: "include", code: :type, detail: "is invalid"}
@@ -225,4 +238,8 @@ defmodule LightningWeb.API.FiltersTest do
 
     {config.page_number, config.page_size}
   end
+
+  # A request as the API pipelines leave it, for `version`.
+  defp dated(params, version \\ ~D[2027-03-31]),
+    do: %Plug.Conn{params: params, private: %{api_version: version}}
 end

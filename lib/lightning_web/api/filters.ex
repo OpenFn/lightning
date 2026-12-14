@@ -135,13 +135,37 @@ defmodule LightningWeb.API.Filters do
   @doc """
   The projects list's filters, or a changeset with an error on every bad
   parameter: `include`, a comma-separated list of `workflows` and `members`.
+
+  From `2027-03-31` any other `include` is a changeset error, as JSON:API has
+  it. `2022-03-01` drops what it doesn't know and reads the rest, since
+  `v2.20.1` ignored `include` and a client written for it may send anything.
   """
-  @spec projects(map()) :: {:ok, map()} | {:error, Changeset.t()}
-  def projects(params) do
+  @spec projects(Plug.Conn.t()) :: {:ok, map()} | {:error, Changeset.t()}
+  def projects(%Plug.Conn{params: params} = conn) do
+    allowed = [:workflows, :members]
+
+    params =
+      cond do
+        Version.since?(conn, ~V[2027-03-31]) -> split_list(params, "include")
+        Version.since?(conn, ~V[2022-03-01]) -> known_include(params, allowed)
+      end
+
     {%{}, %{include: {:array, :string}}}
-    |> Changeset.cast(split_list(params, "include"), [:include])
-    |> validate_include([:workflows, :members])
+    |> Changeset.cast(params, [:include])
+    |> validate_include(allowed)
     |> Changeset.apply_action(:validate)
+  end
+
+  defp known_include(params, allowed) do
+    known = Enum.map(allowed, &Atom.to_string/1)
+
+    case split_list(params, "include") do
+      %{"include" => names} = params when is_list(names) ->
+        Map.put(params, "include", Enum.filter(names, &(&1 in known)))
+
+      params ->
+        Map.delete(params, "include")
+    end
   end
 
   @doc """

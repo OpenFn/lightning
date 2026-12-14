@@ -1,8 +1,6 @@
 defmodule LightningWeb.API.ProjectJSON do
   @moduledoc """
-  The projects view, for every version: the versions differ only in what the
-  list reads (`LightningWeb.API.Filters.projects/1`), since `2022-03-01`
-  takes no `include` and so gets no relationships and nothing included.
+  The projects view, for every version.
 
   A single project's document links to the project, not to the request, since
   a `POST` names the collection.

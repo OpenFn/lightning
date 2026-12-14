@@ -61,6 +61,30 @@ defmodule LightningWeb.API.Projects.ReadingTest do
              }
     end
 
+    test "ignores an include it doesn't know, as v2.20.1 did, and reads the rest",
+         %{conn: conn, project: project} do
+      workflow = insert(:workflow, project: project)
+
+      page =
+        conn
+        |> get(~p"/api/projects?include=workflows,bogus")
+        |> json_response(200)
+
+      assert [%{"id" => id, "relationships" => relationships}] = page["data"]
+      assert id == project.id
+
+      assert relationships == %{
+               "workflows" => %{
+                 "data" => [%{"type" => "workflows", "id" => workflow.id}]
+               }
+             }
+
+      assert [%{"type" => "workflows", "id" => included}] = page["included"]
+      assert included == workflow.id
+      assert page["links"]["self"] =~ "include=workflows"
+      refute page["links"]["self"] =~ "bogus"
+    end
+
     test "lists only the projects the token's user belongs to", %{conn: conn} do
       other_user = insert(:user)
 

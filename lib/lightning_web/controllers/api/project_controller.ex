@@ -5,7 +5,7 @@ defmodule LightningWeb.API.ProjectController do
 
   `GET /api/projects` is paginated. It takes `page` (default 1) and `page_size`
   (default 10, at most 100), and `include`, a comma-separated list of
-  `workflows` and `members`.
+  `workflows` and `members`. `2022-03-01` ignores any other value.
 
   `POST` and `PUT` are new in `2027-03-31`; an earlier version gets 404. They
   take a resource document, `{"data": {"type": "projects", "attributes":
@@ -75,13 +75,14 @@ defmodule LightningWeb.API.ProjectController do
   - `params` - Map of query parameters for pagination, and `include`
 
   `include` is a comma-separated list of `workflows` and `members`, read by
-  `LightningWeb.API.Filters.projects/1`. Each one asked for puts that relationship on every project, as resource identifiers,
-  and the records once each in the top-level `included`. A relationship not
+  `LightningWeb.API.Filters.projects/1`. Each one asked for puts that
+  relationship on every project, as resource identifiers, and the records once
+  each in the top-level `included`. A relationship not
   asked for is absent; one asked for and empty is `{"data": []}`. `members`
   are `project-memberships` records, each with its `role` and its `project`
   and `user`; the users come in `included` too, with only their names and
-  email. An unknown value is 400 `invalid_parameter` with an `invalid_include`
-  entry.
+  email. From `2027-03-31` an unknown value is 400 `invalid_parameter` with
+  an `invalid_include` entry; `2022-03-01` ignores it.
 
   ## Returns
 
@@ -96,7 +97,7 @@ defmodule LightningWeb.API.ProjectController do
   @spec index(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def index(conn, params) do
     with {:ok, filters} <-
-           params
+           conn
            |> Filters.projects()
            |> Errors.refuse_parameters() do
       include = Map.get(filters, :include, [])

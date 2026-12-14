@@ -91,9 +91,10 @@ and this project adheres to
   membership with role `support` and the project's id; where they also hold a
   membership, that one is listed instead.
 - `GET /api/projects` takes `include=workflows,members` and returns each
-  project's workflows and members alongside it. The list also gives
-  `meta.total_entries`, and projects now carry `inserted_at` and `updated_at`,
-  on `GET` and `PUT /api/projects/:id` too.
+  project's workflows and members alongside it. From `2027-03-31` any other
+  `include` is a 400; at `2022-03-01` it is ignored, as before. The list also
+  gives `meta.total_entries`, and projects now carry `inserted_at` and
+  `updated_at`, on `GET` and `PUT /api/projects/:id` too.
   [#5290](https://github.com/OpenFn/lightning/pull/5290)
 - Projects from `GET /api/projects`, `GET /api/projects/:id` and
   `PUT /api/projects/:id` carry `env`, `requires_mfa` and `retention_policy`.
