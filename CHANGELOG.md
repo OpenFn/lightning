@@ -184,6 +184,22 @@ and this project adheres to
 
 ### Security
 
+- Phoenix moves from 1.7.25 to 1.7.26 and Phoenix LiveView from 1.0.20 to
+  1.0.21, for CVE-2026-121807 and CVE-2026-144442. Both stay on their current
+  minor versions. Phoenix now caps the memory used to decode one socket message
+  at 32 MB by default, and closes the socket of a message that needs more.
+  [#PR](https://github.com/OpenFn/lightning/pull/PR)
+- Mint moves from 1.11.0 to 1.12.1 and HPAX from 1.1.0 to 1.1.1, for
+  CVE-2026-144982, CVE-2026-140329, CVE-2026-134902, CVE-2026-143856,
+  CVE-2026-144881, CVE-2026-142018, CVE-2026-129527, CVE-2026-139970 and
+  CVE-2026-144493. Mint 1.12 also gives TCP and TLS sends a 30-second timeout
+  and drops weak cipher suites from its defaults. 1.12.1 rather than 1.12.0
+  avoids a 1.12.0 bug that broke HTTPS connections when the OS trust store held
+  a certificate it couldn't decode, and the requirement now excludes 1.12.0.
+  [#PR](https://github.com/OpenFn/lightning/pull/PR)
+- Decimal moves from 3.2.0 to 3.2.1 for CVE-2026-137152, where parsing a number
+  with a long run of zeros after the decimal point could use up CPU.
+  [#PR](https://github.com/OpenFn/lightning/pull/PR)
 - Bumps yaml_elixir to 2.13.0 for CVE-2026-140436, where a YAML file with nested
   aliases could use up the server's memory.
   [#5303](https://github.com/OpenFn/lightning/pull/5303)
