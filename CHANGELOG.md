@@ -132,9 +132,9 @@ and this project adheres to
 
 ### Changed
 
-- `GET /api/credentials`, `GET /api/projects/:project_id/credentials` and
-  `GET /api/credentials/:id` list a credential's `project_credentials` and
-  `projects` oldest first.
+- `GET /api/credentials`, `GET /api/projects/:project_id/credentials`,
+  `GET /api/credentials/:id` and `PUT /api/credentials/:id` list a credential's
+  `project_credentials` and `projects` oldest first.
 - A project name longer than 255 characters is now refused with a 422 instead of
   failing with a 500, on `PUT /api/projects/:id` too.
   [#5292](https://github.com/OpenFn/lightning/pull/5292)

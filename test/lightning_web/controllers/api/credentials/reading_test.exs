@@ -511,10 +511,12 @@ defmodule LightningWeb.API.Credentials.ReadingTest do
 
       credential = insert(:credential, user: owner, name: "Acme", schema: "raw")
 
-      [older, newer] =
+      # Insert the newer link first, so the database's own order disagrees
+      # with the oldest-first order the response promises.
+      [newer, older] =
         for {project, at} <- [
-              {zulu, ~U[2026-01-01 00:00:00.000000Z]},
-              {alpha, ~U[2026-01-02 00:00:00.000000Z]}
+              {alpha, ~U[2026-01-02 00:00:00.000000Z]},
+              {zulu, ~U[2026-01-01 00:00:00.000000Z]}
             ] do
           insert(:project_credential,
             credential: credential,
