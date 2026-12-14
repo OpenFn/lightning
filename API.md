@@ -55,8 +55,8 @@ A version is a release date. Send the one your client is written for in the
 `2022-03-01` and `2027-03-31`. A request without the header is for `2022-03-01`.
 Any other value is a 400 `invalid_header` whose entry lists the released
 versions; a date between two is never rounded to either. Every response names
-the version it answered in `Lightning-API-Version`, with
-`Vary: Lightning-API-Version`.
+the version it answered in `Lightning-API-Version`, and lists
+`Lightning-API-Version` in `Vary`.
 
 A version keeps every route of the one before it, with the same tokens and
 grants, and changes only how some routes read a request and shape a response. A
@@ -189,7 +189,7 @@ with 403 `forbidden`.
 | ------ | ------------------------------------------- | ------------------------------------------------------------- | ------------------------------- |
 | `GET`  | `/api/projects`                             | Lists projects                                                | `projects:write`                |
 | `GET`  | `/api/projects/:id`                         | Reads a project                                               | `projects:write`                |
-| `PUT`  | `/api/projects/:id`                         | Creates or replaces a project                                 | `projects:write`                |
+| `PUT`  | `/api/projects/:id`                         | Creates or replaces a project, from `2027-03-31`              | `projects:write`                |
 | `POST` | `/api/projects`                             | Creates a project the caller owns, from `2027-03-31`          | Not open to the service account |
 | `GET`  | `/api/provision/:id`                        | Reads a project as a [provisioning](PROVISIONING.md) document | `projects:write`                |
 | `GET`  | `/api/provision/yaml`                       | Reads a project, named by `id`, as YAML                       | `projects:write`                |

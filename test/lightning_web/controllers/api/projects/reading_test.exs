@@ -11,15 +11,13 @@ defmodule LightningWeb.API.Projects.ReadingTest do
   describe "listing" do
     setup [:assign_bearer_for_api, :create_project_for_current_user]
 
-    test "takes no include, and page links carry the page size applied and no other query parameter",
+    test "page links carry the page size applied and no other query parameter",
          %{conn: conn, project: project} do
       insert(:workflow, project: project)
 
       page =
         conn
-        |> get(
-          ~p"/api/projects?page=1&page_size=500&foo=bar&include=workflows,members,bogus"
-        )
+        |> get(~p"/api/projects?page=1&page_size=500&foo=bar")
         |> json_response(200)
 
       first =
@@ -105,8 +103,8 @@ defmodule LightningWeb.API.Projects.ReadingTest do
   describe "showing, with a person's token" do
     setup [:assign_bearer_for_api, :create_project_for_current_user]
 
-    test "shows the project with its members, linking to it without the request's query",
-         %{conn: conn, project: project, user: user} do
+    test "shows the project, linking to it without the request's query",
+         %{conn: conn, project: project} do
       response =
         conn
         |> get(~p"/api/projects/#{project.id}?foo=bar")
@@ -123,8 +121,7 @@ defmodule LightningWeb.API.Projects.ReadingTest do
                    "requires_mfa" => false,
                    "retention_policy" => "retain_all",
                    "inserted_at" => DateTime.to_iso8601(project.inserted_at),
-                   "updated_at" => DateTime.to_iso8601(project.updated_at),
-                   "members" => [%{"email" => user.email, "role" => "editor"}]
+                   "updated_at" => DateTime.to_iso8601(project.updated_at)
                  },
                  "id" => project.id,
                  "links" => %{"self" => url},
@@ -165,9 +162,7 @@ defmodule LightningWeb.API.Projects.ReadingTest do
       %{conn: conn}
     end
 
-    test "shows a project it is not a member of, with its members", %{
-      conn: conn
-    } do
+    test "shows a project it is not a member of", %{conn: conn} do
       owner = insert(:user)
 
       project =
@@ -191,8 +186,7 @@ defmodule LightningWeb.API.Projects.ReadingTest do
                "requires_mfa" => false,
                "retention_policy" => "retain_with_errors",
                "inserted_at" => DateTime.to_iso8601(project.inserted_at),
-               "updated_at" => DateTime.to_iso8601(project.updated_at),
-               "members" => [%{"email" => owner.email, "role" => "owner"}]
+               "updated_at" => DateTime.to_iso8601(project.updated_at)
              }
     end
   end

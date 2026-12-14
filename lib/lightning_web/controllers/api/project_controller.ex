@@ -4,24 +4,14 @@ defmodule LightningWeb.API.ProjectController do
   projects.
 
   `GET /api/projects` is paginated. It takes `page` (default 1) and `page_size`
-  (default 10, at most 100). From `2027-03-31` it also takes `include`, a
-  comma-separated list of `workflows` and `members`; `2022-03-01` ignores it.
+  (default 10, at most 100), and `include`, a comma-separated list of
+  `workflows` and `members`.
 
-  The versions (`LightningWeb.API.Version`) share these actions and differ
-  only in what they read:
-
-    * `2022-03-01`: `PUT /api/projects/:id` takes a flat object of `name`,
-      which is required, `description`, `members` and `notify`, plus an
-      optional `id` that must match the path, and points errors at those keys,
-      such as `#/name`.
-    * `2027-03-31`: `POST` and `PUT` take a resource document,
-      `{"data": {"type": "projects", "attributes": {...}}}`, with `notify` in
-      the top-level `meta`, and point errors where the document sent the key,
-      such as `#/data/attributes/name`. `POST` is new in this version, and an
-      earlier one gets 404.
-
-  Either way, any key a route doesn't accept is a 422 `unknown_key` entry at
-  that key.
+  `POST` and `PUT` are new in `2027-03-31`; an earlier version gets 404. They
+  take a resource document, `{"data": {"type": "projects", "attributes":
+  {...}}}`, with `notify` in the top-level `meta`, and point errors where the
+  document sent the key, such as `#/data/attributes/name`. Any key a route
+  doesn't accept is a 422 `unknown_key` entry at that key.
 
   `members` is a list of `{"email", "role"}` objects, where `role` is `viewer`,
   `editor`, `admin` or `owner`. Exactly one member is the `owner`, and each
@@ -36,6 +26,7 @@ defmodule LightningWeb.API.ProjectController do
   use LightningWeb, :controller
 
   import Ecto.Changeset
+  import LightningWeb.API.Version, only: [sigil_V: 2, require_since: 2]
 
   alias Lightning.Accounts
   alias Lightning.Policies.Permissions
@@ -47,12 +38,11 @@ defmodule LightningWeb.API.ProjectController do
   alias LightningWeb.API.Filters
   alias LightningWeb.API.Request
   alias LightningWeb.API.Target
-  alias LightningWeb.API.Version
   alias LightningWeb.Plugs.AuthorizeAction
 
   action_fallback FallbackController
 
-  plug Version, [since: ~D[2027-03-31]] when action == :create
+  plug :require_since, ~V[2027-03-31] when action in [:create, :update]
 
   plug AuthorizeAction,
        {:project_users, :access_project}
@@ -84,10 +74,8 @@ defmodule LightningWeb.API.ProjectController do
   - `conn` - The Plug connection struct with the current resource assigned
   - `params` - Map of query parameters for pagination, and `include`
 
-  `LightningWeb.API.Filters.projects/1` reads the request as its version does.
-  `2022-03-01` takes no `include`. From `2027-03-31`, `include` is a comma-separated list of
-  `workflows` and `members`. Each one
-  asked for puts that relationship on every project, as resource identifiers,
+  `include` is a comma-separated list of `workflows` and `members`, read by
+  `LightningWeb.API.Filters.projects/1`. Each one asked for puts that relationship on every project, as resource identifiers,
   and the records once each in the top-level `included`. A relationship not
   asked for is absent; one asked for and empty is `{"data": []}`. `members`
   are `project-memberships` records, each with its `role` and its `project`
@@ -104,12 +92,11 @@ defmodule LightningWeb.API.ProjectController do
       GET /api/projects
       GET /api/projects?page=2&page_size=50
       GET /api/projects?include=workflows,members
-      (with `Lightning-API-Version: 2027-03-31`)
   """
   @spec index(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def index(conn, params) do
     with {:ok, filters} <-
-           conn
+           params
            |> Filters.projects()
            |> Errors.refuse_parameters() do
       include = Map.get(filters, :include, [])
@@ -385,10 +372,6 @@ defmodule LightningWeb.API.ProjectController do
     end
   end
 
-  defp render_project(conn, project) do
-    render(conn, "show.json",
-      project: Projects.get_project_with_users!(project.id),
-      conn: conn
-    )
-  end
+  defp render_project(conn, project),
+    do: render(conn, "show.json", project: project, conn: conn)
 end

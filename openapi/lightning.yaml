@@ -146,7 +146,7 @@ paths:
       operationId: getProject
       summary: Read a project
       description: >
-        The project and its members, for a caller who may open it.
+        The project, for a caller who may open it.
       parameters:
         - $ref: '#/components/parameters/ApiVersion'
         - $ref: '#/components/parameters/ProjectId'
@@ -776,13 +776,6 @@ components:
             updated_at:
               type: string
               format: date-time
-            members:
-              type: array
-              description: >
-                Only on a single project's document, such as the one POST and
-                PUT answer with.
-              items:
-                $ref: '#/components/schemas/Member'
         relationships:
           type: object
           additionalProperties: false

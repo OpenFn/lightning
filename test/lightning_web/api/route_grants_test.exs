@@ -93,7 +93,11 @@ defmodule LightningWeb.API.RouteGrantsTest do
       # fail on its own does not change the answer.
       assert_refused_for_scope(
         [
-          put(repo_connection, ~p"/api/projects/#{missing}", ~s({"name": "x"})),
+          put(
+            dated(repo_connection),
+            ~p"/api/projects/#{missing}",
+            ~s({"name": "x"})
+          ),
           post(
             repo_connection,
             ~p"/api/projects/#{project.id}/workflows",
@@ -121,8 +125,16 @@ defmodule LightningWeb.API.RouteGrantsTest do
         [
           get(short_account, ~p"/api/projects/#{project.id}"),
           get(short_account, ~p"/api/projects/#{missing}"),
-          put(short_account, ~p"/api/projects/#{project.id}", ~s({"name": "x"})),
-          put(short_account, ~p"/api/projects/#{missing}", ~s({"name": "x"}))
+          put(
+            dated(short_account),
+            ~p"/api/projects/#{project.id}",
+            ~s({"name": "x"})
+          ),
+          put(
+            dated(short_account),
+            ~p"/api/projects/#{missing}",
+            ~s({"name": "x"})
+          )
         ],
         "projects:write"
       )
@@ -265,4 +277,8 @@ defmodule LightningWeb.API.RouteGrantsTest do
 
   defp bearer(conn, token),
     do: put_req_header(conn, "authorization", "Bearer " <> token)
+
+  # PUT /api/projects/:id is new in 2027-03-31; an earlier version gets 404.
+  defp dated(conn),
+    do: put_req_header(conn, "lightning-api-version", "2027-03-31")
 end

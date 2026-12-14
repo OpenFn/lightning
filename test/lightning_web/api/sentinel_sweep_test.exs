@@ -118,6 +118,7 @@ defmodule LightningWeb.API.SentinelSweepTest do
   # once the token is checked.
   @added %{
     {:post, "/api/projects"} => ~D[2027-03-31],
+    {:put, "/api/projects/:id"} => ~D[2027-03-31],
     {:get, "/api/me"} => ~D[2027-03-31],
     {:get, "/api/me/memberships"} => ~D[2027-03-31],
     {:get, "/api/me/tokens"} => ~D[2027-03-31]
@@ -205,6 +206,7 @@ defmodule LightningWeb.API.SentinelSweepTest do
        %{stranger: stranger, real: real} do
     for route <- in_scope_routes(),
         planted_ids(route, :array) != [],
+        at_its_version?(route),
         refused_to_a_stranger?(route) do
       with_route(route, :stranger, fn ->
         stranger
@@ -213,6 +215,16 @@ defmodule LightningWeb.API.SentinelSweepTest do
       end)
     end
   end
+
+  # A route a later version adds is 404 at an earlier one, whoever asks.
+  defp at_its_version?(%{verb: verb, path: path, version: version}) do
+    case Map.fetch(@added, {verb, path}) do
+      {:ok, added} -> not Date.before?(version, added)
+      :error -> true
+    end
+  end
+
+  defp at_its_version?(_route), do: true
 
   # Anyone holding the grant may create a credential, so a malformed id there
   # is 400 to a stranger too.

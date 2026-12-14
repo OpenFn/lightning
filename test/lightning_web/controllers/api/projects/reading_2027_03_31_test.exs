@@ -207,44 +207,4 @@ defmodule LightningWeb.API.Projects.ReadingSince20270331Test do
                conn |> get(~p"/api/projects") |> json_response(200)
     end
   end
-
-  describe "reading one" do
-    test "answers with the project and its members, linked to the project without the request's query",
-         %{conn: conn, user: user} do
-      project =
-        insert(:project,
-          name: "alpha",
-          description: "First",
-          project_users: [%{user: user, role: :admin}]
-        )
-
-      self_link = "#{LightningWeb.Endpoint.url()}/api/projects/#{project.id}"
-
-      response =
-        conn
-        |> get(~p"/api/projects/#{project}?foo=bar")
-        |> json_response(200)
-
-      assert response == %{
-               "data" => %{
-                 "type" => "projects",
-                 "id" => project.id,
-                 "relationships" => %{},
-                 "links" => %{"self" => self_link},
-                 "attributes" => %{
-                   "name" => "alpha",
-                   "description" => "First",
-                   "env" => "main",
-                   "requires_mfa" => false,
-                   "retention_policy" => "retain_all",
-                   "inserted_at" => DateTime.to_iso8601(project.inserted_at),
-                   "updated_at" => DateTime.to_iso8601(project.updated_at),
-                   "members" => [%{"email" => user.email, "role" => "admin"}]
-                 }
-               },
-               "included" => [],
-               "links" => %{"self" => self_link}
-             }
-    end
-  end
 end

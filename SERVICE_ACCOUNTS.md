@@ -251,7 +251,8 @@ server it is `http://localhost:4000`.
    curl -s -X PUT https://lightning.example.org/api/projects/$PROJECT_ID \
      -H "Authorization: Bearer $TOKEN" \
      -H "Content-Type: application/json" \
-     -d '{"name":"intake","members":[{"email":"admin@example.org","role":"owner"}]}'
+     -H "Lightning-API-Version: 2027-03-31" \
+     -d '{"data":{"type":"projects","attributes":{"name":"intake","members":[{"email":"admin@example.org","role":"owner"}]}}}'
    ```
 
    Lightning answers 201 the first time and 200 when you send it again, with:
@@ -264,7 +265,11 @@ server it is `http://localhost:4000`.
        "attributes": {
          "name": "intake",
          "description": null,
-         "members": [{ "email": "admin@example.org", "role": "owner" }]
+         "env": "main",
+         "requires_mfa": false,
+         "retention_policy": "retain_all",
+         "inserted_at": "2027-04-01T09:30:00Z",
+         "updated_at": "2027-04-01T09:30:00Z"
        },
        "relationships": {},
        "links": {
@@ -284,7 +289,8 @@ server it is `http://localhost:4000`.
      missing, `cat /proc/sys/kernel/random/uuid` gives one.
    - `members` and `notify` count only when the `PUT` creates the project. A
      later `PUT` changes only `name` and `description`.
-   - Lightning emails each member it adds unless the body has `"notify": false`.
+   - Lightning emails each member it adds unless the body has
+     `"meta": {"notify": false}`.
    - Read the project back with `GET /api/projects/$PROJECT_ID`. That request
      needs `projects:write`, since there is no read-only grant for projects.
    - `LightningWeb.API.ProjectController` lists the body's keys.

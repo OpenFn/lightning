@@ -12,6 +12,8 @@ defmodule LightningWeb.API.MeController do
   """
   use LightningWeb, :controller
 
+  import LightningWeb.API.Version, only: [sigil_V: 2, require_since: 2]
+
   alias Lightning.Accounts
   alias Lightning.Projects
   alias LightningWeb.API.FallbackController
@@ -20,7 +22,7 @@ defmodule LightningWeb.API.MeController do
 
   action_fallback FallbackController
 
-  plug LightningWeb.API.Version, since: ~D[2027-03-31]
+  plug :require_since, ~V[2027-03-31]
 
   plug AuthorizeAction, {:users, :read_own_account}
 

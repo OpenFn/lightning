@@ -7,6 +7,8 @@ defmodule LightningWeb.API.Filters do
   `LightningWeb.API.Errors.refuse_parameters/1`.
   `page/1` never refuses.
   """
+  import LightningWeb.API.Version, only: [sigil_V: 2]
+
   alias Ecto.Changeset
   alias Lightning.Config
   alias Lightning.Invocation.LogLine
@@ -131,20 +133,11 @@ defmodule LightningWeb.API.Filters do
   def collection_item_parameters, do: @collection_item_parameters
 
   @doc """
-  The projects list's filters, read as its API version reads them, or a
-  changeset with an error on every bad parameter.
-
-  From `2027-03-31` it reads `include`, a comma-separated list of `workflows`
-  and `members`. `2022-03-01` reads none, as it never has: `include` is
-  ignored like any parameter it doesn't read.
+  The projects list's filters, or a changeset with an error on every bad
+  parameter: `include`, a comma-separated list of `workflows` and `members`.
   """
-  @spec projects(Plug.Conn.t()) :: {:ok, map()} | {:error, Changeset.t()}
-  def projects(%Plug.Conn{} = conn),
-    do: read_projects(Version.since?(conn, ~D[2027-03-31]), conn.params)
-
-  defp read_projects(false, _params), do: {:ok, %{}}
-
-  defp read_projects(true, params) do
+  @spec projects(map()) :: {:ok, map()} | {:error, Changeset.t()}
+  def projects(params) do
     {%{}, %{include: {:array, :string}}}
     |> Changeset.cast(split_list(params, "include"), [:include])
     |> validate_include([:workflows, :members])
@@ -157,24 +150,29 @@ defmodule LightningWeb.API.Filters do
   its page links carry. This is the one place the list's versions differ in
   what they read.
 
-  From `2027-03-31` it reads `page` and `page_size` as `page/1` does, and `include`, a
-  comma-separated list of `triggers`, `jobs`, `edges`,
+  From `2027-03-31` it reads `page` and `page_size` as `page/1` does, and
+  `include`, a comma-separated list of `triggers`, `jobs`, `edges`,
   `jobs.project_credential`, `jobs.keychain_credential`, `stats` and
   `last_work_order`; anything else in `include` is a changeset error. A
   `jobs.` path includes `jobs` too, as JSON:API has it, so each included
-  credential is named by a job. `2022-03-01` reads nothing: every workflow, with its
-  jobs, triggers and edges.
+  credential is named by a job. `2022-03-01` reads nothing: every workflow,
+  with its jobs, triggers and edges. Each version is a branch of the `cond`,
+  newest first; a version that reads the list differently adds one above.
   """
   @spec workflows(Plug.Conn.t()) ::
           {:ok, %{page: keyword() | :all, include: [atom()], filters: map()}}
           | {:error, Changeset.t()}
-  def workflows(%Plug.Conn{} = conn),
-    do: read_workflows(Version.since?(conn, ~D[2027-03-31]), conn.params)
+  def workflows(%Plug.Conn{params: params} = conn) do
+    cond do
+      Version.since?(conn, ~V[2027-03-31]) ->
+        paged_workflows(params)
 
-  defp read_workflows(false, _params),
-    do: {:ok, %{page: :all, include: [:edges, :jobs, :triggers], filters: %{}}}
+      Version.since?(conn, ~V[2022-03-01]) ->
+        {:ok, %{page: :all, include: [:edges, :jobs, :triggers], filters: %{}}}
+    end
+  end
 
-  defp read_workflows(true, params) do
+  defp paged_workflows(params) do
     with {:ok, filters} <-
            {%{}, %{include: {:array, :string}}}
            |> Changeset.cast(split_list(params, "include"), [:include])

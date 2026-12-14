@@ -11,7 +11,7 @@ defmodule LightningWeb.API.MeJSON do
   """
   use LightningWeb, :verified_routes
 
-  import LightningWeb.API.Helpers
+  import LightningWeb.API.JSONAPI
 
   alias Lightning.Accounts.UserToken
   alias Lightning.Policies.ProjectUsers

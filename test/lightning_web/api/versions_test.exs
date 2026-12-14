@@ -11,7 +11,8 @@ defmodule LightningWeb.API.VersionsTest do
   @unreleased %{
     "header" => @header,
     "code" => "not_supported",
-    "detail" => "must be one of 2022-03-01, 2027-03-31"
+    "detail" =>
+      "must be one of #{Enum.map_join(Version.released(), ", ", &Date.to_iso8601/1)}"
   }
 
   setup %{conn: conn} do
@@ -80,6 +81,22 @@ defmodule LightningWeb.API.VersionsTest do
       end
     end
 
+    test "is added to the vary an allowed Origin brings, not put in its place",
+         %{conn: conn} do
+      Mox.stub(Lightning.MockConfig, :cors_origin, fn ->
+        ["https://app.example.com"]
+      end)
+
+      conn =
+        conn
+        |> put_req_header("origin", "https://app.example.com")
+        |> get(~p"/api/projects")
+
+      assert conn.status == 200
+
+      assert get_resp_header(conn, "vary") == ["Origin, #{@header}"]
+    end
+
     test "is 400 before the token is checked", %{conn: conn} do
       conn
       |> delete_req_header("authorization")
@@ -94,6 +111,7 @@ defmodule LightningWeb.API.VersionsTest do
   test "a route a version adds is 404 to an earlier version", %{conn: conn} do
     for {verb, path} <- [
           {:post, ~p"/api/projects"},
+          {:put, ~p"/api/projects/#{Ecto.UUID.generate()}"},
           {:get, ~p"/api/me"},
           {:get, ~p"/api/me/memberships"},
           {:get, ~p"/api/me/tokens"}
@@ -112,6 +130,17 @@ defmodule LightningWeb.API.VersionsTest do
       conn = %Plug.Conn{private: %{api_version: version}}
       assert Version.since?(conn, ~D[2027-03-31]) == expected, inspect(version)
     end
+  end
+
+  test "~V refuses, when the code compiles, a date that isn't released" do
+    for date <- ["2027-04-01", "2027-3-31", "latest"] do
+      assert_raise CompileError, ~r/is not a released API version/, fn ->
+        Code.eval_string("import LightningWeb.API.Version; ~V[#{date}]")
+      end
+    end
+
+    assert {~D[2027-03-31], _} =
+             Code.eval_string("import LightningWeb.API.Version; ~V[2027-03-31]")
   end
 
   defp route_pipeline(verb, path) do

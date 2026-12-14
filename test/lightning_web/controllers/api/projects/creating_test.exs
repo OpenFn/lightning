@@ -48,8 +48,7 @@ defmodule LightningWeb.API.Projects.CreatingTest do
                    "requires_mfa" => false,
                    "retention_policy" => "retain_all",
                    "inserted_at" => DateTime.to_iso8601(project.inserted_at),
-                   "updated_at" => DateTime.to_iso8601(project.updated_at),
-                   "members" => [%{"email" => user.email, "role" => "owner"}]
+                   "updated_at" => DateTime.to_iso8601(project.updated_at)
                  }
                },
                "included" => [],

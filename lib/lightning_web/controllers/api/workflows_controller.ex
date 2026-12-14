@@ -82,6 +82,8 @@ defmodule LightningWeb.API.WorkflowsController do
   """
   use LightningWeb, :controller
 
+  import LightningWeb.API.Version, only: [sigil_V: 2, put_view_since: 2]
+
   alias Ecto.Changeset
   alias Lightning.Workflows
   alias Lightning.Workflows.GraphRules
@@ -101,9 +103,7 @@ defmodule LightningWeb.API.WorkflowsController do
   # version's view. Only the project's list renders through a view; the other
   # actions answer with `json/2` and `WorkflowsJSON.workflow/1` at every
   # version.
-  plug LightningWeb.API.Version,
-    since: ~D[2027-03-31],
-    view: LightningWeb.API.WorkflowsJSONAPI
+  plug :put_view_since, %{~V[2027-03-31] => LightningWeb.API.WorkflowsJSONAPI}
 
   @access_project {:project_users, :access_project}
 

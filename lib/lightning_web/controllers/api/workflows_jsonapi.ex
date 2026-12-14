@@ -31,7 +31,7 @@ defmodule LightningWeb.API.WorkflowsJSONAPI do
   schema, OAuth client name), never its body, tokens or owner. A trigger never
   carries its webhook auth methods.
   """
-  import LightningWeb.API.Helpers
+  import LightningWeb.API.JSONAPI
 
   # Included through the workflow's jobs; the workflow has no relationship of
   # these names.

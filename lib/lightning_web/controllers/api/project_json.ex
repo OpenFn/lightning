@@ -14,7 +14,7 @@ defmodule LightningWeb.API.ProjectJSON do
   """
   use LightningWeb, :verified_routes
 
-  import LightningWeb.API.Helpers
+  import LightningWeb.API.JSONAPI
 
   alias Lightning.Projects.Environment
   alias LightningWeb.API.UserJSON
@@ -51,12 +51,7 @@ defmodule LightningWeb.API.ProjectJSON do
 
   def render("show.json", %{project: project, conn: conn}) do
     %{
-      data:
-        put_in(
-          resource(project, conn),
-          [:attributes, :members],
-          members(project)
-        ),
+      data: resource(project, conn),
       included: [],
       links: %{self: project_url(conn, project)}
     }
@@ -72,10 +67,6 @@ defmodule LightningWeb.API.ProjectJSON do
       id: project.id,
       attributes: Map.put(Map.take(project, @fields), :env, env(project))
     }
-  end
-
-  defp members(project) do
-    Enum.map(project.project_users, &%{email: &1.user.email, role: &1.role})
   end
 
   # The environment its credentials resolve in, so a root project with no `env`

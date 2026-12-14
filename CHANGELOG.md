@@ -47,10 +47,10 @@ and this project adheres to
   `2022-03-01`, what `/api` has always answered and what a request without the
   header gets, and `2027-03-31`. Any other value is a 400 `invalid_header`
   listing the released dates. Every response names its version in the same
-  header, with `Vary: Lightning-API-Version`. At `2027-03-31`,
-  `PUT /api/projects/:id` takes a JSON:API body,
-  `{"data": {"type": "projects", "attributes": {...}}}`, with `notify` in the
-  top-level `meta`, and points errors into it, as in `#/data/attributes/name`.
+  header, added to `Vary`. `PUT /api/projects/:id` is from `2027-03-31` and
+  takes a JSON:API body, `{"data": {"type": "projects", "attributes": {...}}}`,
+  with `notify` in the top-level `meta`, and points errors into it, as in
+  `#/data/attributes/name`.
   [#5292](https://github.com/OpenFn/lightning/pull/5292)
 - `POST /api/projects`, from `2027-03-31`, creates a project the caller owns, as
   the dashboard does: any person may, the service account may not. It takes the
@@ -90,11 +90,10 @@ and this project adheres to
   lists (sandboxes too). `GET /api/me/memberships` gives each such project a
   membership with role `support` and the project's id; where they also hold a
   membership, that one is listed instead.
-- `GET /api/projects` at `2027-03-31` takes `include=workflows,members` and
-  returns each project's workflows and members alongside it; at `2022-03-01` it
-  takes no `include`, as before. Both lists also give `meta.total_entries`, and
-  projects now carry `inserted_at` and `updated_at`, on `GET` and
-  `PUT /api/projects/:id` too.
+- `GET /api/projects` takes `include=workflows,members` and returns each
+  project's workflows and members alongside it. The list also gives
+  `meta.total_entries`, and projects now carry `inserted_at` and `updated_at`,
+  on `GET` and `PUT /api/projects/:id` too.
   [#5290](https://github.com/OpenFn/lightning/pull/5290)
 - Projects from `GET /api/projects`, `GET /api/projects/:id` and
   `PUT /api/projects/:id` carry `env`, `requires_mfa` and `retention_policy`.

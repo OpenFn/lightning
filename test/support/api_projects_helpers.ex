@@ -10,12 +10,6 @@ defmodule LightningWeb.ApiProjectsHelpers do
 
   @endpoint LightningWeb.Endpoint
 
-  def put_project(conn, id, body) do
-    conn
-    |> put_req_header("content-type", "application/json")
-    |> put(~p"/api/projects/#{id}", Jason.encode!(body))
-  end
-
   @doc """
   `POST /api/projects` with `attributes` in a resource document, for the
   `2027-03-31` version.
@@ -64,11 +58,6 @@ defmodule LightningWeb.ApiProjectsHelpers do
     )
     |> Lightning.Repo.all()
     |> Enum.sort()
-  end
-
-  def sorted_members(response) do
-    response["data"]["attributes"]["members"]
-    |> Enum.sort_by(& &1["email"])
   end
 
   def four_members do
