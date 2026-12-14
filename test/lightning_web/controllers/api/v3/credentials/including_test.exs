@@ -56,17 +56,85 @@ defmodule LightningWeb.API.V3.Credentials.IncludingTest do
          %{conn: conn, user: user} do
       credential = insert(:credential, user: user)
 
-      assert %{
-               "data" => %{"relationships" => relationships},
-               "included" => []
-             } =
-               conn
-               |> get(
-                 ~p"/api/v3/credentials/#{credential}?include=project_credentials"
-               )
-               |> json_response(200)
+      response =
+        conn
+        |> get(~p"/api/v3/credentials/#{credential}?include=project_credentials")
+        |> json_response(200)
 
-      assert relationships == %{"project_credentials" => %{"data" => []}}
+      assert response == %{
+               "data" =>
+                 credential_record(credential, [], links_relationship([])),
+               "included" => [],
+               "links" => %{"self" => self_url(credential)}
+             }
+    end
+
+    test "leaves out a link to a project scheduled for deletion, and the project",
+         %{conn: conn, user: user} do
+      live = insert(:project, project_users: [%{user: user, role: :owner}])
+
+      doomed =
+        insert(:project,
+          scheduled_deletion: DateTime.utc_now(),
+          project_users: [%{user: user, role: :owner}]
+        )
+
+      credential = insert(:credential, user: user)
+      live_link = insert_link(credential, live)
+      insert_link(credential, doomed)
+
+      response =
+        conn
+        |> get(~p"/api/v3/credentials/#{credential}?include=project_credentials")
+        |> json_response(200)
+
+      assert response == %{
+               "data" =>
+                 credential_record(
+                   credential,
+                   [],
+                   links_relationship([live_link])
+                 ),
+               "included" => [link_record(live_link), project_record(live)],
+               "links" => %{"self" => self_url(credential)}
+             }
+    end
+
+    test "includes a sandbox as v3 gives any project, its env as set or null",
+         %{conn: conn, user: user} do
+      parent = insert(:project, project_users: [%{user: user, role: :owner}])
+
+      [named, unnamed] =
+        for env <- ["staging", nil],
+            do:
+              insert(:project,
+                parent: parent,
+                env: env,
+                project_users: [%{user: user, role: :owner}]
+              )
+
+      credential = insert(:credential, user: user)
+      links = [insert_link(credential, named), insert_link(credential, unnamed)]
+
+      response =
+        conn
+        |> get(~p"/api/v3/credentials/#{credential}?include=project_credentials")
+        |> json_response(200)
+
+      assert response == %{
+               "data" =>
+                 credential_record(credential, [], links_relationship(links)),
+               "included" =>
+                 Enum.map(links, &link_record/1) ++
+                   [project_record(named), project_record(unnamed)],
+               "links" => %{"self" => self_url(credential)}
+             }
+
+      assert for(
+               %{"type" => "projects", "attributes" => attributes} <-
+                 response["included"],
+               do: attributes["env"]
+             ) == ["staging", nil]
     end
   end
 
@@ -94,15 +162,79 @@ defmodule LightningWeb.API.V3.Credentials.IncludingTest do
         |> get(~p"/api/v3/credentials?include=project_credentials")
         |> json_response(200)
 
-      assert response["data"] == [
-               credential_record(first, [], links_relationship(first_links)),
-               credential_record(second, [], links_relationship(second_links))
-             ]
+      page_url =
+        "#{LightningWeb.Endpoint.url()}/api/v3/credentials?include=project_credentials&page=1&page_size=10"
 
-      assert response["included"] ==
-               Enum.map(first_links, &link_record/1) ++
-                 [project_record(alpha), project_record(beta)] ++
-                 Enum.map(second_links, &link_record/1)
+      assert response == %{
+               "data" => [
+                 credential_record(first, [], links_relationship(first_links)),
+                 credential_record(second, [], links_relationship(second_links))
+               ],
+               "included" =>
+                 Enum.map(first_links, &link_record/1) ++
+                   [project_record(alpha), project_record(beta)] ++
+                   Enum.map(second_links, &link_record/1),
+               "meta" => %{
+                 "total_entries" => 2,
+                 "total_pages" => 1,
+                 "page_number" => 1,
+                 "page_size" => 10
+               },
+               "links" => %{
+                 "self" => page_url,
+                 "first" => page_url,
+                 "last" => page_url,
+                 "next" => nil,
+                 "prev" => nil
+               }
+             }
+    end
+
+    test "on a project's list, leaves out each credential's links to projects the caller can't see",
+         %{conn: conn, user: user} do
+      project = insert(:project, project_users: [%{user: user, role: :viewer}])
+      credential = insert(:credential, user: insert(:user))
+      link = insert_link(credential, project)
+      insert_link(credential, insert(:project))
+
+      insert_link(
+        credential,
+        insert(:project, project_users: [%{user: insert(:user), role: :owner}])
+      )
+
+      response =
+        conn
+        |> get(
+          ~p"/api/v3/projects/#{project}/credentials?include=project_credentials"
+        )
+        |> json_response(200)
+
+      page_url =
+        "#{LightningWeb.Endpoint.url()}/api/v3/projects/#{project.id}/credentials?include=project_credentials&page=1&page_size=10"
+
+      assert response == %{
+               "data" => [
+                 credential_record(
+                   credential,
+                   :hidden,
+                   links_relationship([link])
+                 )
+               ],
+               "included" => [link_record(link), project_record(project)],
+               "meta" => %{
+                 "total_entries" => 1,
+                 "total_pages" => 1,
+                 "page_number" => 1,
+                 "page_size" => 10
+               },
+               "links" => %{
+                 "self" => page_url,
+                 "first" => page_url,
+                 "last" => page_url,
+                 "next" => nil,
+                 "prev" => nil
+               }
+             }
     end
   end
 
@@ -113,7 +245,7 @@ defmodule LightningWeb.API.V3.Credentials.IncludingTest do
         with_service_account(conn, ["credentials:write"])
 
       project = insert(:project)
-      credential = insert(:credential)
+      credential = insert(:credential) |> with_body(%{name: "main"})
       link = insert_link(credential, project)
 
       response =
@@ -121,10 +253,21 @@ defmodule LightningWeb.API.V3.Credentials.IncludingTest do
         |> get(~p"/api/v3/credentials/#{credential}?include=project_credentials")
         |> json_response(200)
 
-      assert response["data"]["relationships"] == links_relationship([link])
-      assert response["included"] == [link_record(link)]
+      assert response == %{
+               "data" =>
+                 credential_record(
+                   credential,
+                   ["main"],
+                   links_relationship([link])
+                 ),
+               "included" => [link_record(link)],
+               "links" => %{"self" => self_url(credential)}
+             }
     end
   end
+
+  defp self_url(credential),
+    do: "#{LightningWeb.Endpoint.url()}/api/v3/credentials/#{credential.id}"
 
   # Inserted apart, a second apart, so links come oldest first.
   defp insert_link(credential, project) do

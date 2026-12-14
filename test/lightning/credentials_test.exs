@@ -1505,6 +1505,7 @@ defmodule Lightning.CredentialsTest do
 
       assert Enum.map(loaded.projects, & &1.id) == [first.id, second.id]
       assert loaded.oauth_client.name == "client"
+      assert loaded.oauth_client.client_secret == nil
     end
 
     test "without include, loads only the OAuth client" do
@@ -1527,33 +1528,63 @@ defmodule Lightning.CredentialsTest do
     end
   end
 
-  describe "environment_names/1" do
-    test "answers each credential's environment names A to Z, and nothing for one without a body" do
+  describe "environment_names/2" do
+    test "answers the environment names A to Z of each credential the scope owns, an empty list for one without a body" do
+      owner = insert(:user)
+
       credential =
-        insert(:credential)
+        insert(:credential, user: owner)
         |> with_body(%{name: "staging"})
         |> with_body(%{name: "main"})
 
-      other = insert(:credential) |> with_body(%{name: "production"})
-      bare = insert(:credential)
+      other =
+        insert(:credential, user: owner) |> with_body(%{name: "production"})
 
-      assert Credentials.environment_names([credential, other, bare]) == %{
+      bare = insert(:credential, user: owner)
+
+      assert Credentials.environment_names(
+               [credential, other, bare],
+               Lightning.Scope.new(owner)
+             ) == %{
                credential.id => ["main", "staging"],
-               other.id => ["production"]
+               other.id => ["production"],
+               bare.id => []
              }
     end
 
+    test "leaves out a credential whose environments the scope may not see, even through a project" do
+      [owner, member] = insert_list(2, :user)
+
+      project =
+        insert(:project, project_users: [%{user: member, role: :admin}])
+
+      credential =
+        insert(:credential,
+          user: owner,
+          project_credentials: [%{project_id: project.id}]
+        )
+        |> with_body(%{name: "main"})
+
+      assert Credentials.environment_names(
+               [credential],
+               Lightning.Scope.new(member)
+             ) == %{}
+    end
+
     test "reads no body, so a body that can't be decrypted doesn't matter" do
-      credential = insert(:credential) |> with_body(%{name: "main"})
+      owner = insert(:user)
+      credential = insert(:credential, user: owner) |> with_body(%{name: "main"})
 
       Repo.query!(
         "UPDATE credential_bodies SET body = 'not ciphertext'::bytea WHERE credential_id = $1",
         [Ecto.UUID.dump!(credential.id)]
       )
 
-      assert Credentials.environment_names([credential]) == %{
-               credential.id => ["main"]
-             }
+      assert Credentials.environment_names(
+               [credential],
+               Lightning.Scope.new(owner)
+             ) ==
+               %{credential.id => ["main"]}
     end
   end
 

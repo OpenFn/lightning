@@ -12,6 +12,7 @@ defmodule LightningWeb.API.Filters do
   alias Lightning.Invocation.LogLine
   alias Lightning.Invocation.Query
   alias Lightning.Scope
+  alias LightningWeb.API.Request
   alias LightningWeb.API.Version
 
   defmodule Cursor do
@@ -198,6 +199,27 @@ defmodule LightningWeb.API.Filters do
        }}
     end
   end
+
+  @doc """
+  The project a credential list request names, as `Request.param/2` gives it,
+  or nil for a list of the caller's own credentials.
+
+  v2 reads `project_id` from the path or the query, as it always has. v3 reads
+  it only from the path: on `GET /api/v3/credentials` a `project_id` query
+  parameter is ignored, as v3's workflow list ignores `enabled`, `search` and
+  `sort` and any list ignores a parameter it doesn't read.
+  """
+  @spec credentials_parent(Plug.Conn.t()) :: Request.param() | nil
+  def credentials_parent(%Plug.Conn{} = conn) do
+    if credentials_parent?(Version.of(conn), conn),
+      do: Request.param(conn, "project_id")
+  end
+
+  defp credentials_parent?(:v2, conn),
+    do: Map.has_key?(conn.params, "project_id")
+
+  defp credentials_parent?(:v3, conn),
+    do: Map.has_key?(conn.path_params, "project_id")
 
   @doc """
   A credential list request, read as its API version reads it: the page to

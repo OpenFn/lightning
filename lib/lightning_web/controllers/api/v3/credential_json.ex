@@ -5,8 +5,11 @@ defmodule LightningWeb.API.V3.CredentialJSON do
   A credential carries what the job panel in the workflow editor shows (name,
   schema, OAuth client name), never its bodies, tokens or owner, in every
   response that has one: `credential/1` builds it. On the credentials routes it
-  also carries `environments`, the names of the environments it holds a body
-  for, never their values.
+  also carries its `relationships`, and to its owner and the service account
+  `environments`, the names of the environments it holds a body for, never
+  their values. Anyone else gets no `environments` at all, since a name can
+  name a sandbox they can't see. Credentials the workflow list includes carry
+  neither, as only a single project's document carries its `members`.
 
   `include=project_credentials` brings the credential's `project-credentials`
   join rows and the `projects` they point at, as `include=members` on a project
@@ -87,15 +90,18 @@ defmodule LightningWeb.API.V3.CredentialJSON do
       }
     }
 
+  # `environments` holds only the credentials the caller may see them for.
   defp resource(credential, include, environments) do
     credential
     |> credential()
-    |> put_in(
-      [:attributes, :environments],
-      Map.get(environments, credential.id, [])
-    )
+    |> put_environments(Map.fetch(environments, credential.id))
     |> Map.put(:relationships, relationships(include, &related(credential, &1)))
   end
+
+  defp put_environments(resource, {:ok, names}),
+    do: put_in(resource, [:attributes, :environments], names)
+
+  defp put_environments(resource, :error), do: resource
 
   defp related(%{project_credentials: links}, :project_credentials)
        when is_list(links),

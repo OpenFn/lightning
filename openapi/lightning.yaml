@@ -496,7 +496,9 @@ paths:
       description: >
         A page of the credentials the caller owns, by name A to Z. Only a person
         owns credentials, so the service account is refused; it lists a
-        project's credentials instead. Each credential carries the names of its
+        project's credentials at /api/v3/projects/{project_id}/credentials
+        instead. A project_id query parameter is ignored, as any parameter the
+        route doesn't read is. Each credential carries the names of its
         environments, never their values.
       parameters:
         - $ref: '#/components/parameters/CredentialsInclude'
@@ -530,9 +532,9 @@ paths:
           $ref: '#/components/responses/Unauthenticated'
         '403':
           description: >
-            insufficient_scope for a token without credentials:write; forbidden
-            for the service account and a repo connection, which own no
-            credentials.
+            insufficient_scope for a token without credentials:write, a repo
+            connection's included; forbidden for the service account, which owns
+            no credentials.
           headers:
             WWW-Authenticate:
               description: Sent with insufficient_scope only.
@@ -558,8 +560,8 @@ paths:
       description: >
         A page of the credentials linked to the project, whoever owns them, by
         name A to Z, to any member of the project, support staff where the
-        project allows support access, and the service account. Each credential
-        carries the names of its environments, never their values.
+        project allows support access, and the service account. Only a
+        credential's owner and the service account see its environments.
       parameters:
         - name: project_id
           in: path
@@ -630,9 +632,9 @@ paths:
       operationId: getCredentialV3
       summary: Read a credential
       description: >
-        The credential, with the names of its environments and never their
-        values, to its owner, to a caller who may list the credentials of a
-        project it is linked to, and to the service account.
+        The credential to its owner, to a caller who may list the credentials of
+        a project it is linked to, and to the service account. Only its owner
+        and the service account see its environments.
       parameters:
         - name: id
           in: path
@@ -2204,7 +2206,9 @@ components:
       type: object
       description: >
         What the workflow editor shows of a credential, in every response that
-        has one. Never its body, tokens or owner.
+        has one. Never its body, tokens or owner. environments and relationships
+        appear only on the credentials routes, as a project's members appear
+        only on a single project's document. No links.self.
       additionalProperties: false
       required: [type, id, attributes]
       properties:
@@ -2240,8 +2244,12 @@ components:
             environments:
               type: array
               description: >
-                Only on the credentials routes. The names of the environments
-                the credential holds a body for, A to Z, never their values.
+                Only on the credentials routes, and only to the credential's
+                owner and the service account; anyone else gets no environments
+                attribute at all, since a name can name a sandbox they can't
+                see. The names of the environments the credential holds a body
+                for, A to Z, never their values. A credential the workflow list
+                includes never carries it.
               items:
                 type: string
               example: [main, staging]
@@ -2255,9 +2263,9 @@ components:
           type: object
           additionalProperties: false
           description: >
-            Only on the credentials routes, and only the relationships named in
-            include; one not named is absent. One named and empty is {"data":
-            []}.
+            Only on the credentials routes, never on a credential the workflow
+            list includes, and only the relationships named in include; one not
+            named is absent. One named and empty is {"data": []}.
           properties:
             project_credentials:
               type: object

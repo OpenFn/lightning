@@ -50,8 +50,9 @@ defmodule LightningWeb.API.V3.Credentials.ListingTest do
 
     test "page links keep include and the page, and drop what the route doesn't read",
          %{conn: conn, user: user} do
-      for name <- ~w(charlie alpha bravo),
-          do: insert(:credential, user: user, name: name)
+      [_charlie, _alpha, bravo] =
+        for name <- ~w(charlie alpha bravo),
+            do: insert(:credential, user: user, name: name)
 
       response =
         conn
@@ -65,15 +66,95 @@ defmodule LightningWeb.API.V3.Credentials.ListingTest do
           "include=project_credentials&page=#{page}&page_size=1"
       end
 
-      assert Enum.map(response["data"], & &1["attributes"]["name"]) == ["bravo"]
-
-      assert response["links"] == %{
-               "self" => link.(2),
-               "first" => link.(1),
-               "last" => link.(3),
-               "next" => link.(3),
-               "prev" => link.(1)
+      assert response == %{
+               "data" => [
+                 credential_record(bravo, [], links_relationship([]))
+               ],
+               "included" => [],
+               "meta" => %{
+                 "total_entries" => 3,
+                 "total_pages" => 3,
+                 "page_number" => 2,
+                 "page_size" => 1
+               },
+               "links" => %{
+                 "self" => link.(2),
+                 "first" => link.(1),
+                 "last" => link.(3),
+                 "next" => link.(3),
+                 "prev" => link.(1)
+               }
              }
+    end
+
+    test "ignores a project_id query, as it ignores any parameter it doesn't read, and lists the caller's own",
+         %{conn: conn, user: user} do
+      project = insert(:project, project_users: [%{user: user, role: :owner}])
+      mine = insert(:credential, user: user)
+
+      insert(:credential,
+        user: insert(:user),
+        project_credentials: [%{project_id: project.id}]
+      )
+
+      page_url =
+        "#{LightningWeb.Endpoint.url()}/api/v3/credentials?page=1&page_size=10"
+
+      for project_id <- [project.id, Ecto.UUID.generate(), "not-a-uuid"] do
+        response =
+          conn
+          |> get(~p"/api/v3/credentials?#{[project_id: project_id]}")
+          |> json_response(200)
+
+        assert response == %{
+                 "data" => [credential_record(mine, [])],
+                 "included" => [],
+                 "meta" => %{
+                   "total_entries" => 1,
+                   "total_pages" => 1,
+                   "page_number" => 1,
+                   "page_size" => 10
+                 },
+                 "links" => %{
+                   "self" => page_url,
+                   "first" => page_url,
+                   "last" => page_url,
+                   "next" => nil,
+                   "prev" => nil
+                 }
+               },
+               project_id
+      end
+    end
+
+    test "costs the same number of queries for one credential as for several, with every include",
+         %{conn: conn, user: user} do
+      project = insert(:project, project_users: [%{user: user, role: :owner}])
+
+      add_credential = fn ->
+        insert(:credential,
+          user: user,
+          oauth_client: build(:oauth_client),
+          project_credentials: [
+            %{project_id: project.id},
+            %{project_id: insert(:project).id}
+          ]
+        )
+        |> with_body(%{name: "main"})
+        |> with_body(%{name: "staging"})
+      end
+
+      list = fn ->
+        conn
+        |> get(~p"/api/v3/credentials?include=project_credentials&page_size=100")
+        |> json_response(200)
+      end
+
+      add_credential.()
+      {_response, one_credential} = count_queries(list)
+
+      for _ <- 1..3, do: add_credential.()
+      assert {%{"data" => [_, _, _, _]}, ^one_credential} = count_queries(list)
     end
 
     test "never answers a secret value, an OAuth token or a client secret",
@@ -91,7 +172,7 @@ defmodule LightningWeb.API.V3.Credentials.ListingTest do
   end
 
   describe "listing a project's" do
-    test "answers every credential linked to the project, whoever owns it, and no other",
+    test "answers every credential linked to the project, whoever owns it, and no other, without the environments of one the caller doesn't own",
          %{conn: conn, user: user} do
       project = insert(:project, project_users: [%{user: user, role: :viewer}])
 
@@ -114,7 +195,7 @@ defmodule LightningWeb.API.V3.Credentials.ListingTest do
         "#{LightningWeb.Endpoint.url()}/api/v3/projects/#{project.id}/credentials?page=1&page_size=10"
 
       assert response == %{
-               "data" => [credential_record(someone_elses, ["production"])],
+               "data" => [credential_record(someone_elses, :hidden)],
                "included" => [],
                "meta" => %{
                  "total_entries" => 1,
@@ -194,6 +275,34 @@ defmodule LightningWeb.API.V3.Credentials.ListingTest do
 
       for _ <- 1..3, do: add_credential.()
       assert {%{"data" => [_, _, _, _]}, ^one_credential} = count_queries(list)
+    end
+  end
+
+  describe "listing on either version" do
+    test "decrypts no body, so a body that can't be decrypted doesn't matter",
+         %{conn: conn, user: user} do
+      project = insert(:project, project_users: [%{user: user, role: :owner}])
+
+      credential =
+        insert(:credential,
+          user: user,
+          project_credentials: [%{project_id: project.id}]
+        )
+        |> with_body(%{name: "main"})
+
+      Lightning.Repo.query!(
+        "UPDATE credential_bodies SET body = 'not ciphertext'::bytea WHERE credential_id = $1",
+        [Ecto.UUID.dump!(credential.id)]
+      )
+
+      for path <- [
+            ~p"/api/credentials",
+            ~p"/api/projects/#{project}/credentials",
+            ~p"/api/v3/credentials?include=project_credentials",
+            ~p"/api/v3/projects/#{project}/credentials?include=project_credentials"
+          ] do
+        assert conn |> get(path) |> json_response(200), path
+      end
     end
   end
 end

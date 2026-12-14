@@ -15,6 +15,11 @@ defmodule Lightning.Policies.Credentials do
   So the service account is refused `POST /api/credentials`, which makes the
   caller the owner; it creates through `PUT`, naming one.
 
+  `:see_credential_environments` says whether the caller may learn which
+  environments a credential holds a body for: its owner or an operator. A
+  project member who may see the credential may not, since an environment's
+  name can name a sandbox they can't see.
+
   `:see_credential` lets in whoever may edit the credential, and a caller who
   may list the credentials of a project it is linked to. It needs the
   credential's `project_credentials` loaded. Anyone else hears
@@ -48,6 +53,7 @@ defmodule Lightning.Policies.Credentials do
 
   @type actions ::
           :see_credential
+          | :see_credential_environments
           | :create_credential
           | :edit_credential
           | :delete_credential
@@ -59,6 +65,7 @@ defmodule Lightning.Policies.Credentials do
           | :view_keychain_credential
 
   @ownership_actions [
+    :see_credential_environments,
     :create_credential,
     :edit_credential,
     :delete_credential,
@@ -175,8 +182,9 @@ defmodule Lightning.Policies.Credentials do
   defp owns?(:create_credential, scope, %Credential{}),
     do: Scope.operator?(scope)
 
-  defp owns?(:edit_credential, scope, %Credential{user_id: owner_id}),
-    do: scope.actor.id == owner_id or Scope.operator?(scope)
+  defp owns?(action, scope, %Credential{user_id: owner_id})
+       when action in [:edit_credential, :see_credential_environments],
+       do: scope.actor.id == owner_id or Scope.operator?(scope)
 
   # An operator may write a credential but never delete one.
   defp owns?(:delete_credential, scope, %Credential{user_id: owner_id}),

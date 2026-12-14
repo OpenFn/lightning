@@ -196,6 +196,26 @@ defmodule LightningWeb.API.FiltersTest do
     end
   end
 
+  describe "credentials_parent/1" do
+    test "v2 reads project_id from the path or the query, v3 only from the path" do
+      id = Ecto.UUID.generate()
+      in_path = %{"project_id" => id}
+
+      for {conn, expected} <- [
+            {%Plug.Conn{params: %{}}, nil},
+            {%Plug.Conn{params: in_path, query_params: in_path},
+             {{:parameter, "project_id"}, id}},
+            {%Plug.Conn{params: in_path, path_params: in_path},
+             {{:path, "project_id"}, id}},
+            {v3(%{}), nil},
+            {%{v3(in_path) | query_params: in_path}, nil},
+            {%{v3(in_path) | path_params: in_path}, {{:path, "project_id"}, id}}
+          ] do
+        assert Filters.credentials_parent(conn) == expected
+      end
+    end
+  end
+
   describe "credentials/1 and credential/1" do
     test "v2 always includes the links and reads page and page_size, whatever include says" do
       for include <- ["owner", %{"a" => "b"}] do

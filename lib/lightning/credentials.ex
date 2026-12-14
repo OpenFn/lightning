@@ -127,22 +127,30 @@ defmodule Lightning.Credentials do
 
   @doc """
   A page of the credentials linked to `project`, or of those the scope's user
-  owns, ordered by name. Each carries its OAuth client and nothing else: no
-  bodies, links or projects. `preload_visible/3` loads its links.
+  owns, ordered by name. Each carries its OAuth client's id and name and
+  nothing else: no bodies, links, projects or client secret.
+  `preload_visible/3` loads its links.
   """
   @spec paginate_credentials_for(Project.t() | Scope.t(), keyword()) ::
           Scrivener.Page.t()
   def paginate_credentials_for(%Project{} = project, page) do
     project
     |> linked_to_project_query()
-    |> preload(:oauth_client)
+    |> preload(oauth_client: ^oauth_client_name_query())
     |> paginate_by_name(page)
   end
 
   def paginate_credentials_for(%Scope{actor: %User{id: user_id}}, page) do
-    from(c in Credential, where: c.user_id == ^user_id, preload: :oauth_client)
+    from(c in Credential,
+      where: c.user_id == ^user_id,
+      preload: [oauth_client: ^oauth_client_name_query()]
+    )
     |> paginate_by_name(page)
   end
+
+  # Only what a listing shows of an OAuth client, never its secret.
+  defp oauth_client_name_query,
+    do: from(o in OauthClient, select: struct(o, [:id, :name]))
 
   # Two owners may give a project's credentials the same name, so the id keeps
   # a page boundary between them stable.
@@ -198,8 +206,8 @@ defmodule Lightning.Credentials do
     do: Repo.preload(credential, :project_credentials)
 
   @doc """
-  Loads on each of `credentials` its OAuth client, and what `include` names,
-  keeping only what `scope` may see. Each name costs the same number of
+  Loads on each of `credentials` its OAuth client's id and name, never its
+  secret, and what `include` names, keeping only what `scope` may see. Each name costs the same number of
   queries for any number of credentials.
 
   `:project_credentials` loads, fresh even when they were loaded before, the
@@ -212,7 +220,8 @@ defmodule Lightning.Credentials do
   @spec preload_visible([Credential.t()], Scope.t(), [:project_credentials]) ::
           [Credential.t()]
   def preload_visible(credentials, %Scope{} = scope, include) do
-    credentials = Repo.preload(credentials, :oauth_client)
+    credentials =
+      Repo.preload(credentials, oauth_client: oauth_client_name_query())
 
     if :project_credentials in include,
       do: preload_visible_links(credentials, scope),
@@ -271,21 +280,41 @@ defmodule Lightning.Credentials do
       ) == :ok
 
   @doc """
-  The names of each credential's environments, by credential id, A to Z. A
-  credential with no body has none. Only the name column is read, so no body is
-  loaded or decrypted.
+  The names of the environments of each of `credentials` whose environments
+  `scope` may see (`:see_credential_environments`, its owner or an operator),
+  by credential id, A to Z. A credential `scope` may not see them for has no
+  key; one with no body has an empty list. Only the name column is read, and
+  only for those credentials, so no body is loaded or decrypted.
   """
-  @spec environment_names([Credential.t()]) :: %{Ecto.UUID.t() => [String.t()]}
-  def environment_names(credentials) do
-    ids = Enum.map(credentials, & &1.id)
+  @spec environment_names([Credential.t()], Scope.t()) ::
+          %{Ecto.UUID.t() => [String.t()]}
+  def environment_names(credentials, %Scope{} = scope) do
+    ids =
+      for credential <- credentials,
+          Permissions.permit(
+            :credentials,
+            :see_credential_environments,
+            scope,
+            credential
+          ) == :ok,
+          do: credential.id
 
-    from(b in CredentialBody,
-      where: b.credential_id in ^ids,
-      order_by: [b.credential_id, b.name],
-      select: {b.credential_id, b.name}
+    names =
+      if ids == [],
+        do: [],
+        else:
+          Repo.all(
+            from(b in CredentialBody,
+              where: b.credential_id in ^ids,
+              order_by: [b.credential_id, b.name],
+              select: {b.credential_id, b.name}
+            )
+          )
+
+    Map.merge(
+      Map.new(ids, &{&1, []}),
+      Enum.group_by(names, &elem(&1, 0), &elem(&1, 1))
     )
-    |> Repo.all()
-    |> Enum.group_by(&elem(&1, 0), &elem(&1, 1))
   end
 
   @doc """

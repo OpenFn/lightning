@@ -54,22 +54,28 @@ defmodule LightningWeb.ApiV3CredentialsHelpers do
   end
 
   @doc """
-  The `credentials` resource object a credentials route answers with, its
-  `environments` and the relationships given.
+  The `credentials` resource object a credentials route answers with, with
+  the relationships given and `environments`, or none for `:hidden`, as a
+  caller who isn't its owner or the service account gets it.
   """
   def credential_record(credential, environments, relationships \\ %{}) do
+    attributes = %{
+      "name" => credential.name,
+      "schema" => credential.schema,
+      "external_id" => credential.external_id,
+      "oauth_client_name" => oauth_client_name(credential),
+      "inserted_at" => DateTime.to_iso8601(credential.inserted_at),
+      "updated_at" => DateTime.to_iso8601(credential.updated_at)
+    }
+
     %{
       "type" => "credentials",
       "id" => credential.id,
-      "attributes" => %{
-        "name" => credential.name,
-        "schema" => credential.schema,
-        "external_id" => credential.external_id,
-        "oauth_client_name" => oauth_client_name(credential),
-        "environments" => environments,
-        "inserted_at" => DateTime.to_iso8601(credential.inserted_at),
-        "updated_at" => DateTime.to_iso8601(credential.updated_at)
-      },
+      "attributes" =>
+        if(environments == :hidden,
+          do: attributes,
+          else: Map.put(attributes, "environments", environments)
+        ),
       "relationships" => relationships
     }
   end
@@ -99,7 +105,10 @@ defmodule LightningWeb.ApiV3CredentialsHelpers do
     }
   end
 
-  @doc "The `projects` resource object v3 gives a root project."
+  @doc """
+  The `projects` resource object v3 gives a project: a root project without
+  an `env` runs in main, a sandbox without one has none.
+  """
   def project_record(project) do
     %{
       "type" => "projects",
@@ -107,7 +116,7 @@ defmodule LightningWeb.ApiV3CredentialsHelpers do
       "attributes" => %{
         "name" => project.name,
         "description" => project.description,
-        "env" => "main",
+        "env" => project_env(project),
         "requires_mfa" => project.requires_mfa,
         "retention_policy" => to_string(project.retention_policy),
         "inserted_at" => DateTime.to_iso8601(project.inserted_at),
@@ -119,6 +128,9 @@ defmodule LightningWeb.ApiV3CredentialsHelpers do
       }
     }
   end
+
+  defp project_env(%{env: nil, parent_id: nil}), do: "main"
+  defp project_env(%{env: env}), do: env
 
   @doc "A to-many relationship naming each of `links`."
   def links_relationship(links) do

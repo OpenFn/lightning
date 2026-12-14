@@ -171,6 +171,11 @@ defmodule LightningWeb.API.RouteGrantsTest do
           get(repo_connection, ~p"/api/credentials"),
           get(repo_connection, ~p"/api/projects/#{ctx.project.id}/credentials"),
           get(repo_connection, ~p"/api/projects/#{missing}/credentials"),
+          get(repo_connection, ~p"/api/v3/credentials"),
+          get(
+            repo_connection,
+            ~p"/api/v3/projects/#{ctx.project.id}/credentials"
+          ),
           post(
             repo_connection,
             ~p"/api/credentials",
@@ -199,6 +204,7 @@ defmodule LightningWeb.API.RouteGrantsTest do
           [
             get(caller, ~p"/api/credentials/#{credential.id}"),
             get(caller, ~p"/api/credentials/#{missing}"),
+            get(caller, ~p"/api/v3/credentials/#{credential.id}"),
             put(caller, ~p"/api/credentials/#{missing}", ~s({"name": "x"}))
           ],
           "credentials:write"

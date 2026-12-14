@@ -686,6 +686,34 @@ defmodule Lightning.Policies.CredentialsTest do
              ) == {:error, {:insufficient_scope, "credentials:write"}}
     end
 
+    test "only the owner and an operator may see a credential's environments, never a project role",
+         %{owner: owner, credential: credential, superuser: superuser} do
+      viewer = insert(:user)
+
+      project =
+        insert(:project,
+          allow_support_access: true,
+          project_users: [%{user: viewer, role: :admin}]
+        )
+
+      insert(:project_credential, project: project, credential: credential)
+
+      {account, _key} =
+        Lightning.ServiceAccountHelpers.service_account_with_key()
+
+      operator = %{account | grants: MapSet.new(["credentials:write"])}
+      support = insert(:user, support_user: true)
+
+      assert Enum.map(
+               [owner, operator, viewer, support, superuser],
+               &Credentials.authorize(
+                 :see_credential_environments,
+                 &1,
+                 credential
+               )
+             ) == [true, true, false, false, false]
+    end
+
     test "a service account can write any credential but never delete one", %{
       credential: credential
     } do

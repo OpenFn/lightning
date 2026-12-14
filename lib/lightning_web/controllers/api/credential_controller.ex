@@ -75,7 +75,9 @@ defmodule LightningWeb.API.CredentialController do
 
   With `project_id`, lists a page of the credentials linked to that project,
   whoever owns them. A project the caller may not see answers 403 `forbidden`.
-  Without `project_id`, lists a page of the caller's own credentials.
+  Without `project_id`, lists a page of the caller's own credentials. v2 takes
+  `project_id` from the path or the query, v3 only from the path
+  (`LightningWeb.API.Filters.credentials_parent/1`).
   `LightningWeb.API.Filters.credentials/1` reads the rest as the request's
   version does: both take `page` and `page_size`; v3 includes each
   credential's project links only when `include` names them, and v2 always.
@@ -90,22 +92,23 @@ defmodule LightningWeb.API.CredentialController do
       GET /api/credentials?project_id=a1b2c3d4-5e6f-7a8b-9c0d-1e2f3a4b5c6d
   """
   @spec index(Plug.Conn.t(), map()) :: Plug.Conn.t() | {:error, term()}
-  def index(conn, %{"project_id" => _}) do
-    with {:ok, project} <-
-           Target.project(
-             conn.assigns.scope,
-             Request.param(conn, "project_id"),
-             {:project_users, :list_project_credentials}
-           ) do
-      list(project, conn, %{project_id: project.id})
-    end
-  end
-
   def index(conn, _params) do
     scope = conn.assigns.scope
 
-    with :ok <- Permissions.permit(:credentials, :list_credentials, scope, nil) do
-      list(scope, conn, %{})
+    case Filters.credentials_parent(conn) do
+      nil ->
+        with :ok <-
+               Permissions.permit(:credentials, :list_credentials, scope, nil),
+             do: list(scope, conn, %{})
+
+      project_param ->
+        with {:ok, project} <-
+               Target.project(
+                 scope,
+                 project_param,
+                 {:project_users, :list_project_credentials}
+               ),
+             do: list(project, conn, %{project_id: project.id})
     end
   end
 
@@ -545,7 +548,8 @@ defmodule LightningWeb.API.CredentialController do
     render(conn, template,
       credential: hd(credentials),
       include: include,
-      environments: Credentials.environment_names(credentials),
+      environments:
+        Credentials.environment_names(credentials, conn.assigns.scope),
       conn: conn
     )
   end
@@ -564,7 +568,8 @@ defmodule LightningWeb.API.CredentialController do
       render(conn, "index.json",
         page: page,
         include: include,
-        environments: Credentials.environment_names(page.entries),
+        environments:
+          Credentials.environment_names(page.entries, conn.assigns.scope),
         filters: Map.merge(filters, parent),
         conn: conn
       )

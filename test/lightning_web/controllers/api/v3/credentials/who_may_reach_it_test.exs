@@ -186,7 +186,7 @@ defmodule LightningWeb.API.V3.Credentials.WhoMayReachItTest do
   end
 
   describe "who may list their own" do
-    test "a person may, the service account may not, since it owns no credentials",
+    test "a person may, the service account may not, since it owns no credentials, even naming a project in the query",
          context do
       assert %{"data" => [%{"id" => id}]} =
                context.owner
@@ -195,9 +195,11 @@ defmodule LightningWeb.API.V3.Credentials.WhoMayReachItTest do
 
       assert id == context.credential.id
 
-      context.service_account
-      |> get(~p"/api/v3/credentials")
-      |> assert_problem(403, :forbidden, [])
+      for query <- [%{}, %{project_id: context.project.id}] do
+        context.service_account
+        |> get(~p"/api/v3/credentials?#{query}")
+        |> assert_problem(403, :forbidden, [])
+      end
     end
   end
 end
