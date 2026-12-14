@@ -1,8 +1,8 @@
 defmodule LightningWeb.API.MeController do
   @moduledoc """
-  The signed-in person: their account, their own project memberships with
-  what each lets them do, and their personal access tokens. Only `/api/v3`
-  routes here.
+  The signed-in person: their account, which they may change in part, their
+  own project memberships with what each lets them do, and their personal
+  access tokens. Only `/api/v3` routes here.
 
   A caller with no account of its own, the service account or a repo
   connection, gets 403 `forbidden`.
@@ -14,8 +14,10 @@ defmodule LightningWeb.API.MeController do
 
   alias Lightning.Accounts
   alias Lightning.Projects
+  alias LightningWeb.API.Errors
   alias LightningWeb.API.FallbackController
   alias LightningWeb.API.Filters
+  alias LightningWeb.API.Request
   alias LightningWeb.Plugs.AuthorizeAction
 
   action_fallback FallbackController
@@ -24,7 +26,16 @@ defmodule LightningWeb.API.MeController do
   # version's view.
   plug LightningWeb.API.Version, v3: LightningWeb.API.V3.MeJSON
 
-  plug AuthorizeAction, {:users, :read_own_account}
+  plug AuthorizeAction,
+       {:users, :read_own_account}
+       when action in [:show, :memberships, :tokens]
+
+  plug AuthorizeAction, {:users, :update_own_account} when action == :update
+
+  # What `PATCH /api/v3/me` may change: the settings page's basic information.
+  # Email, password, MFA and deletion have flows of their own, so a key for
+  # any of them is refused as unknown rather than ignored.
+  @updatable [:first_name, :last_name, :contact_preference]
 
   @doc """
   The caller's account: email, names, whether MFA is set up, the instance
@@ -34,6 +45,37 @@ defmodule LightningWeb.API.MeController do
   @spec show(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def show(conn, _params),
     do: render(conn, "show.json", user: conn.assigns.scope.actor, conn: conn)
+
+  @doc """
+  Changes the caller's names and contact preference, the settings page's basic
+  information, with the same rules, and answers the account as `show/2` does.
+  Only the attributes sent change. A refused body answers one 422 with every
+  error in it, the document's own and the fields' together.
+  """
+  @spec update(Plug.Conn.t(), map()) :: Plug.Conn.t() | {:error, term()}
+  def update(conn, _params) do
+    user = conn.assigns.scope.actor
+
+    with {:ok, body} <-
+           Request.document(conn, "users", id: user.id, attributes: @updatable),
+         changeset = Accounts.change_user_info(user, body.attributes),
+         :ok <-
+           Errors.refuse(
+             body.entries ++
+               Errors.from_changeset(changeset, %{},
+                 under: body.attributes_under
+               )
+           ),
+         {:ok, user} <- Accounts.update_user_info(user, body.attributes) do
+      render(conn, "show.json", user: user, conn: conn)
+    else
+      {:error, %Ecto.Changeset{} = changeset} ->
+        {:error, Errors.problem(changeset, %{}, under: [:data, :attributes])}
+
+      error ->
+        error
+    end
+  end
 
   @doc """
   A page of the caller's memberships, each with its role and the abilities the

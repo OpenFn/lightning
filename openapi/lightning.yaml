@@ -410,6 +410,58 @@ paths:
           $ref: '#/components/responses/NotAcceptable'
         default:
           $ref: '#/components/responses/Unexpected'
+    patch:
+      tags: [me]
+      operationId: updateMe
+      summary: Change the signed-in person's names and contact preference
+      description: >
+        Changes the basic information on the person's settings page. Only the
+        attributes sent change; a document with no attributes changes nothing
+        and answers the account. Names are trimmed and must not be blank. As on
+        the settings page, every change also requires a stored first and last
+        name: an older account missing one gets 422 at that name, even for a
+        document with no attributes or one that only changes the contact
+        preference, until the request sends it. Email, password, MFA and
+        deletion have flows of their own, so their keys are refused as unknown.
+        Lightning's own app must send its session's x-csrf-token. Errors point
+        into the document, such as #/data/attributes/first_name.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateMeDocument'
+      responses:
+        '200':
+          description: The caller's account, changed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MeDocument'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/PeopleOnly'
+        '406':
+          $ref: '#/components/responses/NotAcceptable'
+        '409':
+          description: >
+            concurrent_edit when another request deleted the account mid-change.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/Invalid'
+        default:
+          $ref: '#/components/responses/Unexpected'
 
   /api/v3/me/memberships:
     get:
@@ -1141,6 +1193,42 @@ components:
         links:
           $ref: '#/components/schemas/SelfLink'
 
+    UpdateMeDocument:
+      type: object
+      additionalProperties: false
+      required: [data]
+      properties:
+        data:
+          type: object
+          additionalProperties: false
+          required: [type]
+          properties:
+            type:
+              type: string
+              enum: [users]
+            id:
+              type: string
+              format: uuid
+              description: Must be the signed-in person's id.
+            attributes:
+              type: object
+              additionalProperties: false
+              properties:
+                first_name:
+                  type: string
+                  minLength: 1
+                  maxLength: 255
+                last_name:
+                  type: string
+                  minLength: 1
+                  maxLength: 255
+                contact_preference:
+                  type: string
+                  enum: [critical, any]
+                  description: >
+                    Which emails the person gets from Lightning: only critical
+                    ones, or any.
+
     Me:
       type: object
       description: >
@@ -1205,7 +1293,8 @@ components:
               enum: [critical, any]
               description: >
                 Which emails the person gets from Lightning: only critical ones,
-                or any.
+                or any. An account with none stored reads critical, as the
+                settings page shows it.
             scheduled_deletion:
               type: string
               format: date-time

@@ -90,6 +90,24 @@ defmodule LightningWeb.API.V3.Me.ReadingTest do
                "github_connected" => true
              }
     end
+
+    test "answers a person who never stored a contact preference as critical, as the settings page shows them",
+         %{conn: conn} do
+      user = insert(:user)
+
+      Lightning.Repo.query!(
+        "UPDATE users SET contact_preference = NULL WHERE id = $1",
+        [Ecto.UUID.dump!(user.id)]
+      )
+
+      response =
+        conn
+        |> assign_bearer(Lightning.Accounts.generate_api_token(user))
+        |> get(~p"/api/v3/me")
+        |> json_response(200)
+
+      assert response["data"]["attributes"]["contact_preference"] == "critical"
+    end
   end
 
   describe "who may reach it" do

@@ -166,6 +166,7 @@ with 403 `forbidden`.
 | `GET`    | `/api/session`           | Reads the session and its CSRF token                           | Session only                    |
 | `DELETE` | `/api/session`           | Signs out                                                      | Session only                    |
 | `GET`    | `/api/v3/me`             | Reads the signed-in person's account                           | Not open to the service account |
+| `PATCH`  | `/api/v3/me`             | Changes the signed-in person's names and contact preference    | Not open to the service account |
 | `GET`    | `/api/v3/me/memberships` | Lists the signed-in person's project memberships and abilities | Not open to the service account |
 | `GET`    | `/api/v3/me/tokens`      | Lists the signed-in person's personal access tokens, masked    | Not open to the service account |
 | `GET`    | `/api/users`             | Lists users, or finds one by `email`                           | `users:read`                    |

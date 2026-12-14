@@ -109,6 +109,24 @@ defmodule LightningWeb.ProfileLiveTest do
              |> has_element?("h2", "Kylian Mbappe")
     end
 
+    test "says the account changed elsewhere when it was deleted before the save",
+         %{conn: conn, user: user} do
+      {:ok, profile_live, _html} = live(conn, ~p"/profile", on_error: :raise)
+
+      Lightning.Repo.query!("DELETE FROM users WHERE id = $1", [
+        Ecto.UUID.dump!(user.id)
+      ])
+
+      profile_live
+      |> form("#basic-info-form", user: %{first_name: "Kylian"})
+      |> render_submit()
+
+      flash = assert_redirect(profile_live, ~p"/profile")
+
+      assert flash["error"] ==
+               "Someone else changed or deleted this record while you were editing it. Reload and try again."
+    end
+
     test "save password", %{conn: conn} do
       {:ok, profile_live, _html} =
         live(conn, Routes.profile_edit_path(conn, :edit), on_error: :raise)

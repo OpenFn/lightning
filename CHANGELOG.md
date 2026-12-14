@@ -81,6 +81,14 @@ and this project adheres to
   `...` and its last four characters, and any other shows only `...`. People
   only: the service account and a repo connection get 403.
   [#5306](https://github.com/OpenFn/lightning/pull/5306)
+- `PATCH /api/v3/me` changes the signed-in person's first name, last name and
+  contact preference (`critical` or `any`), with the profile page's rules: only
+  the attributes sent change, names are trimmed and can't be blank. Email,
+  password, MFA and deletion keys are refused as unknown. People only: the
+  service account and a repo connection get 403, and Lightning's own app must
+  send its session's CSRF token. An older account with no stored contact
+  preference reads `critical` on `GET` and `PATCH /api/v3/me`, as the settings
+  page shows it, instead of `null`.
 - Support staff see every project that allows support access in the API's lists
   across projects, as the dashboard lists them: `GET /api/projects` and
   `GET /api/v3/projects` (live, top-level ones), and the workflows, jobs, runs,

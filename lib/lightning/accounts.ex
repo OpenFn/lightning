@@ -621,8 +621,25 @@ defmodule Lightning.Accounts do
     User.info_changeset(user, attrs)
   end
 
+  @doc """
+  Updates a user's basic information: their names and contact preference.
+
+  Returns `{:error, :concurrent_edit}` when another request deleted the user
+  while this one ran.
+  """
+  @spec update_user_info(User.t(), map()) ::
+          {:ok, User.t()} | {:error, Changeset.t() | :concurrent_edit}
   def update_user_info(%User{} = user, attrs) do
-    change_user_info(user, attrs) |> Repo.update()
+    user
+    |> change_user_info(attrs)
+    |> Repo.update(stale_error_field: :id)
+    |> case do
+      {:error, %Changeset{errors: [id: {_, stale: true}]}} ->
+        {:error, :concurrent_edit}
+
+      result ->
+        result
+    end
   end
 
   @doc """

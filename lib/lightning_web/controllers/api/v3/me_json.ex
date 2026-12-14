@@ -51,6 +51,9 @@ defmodule LightningWeb.API.V3.MeJSON do
         :scheduled_deletion
       ])
       |> Map.put(:github_connected, not is_nil(user.github_oauth_token))
+      # An older account may have no stored preference. The settings page
+      # shows it as critical, the first and default choice, so it reads so.
+      |> Map.update!(:contact_preference, &(&1 || :critical))
 
     %{
       data:

@@ -322,6 +322,24 @@ defmodule Lightning.Accounts.User do
     user
     |> cast(attrs, [:first_name, :last_name, :contact_preference])
     |> validate_names()
+    |> refuse_blank(:contact_preference)
+  end
+
+  # Reads what was sent, not the change: a NULL already stored makes a sent
+  # null no change at all, and it must still be refused. `cast` trims a string
+  # and turns a blank one into the field's default, so whitespace counts as
+  # blank here too. An older account without a stored preference can change
+  # its names as long as it doesn't send one.
+  defp refuse_blank(changeset, field) do
+    case Map.fetch(changeset.params || %{}, Atom.to_string(field)) do
+      {:ok, value} when is_nil(value) or is_binary(value) ->
+        if is_nil(value) or String.trim(value) == "",
+          do: add_error(changeset, field, "can't be blank", code: :required),
+          else: changeset
+
+      _absent_or_given ->
+        changeset
+    end
   end
 
   @doc """
