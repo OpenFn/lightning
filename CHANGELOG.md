@@ -61,10 +61,7 @@ and this project adheres to
   None carries a body, token or client secret. To its owner and the service
   account a credential also carries the names of its environments. They take
   `include=project_credentials`, which brings the credential's links and the
-  projects they point at, only those the caller may see. On `/api` too, a
-  credential's links and projects now come oldest first, and the lists no longer
-  load or decrypt credential bodies, so a body that can't be decrypted no longer
-  turns a list into a 500.
+  projects they point at, only those the caller may see.
 - `GET /api/v3/projects/:project_id/workflows` pages through a project's
   workflows for any member, viewers included, and the service account. It lists
   them by name and carries every field v2's list does. It takes
@@ -135,6 +132,9 @@ and this project adheres to
 
 ### Changed
 
+- `GET /api/credentials`, `GET /api/projects/:project_id/credentials` and
+  `GET /api/credentials/:id` list a credential's `project_credentials` and
+  `projects` oldest first.
 - A project name longer than 255 characters is now refused with a 422 instead of
   failing with a 500, on `PUT /api/projects/:id` too.
   [#5292](https://github.com/OpenFn/lightning/pull/5292)
@@ -175,6 +175,9 @@ and this project adheres to
 
 ### Fixed
 
+- `GET /api/credentials` and `GET /api/projects/:project_id/credentials` no
+  longer load or decrypt credential bodies, so a body that can't be decrypted no
+  longer turns the list into a 500.
 - `GET /api/projects/:project_id/workflows` and `GET /api/workflows?project_id=`
   no longer list deleted workflows, which reading one already answered 404 for.
   [#5310](https://github.com/OpenFn/lightning/pull/5310)

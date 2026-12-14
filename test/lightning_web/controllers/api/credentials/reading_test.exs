@@ -497,6 +497,65 @@ defmodule LightningWeb.API.Credentials.ReadingTest do
       assert theirs_id == theirs.id
     end
 
+    test "lists the credential's links and their projects oldest first, whatever their names",
+         %{conn: conn} do
+      owner = insert(:user)
+
+      [zulu, alpha] =
+        for name <- ~w(zulu alpha),
+            do:
+              insert(:project,
+                name: name,
+                project_users: [%{user: owner, role: :owner}]
+              )
+
+      credential = insert(:credential, user: owner, name: "Acme", schema: "raw")
+
+      [older, newer] =
+        for {project, at} <- [
+              {zulu, ~U[2026-01-01 00:00:00.000000Z]},
+              {alpha, ~U[2026-01-02 00:00:00.000000Z]}
+            ] do
+          insert(:project_credential,
+            credential: credential,
+            project: project,
+            inserted_at: at,
+            updated_at: at
+          )
+        end
+
+      link = fn link ->
+        %{
+          "id" => link.id,
+          "project_id" => link.project_id,
+          "credential_id" => credential.id,
+          "inserted_at" => DateTime.to_iso8601(link.inserted_at),
+          "updated_at" => DateTime.to_iso8601(link.updated_at)
+        }
+      end
+
+      assert conn
+             |> with_pat(owner)
+             |> get(~p"/api/credentials/#{credential.id}")
+             |> json_response(200) == %{
+               "credential" => %{
+                 "id" => credential.id,
+                 "name" => "Acme",
+                 "schema" => "raw",
+                 "external_id" => nil,
+                 "user_id" => owner.id,
+                 "project_credentials" => [link.(older), link.(newer)],
+                 "projects" => [
+                   %{"id" => zulu.id, "name" => "zulu", "description" => nil},
+                   %{"id" => alpha.id, "name" => "alpha", "description" => nil}
+                 ],
+                 "inserted_at" => DateTime.to_iso8601(credential.inserted_at),
+                 "updated_at" => DateTime.to_iso8601(credential.updated_at)
+               },
+               "errors" => %{}
+             }
+    end
+
     test "a person reads someone else's credential linked to a project they stand in",
          %{conn: conn} do
       viewer = insert(:user)

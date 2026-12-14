@@ -20,6 +20,9 @@ defmodule LightningWeb.API.CredentialController do
       GET /api/credentials/a1b2c3d4-...
       PUT /api/credentials/a1b2c3d4-...
       DELETE /api/credentials/a1b2c3d4-...
+      GET /api/v3/credentials
+      GET /api/v3/projects/a1b2c3d4-.../credentials
+      GET /api/v3/credentials/a1b2c3d4-...?include=project_credentials
   """
   use LightningWeb, :controller
 
@@ -43,8 +46,8 @@ defmodule LightningWeb.API.CredentialController do
   # version's view.
   plug Version, v3: LightningWeb.API.V3.CredentialJSON
 
-  # Both index routes need the `credentials:write` grant, and that is all this
-  # plug checks.
+  # Every index route, v2 and v3, needs the `credentials:write` grant, and that
+  # is all this plug checks.
   plug AuthorizeAction,
        {:credentials, :list_credentials}
        when action == :index
@@ -90,6 +93,10 @@ defmodule LightningWeb.API.CredentialController do
 
       # A project's credentials
       GET /api/credentials?project_id=a1b2c3d4-5e6f-7a8b-9c0d-1e2f3a4b5c6d
+
+      # v3
+      GET /api/v3/credentials?include=project_credentials
+      GET /api/v3/projects/a1b2c3d4-.../credentials?page=2&page_size=25
   """
   @spec index(Plug.Conn.t(), map()) :: Plug.Conn.t() | {:error, term()}
   def index(conn, _params) do

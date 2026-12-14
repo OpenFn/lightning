@@ -99,17 +99,33 @@ defmodule LightningWeb.API.Credentials.ReadingCostTest do
         insert(:credential, user: user, oauth_client: build(:oauth_client))
         |> with_body(%{name: "main", body: %{"password" => "old"}})
 
-      assert {%{"credential" => %{"id" => id}}, 0} =
-               count_queries(
-                 fn ->
-                   conn
-                   |> put_credential(credential.id, credential_body(%{}))
-                   |> json_response(200)
-                 end,
-                 "oauth_clients"
-               )
+      {response, oauth_client_queries} =
+        count_queries(
+          fn ->
+            conn
+            |> put_credential(credential.id, credential_body(%{}))
+            |> json_response(200)
+          end,
+          "oauth_clients"
+        )
 
-      assert id == credential.id
+      replaced = Repo.reload!(credential)
+
+      assert {response, oauth_client_queries} ==
+               {%{
+                  "credential" => %{
+                    "id" => credential.id,
+                    "name" => "Acme DHIS2",
+                    "schema" => "raw",
+                    "external_id" => nil,
+                    "user_id" => user.id,
+                    "project_credentials" => [],
+                    "projects" => [],
+                    "inserted_at" => DateTime.to_iso8601(replaced.inserted_at),
+                    "updated_at" => DateTime.to_iso8601(replaced.updated_at)
+                  },
+                  "errors" => %{}
+                }, 0}
     end
   end
 end

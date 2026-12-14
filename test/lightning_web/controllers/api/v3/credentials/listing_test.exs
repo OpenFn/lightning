@@ -296,6 +296,46 @@ defmodule LightningWeb.API.V3.Credentials.ListingTest do
           do: refute(conn.resp_body =~ secret, "#{secret} was rendered")
     end
 
+    test "answers the page and page size asked for, with links to the others",
+         %{conn: conn, user: user} do
+      project = insert(:project, project_users: [%{user: user, role: :viewer}])
+
+      [_alpha, bravo, _charlie] =
+        for name <- ~w(alpha bravo charlie),
+            do:
+              insert(:credential,
+                name: name,
+                user: insert(:user),
+                project_credentials: [%{project_id: project.id}]
+              )
+
+      link = fn page ->
+        "#{LightningWeb.Endpoint.url()}/api/v3/projects/#{project.id}/credentials?page=#{page}&page_size=1"
+      end
+
+      assert conn
+             |> get(
+               ~p"/api/v3/projects/#{project}/credentials?#{[page: "2", page_size: "1"]}"
+             )
+             |> json_response(200) == %{
+               "data" => [credential_record(bravo, :hidden)],
+               "included" => [],
+               "meta" => %{
+                 "total_entries" => 3,
+                 "total_pages" => 3,
+                 "page_number" => 2,
+                 "page_size" => 1
+               },
+               "links" => %{
+                 "self" => link.(2),
+                 "first" => link.(1),
+                 "last" => link.(3),
+                 "next" => link.(3),
+                 "prev" => link.(1)
+               }
+             }
+    end
+
     test "refuses an include the route doesn't offer, once the caller may list",
          %{conn: conn, user: user} do
       project = insert(:project, project_users: [%{user: user, role: :viewer}])
