@@ -145,7 +145,7 @@ defmodule LightningWeb.API.FiltersTest do
   end
 
   describe "projects/1" do
-    test "reads no include on v2, whatever it says, as v2 never has" do
+    test "reads no include at 2022-03-01, whatever it says, as it never has" do
       for include <- ["members", "secrets", %{"a" => "b"}] do
         assert Filters.projects(%Plug.Conn{params: %{"include" => include}}) ==
                  {:ok, %{}}
@@ -162,7 +162,7 @@ defmodule LightningWeb.API.FiltersTest do
             {%{"include" => ["members", "workflows"]},
              %{include: [:members, :workflows]}}
           ] do
-        assert Filters.projects(v3(params)) == {:ok, expected},
+        assert Filters.projects(dated(params)) == {:ok, expected},
                inspect(params)
       end
     end
@@ -179,7 +179,7 @@ defmodule LightningWeb.API.FiltersTest do
              "can't include #{String.duplicate("x", 40)}; use workflows or members"}
           ] do
         assert {:error, changeset} =
-                 Filters.projects(v3(%{"include" => include}))
+                 Filters.projects(dated(%{"include" => include}))
 
         assert Errors.parameters(changeset).errors == [
                  %{parameter: "include", code: :invalid_include, detail: detail}
@@ -188,7 +188,7 @@ defmodule LightningWeb.API.FiltersTest do
       end
 
       assert {:error, changeset} =
-               Filters.projects(v3(%{"include" => %{"a" => "b"}}))
+               Filters.projects(dated(%{"include" => %{"a" => "b"}}))
 
       assert Errors.parameters(changeset).errors == [
                %{parameter: "include", code: :type, detail: "is invalid"}
@@ -233,6 +233,7 @@ defmodule LightningWeb.API.FiltersTest do
     {config.page_number, config.page_size}
   end
 
-  defp v3(params),
-    do: %Plug.Conn{params: params, private: %{api_version: :v3}}
+  # A request for the 2027-03-31 version, as the API pipelines leave it.
+  defp dated(params),
+    do: %Plug.Conn{params: params, private: %{api_version: ~D[2027-03-31]}}
 end

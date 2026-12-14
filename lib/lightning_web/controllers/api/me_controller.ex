@@ -1,13 +1,13 @@
 defmodule LightningWeb.API.MeController do
   @moduledoc """
   The signed-in person: their account, their own project memberships with
-  what each lets them do, and their personal access tokens. Only `/api/v3`
-  routes here.
+  what each lets them do, and their personal access tokens. New in
+  `2027-03-31`: an earlier version gets 404.
 
   A caller with no account of its own, the service account or a repo
   connection, gets 403 `forbidden`.
 
-  `GET /api/v3/me/memberships` and `GET /api/v3/me/tokens` are paginated. Each
+  `GET /api/me/memberships` and `GET /api/me/tokens` are paginated. Each
   takes `page` (default 1) and `page_size` (default 10, at most 100).
   """
   use LightningWeb, :controller
@@ -20,9 +20,7 @@ defmodule LightningWeb.API.MeController do
 
   action_fallback FallbackController
 
-  # First, so every answer from this controller, refusals too, has the
-  # version's view.
-  plug LightningWeb.API.Version, v3: LightningWeb.API.V3.MeJSON
+  plug LightningWeb.API.Version, since: ~D[2027-03-31]
 
   plug AuthorizeAction, {:users, :read_own_account}
 
@@ -37,7 +35,7 @@ defmodule LightningWeb.API.MeController do
 
   @doc """
   A page of the caller's memberships, each with its role and the abilities the
-  project's policy gives it, in the projects `GET /api/v3/projects` lists, by
+  project's policy gives it, in the projects `GET /api/projects` lists, by
   project name.
   """
   @spec memberships(Plug.Conn.t(), map()) :: Plug.Conn.t()

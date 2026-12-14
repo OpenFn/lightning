@@ -1,4 +1,4 @@
-defmodule LightningWeb.API.V3.Projects.RefusingABodyTest do
+defmodule LightningWeb.API.Projects.RefusingABodySince20270331Test do
   use LightningWeb.ConnCase, async: true
 
   import LightningWeb.API.ProblemHelpers
@@ -7,6 +7,10 @@ defmodule LightningWeb.API.V3.Projects.RefusingABodyTest do
   import Lightning.ServiceAccountHelpers
 
   alias Lightning.Projects.Project
+
+  # Every request here is for the 2027-03-31 version.
+  setup %{conn: conn},
+    do: %{conn: put_req_header(conn, "lightning-api-version", "2027-03-31")}
 
   setup %{conn: conn} do
     {:ok, conn: put_req_header(conn, "accept", "application/json")}
@@ -30,11 +34,11 @@ defmodule LightningWeb.API.V3.Projects.RefusingABodyTest do
       ]
 
       conn
-      |> put_v3_project(project.id, %{"name" => ""})
+      |> put_project_attributes(project.id, %{"name" => ""})
       |> assert_problem(422, :invalid, blank_name)
 
       conn
-      |> put_v3_project(Ecto.UUID.generate(), %{
+      |> put_project_attributes(Ecto.UUID.generate(), %{
         "name" => "",
         "members" => four_members()
       })
@@ -120,7 +124,7 @@ defmodule LightningWeb.API.V3.Projects.RefusingABodyTest do
 
         response =
           conn
-          |> put_v3_project(id, %{"name" => "acme", "members" => members})
+          |> put_project_attributes(id, %{"name" => "acme", "members" => members})
           |> assert_problem(422, :invalid, entries)
 
         refute Jason.encode!(response) =~ "@",
@@ -135,7 +139,7 @@ defmodule LightningWeb.API.V3.Projects.RefusingABodyTest do
       [owner, admin, editor, _viewer] = four_members()
 
       conn
-      |> put_v3_project(Ecto.UUID.generate(), %{
+      |> put_project_attributes(Ecto.UUID.generate(), %{
         "name" => "acme",
         "members" => [
           owner,
@@ -174,7 +178,7 @@ defmodule LightningWeb.API.V3.Projects.RefusingABodyTest do
       )
 
       conn
-      |> put_v3_project(Ecto.UUID.generate(), %{
+      |> put_project_attributes(Ecto.UUID.generate(), %{
         "name" => "acme",
         "members" => four_members()
       })
@@ -196,7 +200,7 @@ defmodule LightningWeb.API.V3.Projects.RefusingABodyTest do
       )
 
       conn
-      |> put_v3_project(Ecto.UUID.generate(), %{
+      |> put_project_attributes(Ecto.UUID.generate(), %{
         "name" => "",
         "members" => four_members()
       })
@@ -215,7 +219,7 @@ defmodule LightningWeb.API.V3.Projects.RefusingABodyTest do
       id = Ecto.UUID.generate()
 
       conn
-      |> put_v3_document(id, %{
+      |> put_project_document(id, %{
         "data" => %{
           "type" => "projects",
           "id" => Ecto.UUID.generate(),
@@ -265,7 +269,7 @@ defmodule LightningWeb.API.V3.Projects.RefusingABodyTest do
       id = Ecto.UUID.generate()
 
       conn
-      |> put_v3_project(
+      |> put_project_attributes(
         id,
         %{"name" => "acme", "members" => four_members()},
         %{"notify" => nil}
@@ -282,14 +286,15 @@ defmodule LightningWeb.API.V3.Projects.RefusingABodyTest do
     end
 
     test "refuses a body that is not a JSON object", %{conn: conn} do
-      conn = put_v3_document(conn, Ecto.UUID.generate(), [%{"name" => "acme"}])
+      conn =
+        put_project_document(conn, Ecto.UUID.generate(), [%{"name" => "acme"}])
 
       assert_problem(conn, 400, :malformed, [])
     end
 
     test "refuses a name or description the project cannot hold", %{conn: conn} do
       conn_name =
-        put_v3_project(conn, Ecto.UUID.generate(), %{
+        put_project_attributes(conn, Ecto.UUID.generate(), %{
           "name" => "Not Allowed",
           "members" => four_members()
         })
@@ -303,7 +308,7 @@ defmodule LightningWeb.API.V3.Projects.RefusingABodyTest do
       ])
 
       conn_description =
-        put_v3_project(conn, Ecto.UUID.generate(), %{
+        put_project_attributes(conn, Ecto.UUID.generate(), %{
           "name" => "acme",
           "description" => String.duplicate("a", 241),
           "members" => four_members()
@@ -318,7 +323,7 @@ defmodule LightningWeb.API.V3.Projects.RefusingABodyTest do
       ])
 
       conn_long_name =
-        put_v3_project(conn, Ecto.UUID.generate(), %{
+        put_project_attributes(conn, Ecto.UUID.generate(), %{
           "name" => String.duplicate("a", 256),
           "members" => four_members()
         })
@@ -359,21 +364,21 @@ defmodule LightningWeb.API.V3.Projects.RefusingABodyTest do
     test "never quote a value from the request, a member's email and role among them",
          %{conn: conn, planted: planted} do
       conn
-      |> get(~p"/api/v3/projects/#{planted["data"]["id"]}")
+      |> get(~p"/api/projects/#{planted["data"]["id"]}")
       |> refute_sentinel()
       |> assert_problem(400, :invalid_parameter, [
         not_a_uuid_entry(%{"path" => "id"})
       ])
 
       conn
-      |> put_v3_document(planted["data"]["id"], planted)
+      |> put_project_document(planted["data"]["id"], planted)
       |> refute_sentinel()
       |> assert_problem(400, :invalid_parameter, [
         not_a_uuid_entry(%{"path" => "id"})
       ])
 
       conn
-      |> put_v3_document(Ecto.UUID.generate(), planted)
+      |> put_project_document(Ecto.UUID.generate(), planted)
       |> refute_sentinel()
       |> assert_problem(422, :invalid, [
         %{
@@ -404,7 +409,7 @@ defmodule LightningWeb.API.V3.Projects.RefusingABodyTest do
       ])
 
       conn
-      |> put_v3_document(insert(:project).id, planted)
+      |> put_project_document(insert(:project).id, planted)
       |> refute_sentinel()
       |> assert_problem(422, :invalid, [
         %{

@@ -2,35 +2,125 @@ defmodule LightningWeb.API.VersionsTest do
   use LightningWeb.ConnCase, async: true
 
   import Lightning.Factories
+  import LightningWeb.API.ProblemHelpers
 
-  # Versions share controllers, so a v3 route answers with v2's view unless
-  # its controller swaps in a v3 one (`plug LightningWeb.API.Version`).
-  test "every /api/v3 route's controller swaps in a V3 view", %{conn: conn} do
+  alias LightningWeb.API.Version
+
+  @header "lightning-api-version"
+  @latest List.last(Version.released())
+  @unreleased %{
+    "header" => @header,
+    "code" => "not_supported",
+    "detail" => "must be one of 2022-03-01, 2027-03-31"
+  }
+
+  setup %{conn: conn} do
     token =
       Lightning.Accounts.generate_api_token(insert(:user, role: :superuser))
 
-    conn =
-      conn
-      |> put_req_header("authorization", "Bearer #{token}")
-      |> put_req_header("content-type", "application/json")
+    %{
+      conn:
+        conn
+        |> put_req_header("authorization", "Bearer #{token}")
+        |> put_req_header("content-type", "application/json")
+    }
+  end
 
+  test "every bearer API route answers with the version it was asked for",
+       %{conn: conn} do
     routes =
-      for %{verb: verb, path: "/api/v3/" <> _ = path, plug: controller}
+      for %{verb: verb, path: "/api/" <> _ = path}
           when verb != :* <- Phoenix.Router.routes(LightningWeb.Router),
-          do: {verb, path, controller}
+          route_pipeline(verb, path) == [:person_or_service_account_api],
+          do: {verb, path}
 
     assert routes != []
 
-    for {verb, path, controller} <- routes do
+    conn = put_req_header(conn, @header, Date.to_iso8601(@latest))
+
+    for {verb, path} <- routes do
       url = Regex.replace(~r/:[a-z_]+/, path, fn _ -> Ecto.UUID.generate() end)
       conn = dispatch(conn, @endpoint, verb, url, "{}")
-      view = conn.private[:phoenix_view]["json"]
 
-      assert inspect(view) =~ ~r/^LightningWeb\.API\.V3\.\w+JSON$/,
-             "#{verb |> to_string() |> String.upcase()} #{path} answers " <>
-               "with #{inspect(view)}. Give #{inspect(controller)} " <>
-               "`plug LightningWeb.API.Version, v3: LightningWeb.API.V3.<Name>JSON` " <>
-               "as its first plug."
+      assert get_resp_header(conn, @header) == [Date.to_iso8601(@latest)],
+             "#{verb |> to_string() |> String.upcase()} #{path}"
+    end
+  end
+
+  describe "the Lightning-API-Version header" do
+    test "is 2022-03-01 when the request sends none, and echoed either way",
+         %{conn: conn} do
+      for {sent, answered} <- [
+            {nil, "2022-03-01"},
+            {"2022-03-01", "2022-03-01"},
+            {"2027-03-31", "2027-03-31"}
+          ] do
+        conn =
+          if sent, do: put_req_header(conn, @header, sent), else: conn
+
+        conn = get(conn, ~p"/api/projects")
+
+        assert conn.status == 200, inspect(sent)
+        assert get_resp_header(conn, @header) == [answered]
+        assert get_resp_header(conn, "vary") == [@header]
+      end
+    end
+
+    test "is 400 for any date that isn't released, or anything that isn't one",
+         %{conn: conn} do
+      for sent <- ["2025-01-01", "2027-04-01", "2022-3-1", "3", "latest", ""] do
+        conn = conn |> put_req_header(@header, sent) |> get(~p"/api/projects")
+
+        assert_problem(conn, 400, :invalid_header, [
+          @unreleased
+        ])
+
+        assert get_resp_header(conn, @header) == [], sent
+        assert get_resp_header(conn, "vary") == [@header]
+      end
+    end
+
+    test "is 400 before the token is checked", %{conn: conn} do
+      conn
+      |> delete_req_header("authorization")
+      |> put_req_header(@header, "2025-01-01")
+      |> get(~p"/api/projects")
+      |> assert_problem(400, :invalid_header, [
+        @unreleased
+      ])
+    end
+  end
+
+  test "a route a version adds is 404 to an earlier version", %{conn: conn} do
+    for {verb, path} <- [
+          {:post, ~p"/api/projects"},
+          {:get, ~p"/api/me"},
+          {:get, ~p"/api/me/memberships"},
+          {:get, ~p"/api/me/tokens"}
+        ] do
+      conn
+      |> dispatch(@endpoint, verb, path, "{}")
+      |> assert_problem(404, :not_found, [])
+    end
+  end
+
+  test "since?/2 is true for the date itself and every later version" do
+    for {version, expected} <- [
+          {~D[2022-03-01], false},
+          {~D[2027-03-31], true}
+        ] do
+      conn = %Plug.Conn{private: %{api_version: version}}
+      assert Version.since?(conn, ~D[2027-03-31]) == expected, inspect(version)
+    end
+  end
+
+  defp route_pipeline(verb, path) do
+    method = verb |> to_string() |> String.upcase()
+    planted = Regex.replace(~r/:[a-z_]+/, path, "x")
+
+    case Phoenix.Router.route_info(LightningWeb.Router, method, planted, "") do
+      %{pipe_through: pipeline} -> pipeline
+      :error -> nil
     end
   end
 end

@@ -308,8 +308,7 @@ defmodule LightningWeb.API.BeforeTheRouterTest do
       for path <- [
             "/api/nothing-here",
             "/api/users/a/b",
-            "/api/v3/nothing-here",
-            "/api/v3/projects/a/b",
+            "/api/projects/a/b/c",
             "/collections/a/b/c"
           ] do
         conn = get(conn, path)

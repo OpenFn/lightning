@@ -4,22 +4,21 @@ defmodule LightningWeb.API.ProjectController do
   projects.
 
   `GET /api/projects` is paginated. It takes `page` (default 1) and `page_size`
-  (default 10, at most 100). On `/api/v3` it also takes `include`, a
-  comma-separated list of `workflows` and `members`; v2 ignores it.
+  (default 10, at most 100). From `2027-03-31` it also takes `include`, a
+  comma-separated list of `workflows` and `members`; `2022-03-01` ignores it.
 
-  Each route is in two versions (`LightningWeb.API.Version`), which share
-  these actions and differ only in the body they read and the view that
-  answers:
+  The versions (`LightningWeb.API.Version`) share these actions and differ
+  only in what they read:
 
-    * `/api` (v2): `PUT /api/projects/:id` takes a flat object of `name`,
+    * `2022-03-01`: `PUT /api/projects/:id` takes a flat object of `name`,
       which is required, `description`, `members` and `notify`, plus an
       optional `id` that must match the path, and points errors at those keys,
       such as `#/name`.
-    * `/api/v3`: `POST` and `PUT` take a resource document,
+    * `2027-03-31`: `POST` and `PUT` take a resource document,
       `{"data": {"type": "projects", "attributes": {...}}}`, with `notify` in
       the top-level `meta`, and point errors where the document sent the key,
-      such as `#/data/attributes/name`. Links name `/api/v3` URLs. `POST` is
-      v3's alone.
+      such as `#/data/attributes/name`. `POST` is new in this version, and an
+      earlier one gets 404.
 
   Either way, any key a route doesn't accept is a 422 `unknown_key` entry at
   that key.
@@ -53,9 +52,7 @@ defmodule LightningWeb.API.ProjectController do
 
   action_fallback FallbackController
 
-  # First, so every answer from this controller, refusals too, has the
-  # version's view.
-  plug Version, v3: LightningWeb.API.V3.ProjectJSON
+  plug Version, [since: ~D[2027-03-31]] when action == :create
 
   plug AuthorizeAction,
        {:project_users, :access_project}
@@ -85,10 +82,10 @@ defmodule LightningWeb.API.ProjectController do
   ## Parameters
 
   - `conn` - The Plug connection struct with the current resource assigned
-  - `params` - Map of query parameters for pagination, and on v3 `include`
+  - `params` - Map of query parameters for pagination, and `include`
 
   `LightningWeb.API.Filters.projects/1` reads the request as its version does.
-  v2 takes no `include`. On v3, `include` is a comma-separated list of
+  `2022-03-01` takes no `include`. From `2027-03-31`, `include` is a comma-separated list of
   `workflows` and `members`. Each one
   asked for puts that relationship on every project, as resource identifiers,
   and the records once each in the top-level `included`. A relationship not
@@ -106,7 +103,8 @@ defmodule LightningWeb.API.ProjectController do
 
       GET /api/projects
       GET /api/projects?page=2&page_size=50
-      GET /api/v3/projects?include=workflows,members
+      GET /api/projects?include=workflows,members
+      (with `Lightning-API-Version: 2027-03-31`)
   """
   @spec index(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def index(conn, params) do
@@ -159,7 +157,7 @@ defmodule LightningWeb.API.ProjectController do
 
   @doc """
   Creates a project the caller owns, as the dashboard does: any person may.
-  Only `/api/v3` routes to it.
+  New in `2027-03-31`.
 
   The body's attributes are `name`, as the person typed it, and
   `description`. `Lightning.Projects.create_own_project/2` holds what the
@@ -191,7 +189,7 @@ defmodule LightningWeb.API.ProjectController do
         {:ok, project} ->
           conn
           |> put_status(:created)
-          |> put_resp_header("location", ~p"/api/v3/projects/#{project}")
+          |> put_resp_header("location", ~p"/api/projects/#{project}")
           |> render_project(project)
 
         {:error, changeset} ->

@@ -1,9 +1,13 @@
-defmodule LightningWeb.API.V3.Workflows.WhoMayReachItTest do
+defmodule LightningWeb.API.Workflows.WhoMayReachItSince20270331Test do
   use LightningWeb.ConnCase, async: true
 
   import LightningWeb.API.ProblemHelpers
   import Lightning.Factories
   import Lightning.ServiceAccountHelpers
+
+  # Every request here is for the 2027-03-31 version.
+  setup %{conn: conn},
+    do: %{conn: put_req_header(conn, "lightning-api-version", "2027-03-31")}
 
   setup %{conn: conn} do
     conn = put_req_header(conn, "accept", "application/json")
@@ -50,7 +54,7 @@ defmodule LightningWeb.API.V3.Workflows.WhoMayReachItTest do
         response =
           caller
           |> get(
-            ~p"/api/v3/projects/#{context.project}/workflows?include=stats,last_work_order"
+            ~p"/api/projects/#{context.project}/workflows?include=stats,last_work_order"
           )
           |> json_response(200)
 
@@ -107,7 +111,7 @@ defmodule LightningWeb.API.V3.Workflows.WhoMayReachItTest do
 
       for {caller, pid, {status, code, entries}} <- rows do
         caller
-        |> get(~p"/api/v3/projects/#{pid}/workflows")
+        |> get(~p"/api/projects/#{pid}/workflows")
         |> assert_problem(status, code, entries)
       end
     end

@@ -134,17 +134,17 @@ defmodule LightningWeb.API.Filters do
   The projects list's filters, read as its API version reads them, or a
   changeset with an error on every bad parameter.
 
-  v3 reads `include`, a comma-separated list of `workflows` and `members`. v2
-  reads none, as it never has: `include` is ignored like any parameter it
-  doesn't read.
+  From `2027-03-31` it reads `include`, a comma-separated list of `workflows`
+  and `members`. `2022-03-01` reads none, as it never has: `include` is
+  ignored like any parameter it doesn't read.
   """
   @spec projects(Plug.Conn.t()) :: {:ok, map()} | {:error, Changeset.t()}
   def projects(%Plug.Conn{} = conn),
-    do: read_projects(Version.of(conn), conn.params)
+    do: read_projects(Version.since?(conn, ~D[2027-03-31]), conn.params)
 
-  defp read_projects(:v2, _params), do: {:ok, %{}}
+  defp read_projects(false, _params), do: {:ok, %{}}
 
-  defp read_projects(:v3, params) do
+  defp read_projects(true, params) do
     {%{}, %{include: {:array, :string}}}
     |> Changeset.cast(split_list(params, "include"), [:include])
     |> validate_include([:workflows, :members])
@@ -157,24 +157,24 @@ defmodule LightningWeb.API.Filters do
   its page links carry. This is the one place the list's versions differ in
   what they read.
 
-  v3 reads `page` and `page_size` as `page/1` does, and `include`, a
+  From `2027-03-31` it reads `page` and `page_size` as `page/1` does, and `include`, a
   comma-separated list of `triggers`, `jobs`, `edges`,
   `jobs.project_credential`, `jobs.keychain_credential`, `stats` and
   `last_work_order`; anything else in `include` is a changeset error. A
   `jobs.` path includes `jobs` too, as JSON:API has it, so each included
-  credential is named by a job. v2 reads nothing: every workflow, with its
+  credential is named by a job. `2022-03-01` reads nothing: every workflow, with its
   jobs, triggers and edges.
   """
   @spec workflows(Plug.Conn.t()) ::
           {:ok, %{page: keyword() | :all, include: [atom()], filters: map()}}
           | {:error, Changeset.t()}
   def workflows(%Plug.Conn{} = conn),
-    do: read_workflows(Version.of(conn), conn.params)
+    do: read_workflows(Version.since?(conn, ~D[2027-03-31]), conn.params)
 
-  defp read_workflows(:v2, _params),
+  defp read_workflows(false, _params),
     do: {:ok, %{page: :all, include: [:edges, :jobs, :triggers], filters: %{}}}
 
-  defp read_workflows(:v3, params) do
+  defp read_workflows(true, params) do
     with {:ok, filters} <-
            {%{}, %{include: {:array, :string}}}
            |> Changeset.cast(split_list(params, "include"), [:include])

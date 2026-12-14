@@ -1,4 +1,4 @@
-defmodule LightningWeb.API.V3.Me.ReadingTest do
+defmodule LightningWeb.API.Me.ReadingTest do
   use LightningWeb.ConnCase, async: true
 
   import LightningWeb.API.ProblemHelpers
@@ -8,6 +8,10 @@ defmodule LightningWeb.API.V3.Me.ReadingTest do
   import Lightning.ServiceAccountHelpers
 
   alias Lightning.ServiceAccount.AccessToken
+
+  # Every request here is for the 2027-03-31 version.
+  setup %{conn: conn},
+    do: %{conn: put_req_header(conn, "lightning-api-version", "2027-03-31")}
 
   setup %{conn: conn} do
     %{conn: put_req_header(conn, "accept", "application/json")}
@@ -25,12 +29,12 @@ defmodule LightningWeb.API.V3.Me.ReadingTest do
           mfa_enabled: true
         )
 
-      self = "#{LightningWeb.Endpoint.url()}/api/v3/me"
+      self = "#{LightningWeb.Endpoint.url()}/api/me"
 
       response =
         conn
         |> session_conn(user)
-        |> get(~p"/api/v3/me")
+        |> get(~p"/api/me")
         |> json_response(200)
 
       assert response == %{
@@ -72,7 +76,7 @@ defmodule LightningWeb.API.V3.Me.ReadingTest do
       response =
         conn
         |> assign_bearer(Lightning.Accounts.generate_api_token(user))
-        |> get(~p"/api/v3/me")
+        |> get(~p"/api/me")
         |> json_response(200)
 
       assert response["data"]["id"] == user.id
@@ -103,9 +107,9 @@ defmodule LightningWeb.API.V3.Me.ReadingTest do
 
       for caller <- [service_account, repo_connection],
           path <- [
-            ~p"/api/v3/me",
-            ~p"/api/v3/me/memberships",
-            ~p"/api/v3/me/tokens"
+            ~p"/api/me",
+            ~p"/api/me/memberships",
+            ~p"/api/me/tokens"
           ] do
         caller
         |> get(path)

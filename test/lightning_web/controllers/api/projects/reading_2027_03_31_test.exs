@@ -1,7 +1,11 @@
-defmodule LightningWeb.API.V3.Projects.ReadingTest do
+defmodule LightningWeb.API.Projects.ReadingSince20270331Test do
   use LightningWeb.ConnCase, async: true
 
   import Lightning.Factories
+
+  # Every request here is for the 2027-03-31 version.
+  setup %{conn: conn},
+    do: %{conn: put_req_header(conn, "lightning-api-version", "2027-03-31")}
 
   setup %{conn: conn} do
     {:ok, conn: put_req_header(conn, "accept", "application/json")}
@@ -10,7 +14,7 @@ defmodule LightningWeb.API.V3.Projects.ReadingTest do
   setup [:assign_bearer_for_api]
 
   describe "listing" do
-    test "answers as /api/projects does, includes and all, with every link under /api/v3",
+    test "answers with the include asked for, and every link under /api/projects",
          %{conn: conn, user: user} do
       project =
         insert(:project,
@@ -20,11 +24,11 @@ defmodule LightningWeb.API.V3.Projects.ReadingTest do
 
       [membership] = project.project_users
       url = LightningWeb.Endpoint.url()
-      page_url = "#{url}/api/v3/projects?include=members&page=1&page_size=10"
+      page_url = "#{url}/api/projects?include=members&page=1&page_size=10"
 
       response =
         conn
-        |> get(~p"/api/v3/projects?include=members")
+        |> get(~p"/api/projects?include=members")
         |> json_response(200)
 
       assert response == %{
@@ -51,7 +55,7 @@ defmodule LightningWeb.API.V3.Projects.ReadingTest do
                        ]
                      }
                    },
-                   "links" => %{"self" => "#{url}/api/v3/projects/#{project.id}"}
+                   "links" => %{"self" => "#{url}/api/projects/#{project.id}"}
                  }
                ],
                "included" => [
@@ -94,7 +98,7 @@ defmodule LightningWeb.API.V3.Projects.ReadingTest do
   end
 
   describe "listing with include=workflows" do
-    test "includes each workflow whole, as the v3 workflow list gives it, with only its project",
+    test "includes each workflow whole, as the paged workflow list gives it, with only its project",
          %{conn: conn, user: user} do
       project = insert(:project, project_users: [%{user: user, role: :owner}])
 
@@ -109,7 +113,7 @@ defmodule LightningWeb.API.V3.Projects.ReadingTest do
 
       response =
         conn
-        |> get(~p"/api/v3/projects?include=workflows")
+        |> get(~p"/api/projects?include=workflows")
         |> json_response(200)
 
       assert response["included"] == [
@@ -136,7 +140,7 @@ defmodule LightningWeb.API.V3.Projects.ReadingTest do
 
       assert response["included"] ==
                conn
-               |> get(~p"/api/v3/projects/#{project}/workflows")
+               |> get(~p"/api/projects/#{project}/workflows")
                |> json_response(200)
                |> Map.fetch!("data")
     end
@@ -181,7 +185,7 @@ defmodule LightningWeb.API.V3.Projects.ReadingTest do
       %{"data" => data} =
         conn
         |> assign_bearer(support)
-        |> get(~p"/api/v3/projects?include=members")
+        |> get(~p"/api/projects?include=members")
         |> json_response(200)
 
       assert Enum.map(data, & &1["id"]) == [own.id, supported.id]
@@ -200,12 +204,12 @@ defmodule LightningWeb.API.V3.Projects.ReadingTest do
       insert(:project, allow_support_access: true)
 
       assert %{"data" => []} =
-               conn |> get(~p"/api/v3/projects") |> json_response(200)
+               conn |> get(~p"/api/projects") |> json_response(200)
     end
   end
 
   describe "reading one" do
-    test "answers with the project and its members, linked under /api/v3 without the request's query",
+    test "answers with the project and its members, linked to the project without the request's query",
          %{conn: conn, user: user} do
       project =
         insert(:project,
@@ -214,11 +218,11 @@ defmodule LightningWeb.API.V3.Projects.ReadingTest do
           project_users: [%{user: user, role: :admin}]
         )
 
-      self_link = "#{LightningWeb.Endpoint.url()}/api/v3/projects/#{project.id}"
+      self_link = "#{LightningWeb.Endpoint.url()}/api/projects/#{project.id}"
 
       response =
         conn
-        |> get(~p"/api/v3/projects/#{project}?foo=bar")
+        |> get(~p"/api/projects/#{project}?foo=bar")
         |> json_response(200)
 
       assert response == %{

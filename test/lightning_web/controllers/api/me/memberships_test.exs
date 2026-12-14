@@ -1,4 +1,4 @@
-defmodule LightningWeb.API.V3.Me.MembershipsTest do
+defmodule LightningWeb.API.Me.MembershipsTest do
   use LightningWeb.ConnCase, async: true
 
   import LightningWeb.API.SessionHelpers
@@ -6,9 +6,13 @@ defmodule LightningWeb.API.V3.Me.MembershipsTest do
 
   alias Lightning.Policies.ProjectUsers
   alias Lightning.Scope
-  alias LightningWeb.API.V3.MeJSON
+  alias LightningWeb.API.MeJSON
 
   @roles [:owner, :admin, :editor, :viewer]
+
+  # Every request here is for the 2027-03-31 version.
+  setup %{conn: conn},
+    do: %{conn: put_req_header(conn, "lightning-api-version", "2027-03-31")}
 
   setup %{conn: conn} do
     user = insert(:user)
@@ -16,7 +20,7 @@ defmodule LightningWeb.API.V3.Me.MembershipsTest do
   end
 
   defp memberships(conn, query \\ %{}),
-    do: conn |> get(~p"/api/v3/me/memberships?#{query}") |> json_response(200)
+    do: conn |> get(~p"/api/me/memberships?#{query}") |> json_response(200)
 
   describe "listing" do
     test "answers the caller's membership with its role, abilities, project and user",
@@ -27,7 +31,7 @@ defmodule LightningWeb.API.V3.Me.MembershipsTest do
       [membership] = project.project_users
 
       page_url =
-        "#{LightningWeb.Endpoint.url()}/api/v3/me/memberships?page=1&page_size=10"
+        "#{LightningWeb.Endpoint.url()}/api/me/memberships?page=1&page_size=10"
 
       assert memberships(conn) == %{
                "data" => [
@@ -116,7 +120,7 @@ defmodule LightningWeb.API.V3.Me.MembershipsTest do
       assert first["meta"]["total_entries"] == 3
 
       assert first["links"]["next"] ==
-               "#{LightningWeb.Endpoint.url()}/api/v3/me/memberships?page=2&page_size=2"
+               "#{LightningWeb.Endpoint.url()}/api/me/memberships?page=2&page_size=2"
     end
 
     test "gives the same id for a membership as include=members on the projects list",
@@ -126,7 +130,7 @@ defmodule LightningWeb.API.V3.Me.MembershipsTest do
       [%{"id" => id}] = memberships(conn)["data"]
 
       %{"included" => included} =
-        conn |> get(~p"/api/v3/projects?include=members") |> json_response(200)
+        conn |> get(~p"/api/projects?include=members") |> json_response(200)
 
       assert [^id] =
                for(
@@ -135,7 +139,7 @@ defmodule LightningWeb.API.V3.Me.MembershipsTest do
                )
     end
 
-    test "lists memberships in exactly the projects /api/v3/projects lists", %{
+    test "lists memberships in exactly the projects /api/projects lists", %{
       conn: conn,
       user: user
     } do
@@ -154,7 +158,7 @@ defmodule LightningWeb.API.V3.Me.MembershipsTest do
       project_ids =
         for %{"id" => id} <-
               conn
-              |> get(~p"/api/v3/projects")
+              |> get(~p"/api/projects")
               |> json_response(200)
               |> Map.fetch!("data"),
             do: id
@@ -238,7 +242,7 @@ defmodule LightningWeb.API.V3.Me.MembershipsTest do
              }
     end
 
-    test "lists memberships in exactly the projects /api/v3/projects lists them in",
+    test "lists memberships in exactly the projects /api/projects lists them in",
          %{conn: conn, support: support} do
       live = insert(:project, name: "c", allow_support_access: true)
       insert(:project, name: "a", project_users: [%{user: support}])
@@ -254,7 +258,7 @@ defmodule LightningWeb.API.V3.Me.MembershipsTest do
       project_ids =
         for %{"id" => id} <-
               conn
-              |> get(~p"/api/v3/projects")
+              |> get(~p"/api/projects")
               |> json_response(200)
               |> Map.fetch!("data"),
             do: id
@@ -273,7 +277,10 @@ defmodule LightningWeb.API.V3.Me.MembershipsTest do
       insert(:project, allow_support_access: true)
 
       assert %{"data" => []} =
-               build_conn() |> session_conn(user) |> memberships()
+               build_conn()
+               |> put_req_header("lightning-api-version", "2027-03-31")
+               |> session_conn(user)
+               |> memberships()
     end
   end
 

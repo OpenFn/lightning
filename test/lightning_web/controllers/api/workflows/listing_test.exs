@@ -1,8 +1,12 @@
-defmodule LightningWeb.API.V3.Workflows.ListingTest do
+defmodule LightningWeb.API.Workflows.ListingTest do
   use LightningWeb.ConnCase, async: true
 
   import Lightning.Factories
   import Lightning.QueryCountHelpers
+
+  # Every request here is for the 2027-03-31 version.
+  setup %{conn: conn},
+    do: %{conn: put_req_header(conn, "lightning-api-version", "2027-03-31")}
 
   setup %{conn: conn} do
     {:ok, conn: put_req_header(conn, "accept", "application/json")}
@@ -48,7 +52,7 @@ defmodule LightningWeb.API.V3.Workflows.ListingTest do
       url = LightningWeb.Endpoint.url()
 
       page_url =
-        "#{url}/api/v3/projects/#{project.id}/workflows?include=triggers&page=1&page_size=10"
+        "#{url}/api/projects/#{project.id}/workflows?include=triggers&page=1&page_size=10"
 
       trigger = fn trigger ->
         %{
@@ -109,7 +113,7 @@ defmodule LightningWeb.API.V3.Workflows.ListingTest do
 
       elsewhere = insert(:simple_workflow)
 
-      conn = get(conn, ~p"/api/v3/projects/#{project}/workflows")
+      conn = get(conn, ~p"/api/projects/#{project}/workflows")
 
       assert json_response(conn, 200)["data"] == [record(bare)]
       refute conn.resp_body =~ deleted.id
@@ -141,7 +145,7 @@ defmodule LightningWeb.API.V3.Workflows.ListingTest do
         )
 
       link = fn page ->
-        "#{LightningWeb.Endpoint.url()}/api/v3/projects/#{project.id}/workflows?" <>
+        "#{LightningWeb.Endpoint.url()}/api/projects/#{project.id}/workflows?" <>
           "include=triggers%2Cjobs&page=#{page}&page_size=1"
       end
 
@@ -208,7 +212,7 @@ defmodule LightningWeb.API.V3.Workflows.ListingTest do
 
   defp list(conn, project, query \\ []) do
     conn
-    |> get(~p"/api/v3/projects/#{project}/workflows?#{query}")
+    |> get(~p"/api/projects/#{project}/workflows?#{query}")
     |> json_response(200)
   end
 

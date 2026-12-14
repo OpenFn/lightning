@@ -1,4 +1,4 @@
-defmodule LightningWeb.API.V3.MeJSON do
+defmodule LightningWeb.API.MeJSON do
   @moduledoc """
   The signed-in person's own documents. Their user is the `users` resource
   every response shows, with what only they may see of themselves added: their
@@ -16,8 +16,8 @@ defmodule LightningWeb.API.V3.MeJSON do
   alias Lightning.Accounts.UserToken
   alias Lightning.Policies.ProjectUsers
   alias Lightning.Tokens
+  alias LightningWeb.API.ProjectJSON
   alias LightningWeb.API.UserJSON
-  alias LightningWeb.API.V3.ProjectJSON
 
   # Each membership's `abilities`: the name the API sends, and the
   # `Lightning.Policies.ProjectUsers` action that answers it. The names are API
@@ -38,7 +38,7 @@ defmodule LightningWeb.API.V3.MeJSON do
   def abilities, do: @abilities
 
   def render("show.json", %{user: user, conn: conn}) do
-    self = url(conn, ~p"/api/v3/me")
+    self = url(conn, ~p"/api/me")
 
     own =
       user

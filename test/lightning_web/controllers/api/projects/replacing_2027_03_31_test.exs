@@ -1,4 +1,4 @@
-defmodule LightningWeb.API.V3.Projects.ReplacingTest do
+defmodule LightningWeb.API.Projects.ReplacingSince20270331Test do
   use LightningWeb.ConnCase, async: true
 
   import LightningWeb.API.ProblemHelpers
@@ -7,6 +7,10 @@ defmodule LightningWeb.API.V3.Projects.ReplacingTest do
   import Lightning.Factories
   import Ecto.Query
   import Lightning.ServiceAccountHelpers
+
+  # Every request here is for the 2027-03-31 version.
+  setup %{conn: conn},
+    do: %{conn: put_req_header(conn, "lightning-api-version", "2027-03-31")}
 
   setup %{conn: conn} do
     {:ok, conn: put_req_header(conn, "accept", "application/json")}
@@ -30,7 +34,7 @@ defmodule LightningWeb.API.V3.Projects.ReplacingTest do
         conn
         |> put_req_header("content-type", "application/json")
         |> put(
-          ~p"/api/v3/projects/#{id}?foo=bar",
+          ~p"/api/projects/#{id}?foo=bar",
           Jason.encode!(
             document(
               %{
@@ -44,7 +48,7 @@ defmodule LightningWeb.API.V3.Projects.ReplacingTest do
         )
 
       response = json_response(conn, 201)
-      self_link = "#{LightningWeb.Endpoint.url()}/api/v3/projects/#{id}"
+      self_link = "#{LightningWeb.Endpoint.url()}/api/projects/#{id}"
 
       # The URL it was put to already names it.
       assert get_resp_header(conn, "location") == []
@@ -91,7 +95,7 @@ defmodule LightningWeb.API.V3.Projects.ReplacingTest do
       Oban.Testing.with_testing_mode(:manual, fn ->
         quiet_id = Ecto.UUID.generate()
 
-        put_v3_project(
+        put_project_attributes(
           conn,
           quiet_id,
           %{"name" => "quiet", "members" => four_members()},
@@ -101,7 +105,7 @@ defmodule LightningWeb.API.V3.Projects.ReplacingTest do
 
         assert all_enqueued(worker: Lightning.Accounts.UserNotifier) == []
 
-        put_v3_project(conn, Ecto.UUID.generate(), %{
+        put_project_attributes(conn, Ecto.UUID.generate(), %{
           "name" => "loud",
           "members" => four_members()
         })
@@ -117,7 +121,7 @@ defmodule LightningWeb.API.V3.Projects.ReplacingTest do
       id = Ecto.UUID.generate()
 
       conn =
-        put_v3_project(conn, id, %{
+        put_project_attributes(conn, id, %{
           "name" => "acme",
           "members" => [
             %{"email" => "Mixed.CASE@example.com", "role" => "owner"}
@@ -141,7 +145,7 @@ defmodule LightningWeb.API.V3.Projects.ReplacingTest do
       delete_project_mid_save(project.id)
 
       conn
-      |> put_v3_project(project.id, %{
+      |> put_project_attributes(project.id, %{
         "name" => "after",
         "members" => [%{"email" => owner.email, "role" => "owner"}]
       })
@@ -163,7 +167,7 @@ defmodule LightningWeb.API.V3.Projects.ReplacingTest do
         )
 
       conn =
-        put_v3_project(conn, project.id, %{
+        put_project_attributes(conn, project.id, %{
           "name" => "after",
           "description" => "new",
           "members" => [%{"email" => insert(:user).email, "role" => "owner"}]
@@ -195,7 +199,10 @@ defmodule LightningWeb.API.V3.Projects.ReplacingTest do
       id = Ecto.UUID.generate()
 
       conn =
-        put_v3_project(conn, id, %{"name" => "acme", "members" => four_members()})
+        put_project_attributes(conn, id, %{
+          "name" => "acme",
+          "members" => four_members()
+        })
 
       assert %{"id" => ^id} = json_response(conn, 201)["data"]
     end
