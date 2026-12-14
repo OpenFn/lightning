@@ -26,6 +26,7 @@ defmodule Lightning.Credentials do
   alias Lightning.Credentials.SensitiveValues
   alias Lightning.Policies.Permissions
   alias Lightning.Projects.Project
+  alias Lightning.Projects.ProjectCredential
   alias Lightning.Repo
   alias Lightning.Scope
   alias Lightning.Tokens.CredentialTransferToken
@@ -126,19 +127,20 @@ defmodule Lightning.Credentials do
 
   @doc """
   A page of the credentials linked to `project`, or of those the scope's user
-  owns, ordered by name. Each carries all its links and projects.
+  owns, ordered by name. Each carries its OAuth client and nothing else: no
+  bodies, links or projects. `preload_visible/3` loads its links.
   """
   @spec paginate_credentials_for(Project.t() | Scope.t(), keyword()) ::
           Scrivener.Page.t()
   def paginate_credentials_for(%Project{} = project, page) do
     project
-    |> project_credentials_query()
+    |> linked_to_project_query()
+    |> preload(:oauth_client)
     |> paginate_by_name(page)
   end
 
   def paginate_credentials_for(%Scope{actor: %User{id: user_id}}, page) do
-    user_id
-    |> list_credentials_query()
+    from(c in Credential, where: c.user_id == ^user_id, preload: :oauth_client)
     |> paginate_by_name(page)
   end
 
@@ -154,9 +156,7 @@ defmodule Lightning.Credentials do
   # index), so the join gives one row per credential without grouping. Grouping
   # would break the page count.
   defp project_credentials_query(project) do
-    from c in Credential,
-      join: pc in assoc(c, :project_credentials),
-      on: pc.project_id == ^project.id,
+    from c in linked_to_project_query(project),
       preload: [
         :user,
         :project_credentials,
@@ -164,6 +164,12 @@ defmodule Lightning.Credentials do
         :credential_bodies,
         :oauth_client
       ]
+  end
+
+  defp linked_to_project_query(project) do
+    from c in Credential,
+      join: pc in assoc(c, :project_credentials),
+      on: pc.project_id == ^project.id
   end
 
   @doc """
@@ -192,12 +198,95 @@ defmodule Lightning.Credentials do
     do: Repo.preload(credential, :project_credentials)
 
   @doc """
-  Loads the credential's project links and the projects they name, fresh
-  even when either was loaded before.
+  Loads on each of `credentials` its OAuth client, and what `include` names,
+  keeping only what `scope` may see. Each name costs the same number of
+  queries for any number of credentials.
+
+  `:project_credentials` loads, fresh even when they were loaded before, the
+  credential's links to projects whose credentials `scope` may list, oldest
+  first, and as its `projects` the projects of those links that `scope` may
+  access. A link the caller may not see is left out, since a credential can be
+  linked to projects its owner has left or the caller was never in. Without
+  it, both stay as they were, which may be not loaded.
   """
-  @spec preload_links_and_projects(Credential.t()) :: Credential.t()
-  def preload_links_and_projects(%Credential{} = credential),
-    do: Repo.preload(credential, [:project_credentials, :projects], force: true)
+  @spec preload_visible([Credential.t()], Scope.t(), [:project_credentials]) ::
+          [Credential.t()]
+  def preload_visible(credentials, %Scope{} = scope, include) do
+    credentials = Repo.preload(credentials, :oauth_client)
+
+    if :project_credentials in include,
+      do: preload_visible_links(credentials, scope),
+      else: credentials
+  end
+
+  defp preload_visible_links(credentials, scope) do
+    credentials =
+      Repo.preload(
+        credentials,
+        [
+          project_credentials:
+            from(pc in ProjectCredential, order_by: [pc.inserted_at, pc.id])
+        ],
+        force: true
+      )
+
+    scopes =
+      Scope.fetch_all(
+        scope,
+        credentials
+        |> Enum.flat_map(& &1.project_credentials)
+        |> Enum.map(& &1.project_id)
+        |> Enum.uniq()
+      )
+
+    Enum.map(credentials, fn credential ->
+      links =
+        Enum.filter(
+          credential.project_credentials,
+          &permitted_in?(scopes[&1.project_id], :list_project_credentials)
+        )
+
+      %{
+        credential
+        | project_credentials: links,
+          projects:
+            for(
+              %{project_id: id} <- links,
+              permitted_in?(scopes[id], :access_project),
+              do: scopes[id].project
+            )
+      }
+    end)
+  end
+
+  defp permitted_in?(nil, _action), do: false
+
+  defp permitted_in?(project_scope, action),
+    do:
+      Permissions.permit(
+        :project_users,
+        action,
+        project_scope,
+        project_scope.project
+      ) == :ok
+
+  @doc """
+  The names of each credential's environments, by credential id, A to Z. A
+  credential with no body has none. Only the name column is read, so no body is
+  loaded or decrypted.
+  """
+  @spec environment_names([Credential.t()]) :: %{Ecto.UUID.t() => [String.t()]}
+  def environment_names(credentials) do
+    ids = Enum.map(credentials, & &1.id)
+
+    from(b in CredentialBody,
+      where: b.credential_id in ^ids,
+      order_by: [b.credential_id, b.name],
+      select: {b.credential_id, b.name}
+    )
+    |> Repo.all()
+    |> Enum.group_by(&elem(&1, 0), &elem(&1, 1))
+  end
 
   @doc """
   Gets a credential body for a specific environment.

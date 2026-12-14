@@ -1,0 +1,74 @@
+defmodule LightningWeb.API.V3.Credentials.ReadingTest do
+  use LightningWeb.ConnCase, async: true
+
+  import Lightning.Factories
+  import LightningWeb.API.ProblemHelpers
+  import LightningWeb.ApiV3CredentialsHelpers
+
+  setup %{conn: conn} do
+    {:ok, conn: put_req_header(conn, "accept", "application/json")}
+  end
+
+  setup [:assign_bearer_for_api]
+
+  describe "reading" do
+    test "answers the credential with the names of its environments and its OAuth client, linked to itself",
+         %{conn: conn, user: user} do
+      project = insert(:project, project_users: [%{user: user, role: :owner}])
+      {_raw, oauth} = credentials_with_secrets(user, project)
+      oauth |> with_body(%{name: "staging", body: %{"access_token" => "x"}})
+
+      response =
+        conn |> get(~p"/api/v3/credentials/#{oauth}") |> json_response(200)
+
+      assert response == %{
+               "data" => credential_record(oauth, ["main", "staging"]),
+               "included" => [],
+               "links" => %{
+                 "self" =>
+                   "#{LightningWeb.Endpoint.url()}/api/v3/credentials/#{oauth.id}"
+               }
+             }
+    end
+
+    test "never answers a secret value, an OAuth token or a client secret",
+         %{conn: conn, user: user} do
+      project = insert(:project, project_users: [%{user: user, role: :owner}])
+      {raw, oauth} = credentials_with_secrets(user, project)
+
+      for credential <- [raw, oauth] do
+        conn =
+          get(
+            conn,
+            ~p"/api/v3/credentials/#{credential}?include=project_credentials"
+          )
+
+        assert %{"data" => %{"id" => id}} = json_response(conn, 200)
+        assert id == credential.id
+
+        for secret <- secrets(),
+            do: refute(conn.resp_body =~ secret, "#{secret} was rendered")
+      end
+    end
+
+    test "refuses an include the route doesn't offer to a caller who may read it, and only then",
+         %{conn: conn, user: user} do
+      mine = insert(:credential, user: user)
+      not_mine = insert(:credential)
+
+      conn
+      |> get(~p"/api/v3/credentials/#{mine}?include=projects")
+      |> assert_problem(400, :invalid_parameter, [
+        %{
+          "parameter" => "include",
+          "code" => "invalid_include",
+          "detail" => "can't include projects; use project_credentials"
+        }
+      ])
+
+      conn
+      |> get(~p"/api/v3/credentials/#{not_mine}?include=projects")
+      |> assert_problem(403, :forbidden, [])
+    end
+  end
+end

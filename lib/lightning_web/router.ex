@@ -217,6 +217,10 @@ defmodule LightningWeb.Router do
     put "/projects/:id", API.ProjectController, :update
 
     get "/projects/:project_id/workflows", API.WorkflowsController, :index
+    get "/projects/:project_id/credentials", API.CredentialController, :index
+
+    get "/credentials", API.CredentialController, :index
+    get "/credentials/:id", API.CredentialController, :show
 
     get "/me", API.MeController, :show
     get "/me/memberships", API.MeController, :memberships

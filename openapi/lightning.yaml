@@ -23,6 +23,10 @@ tags:
     description: The workflows in a project.
   - name: me
     description: The signed-in person, and what they may do in each project.
+  - name: credentials
+    description: >
+      Credentials, without their bodies, tokens or owner: the caller's own, and
+      those linked to a project.
 
 paths:
   /api/v3/projects:
@@ -484,6 +488,220 @@ paths:
         default:
           $ref: '#/components/responses/Unexpected'
 
+  /api/v3/credentials:
+    get:
+      tags: [credentials]
+      operationId: listMyCredentialsV3
+      summary: List the caller's own credentials
+      description: >
+        A page of the credentials the caller owns, by name A to Z. Only a person
+        owns credentials, so the service account is refused; it lists a
+        project's credentials instead. Each credential carries the names of its
+        environments, never their values.
+      parameters:
+        - $ref: '#/components/parameters/CredentialsInclude'
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: A page of credentials.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CredentialList'
+        '400':
+          description: >
+            invalid_parameter with an invalid_include entry at parameter include
+            for an include the route doesn't offer; invalid_request for a
+            malformed Authorization header.
+          headers:
+            WWW-Authenticate:
+              description: Sent with invalid_request only.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          description: >
+            insufficient_scope for a token without credentials:write; forbidden
+            for the service account and a repo connection, which own no
+            credentials.
+          headers:
+            WWW-Authenticate:
+              description: Sent with insufficient_scope only.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '406':
+          $ref: '#/components/responses/NotAcceptable'
+        default:
+          $ref: '#/components/responses/Unexpected'
+
+  /api/v3/projects/{project_id}/credentials:
+    get:
+      tags: [credentials]
+      operationId: listProjectCredentialsV3
+      summary: List a project's credentials
+      description: >
+        A page of the credentials linked to the project, whoever owns them, by
+        name A to Z, to any member of the project, support staff where the
+        project allows support access, and the service account. Each credential
+        carries the names of its environments, never their values.
+      parameters:
+        - name: project_id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - $ref: '#/components/parameters/CredentialsInclude'
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+      responses:
+        '200':
+          description: A page of credentials.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CredentialList'
+        '400':
+          description: >
+            invalid_parameter, with an entry at path project_id, when the id
+            isn't a UUID and the caller may learn which projects exist;
+            invalid_parameter with an invalid_include entry at parameter include
+            for an include the route doesn't offer; invalid_request for a
+            malformed Authorization header.
+          headers:
+            WWW-Authenticate:
+              description: Sent with invalid_request only.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          description: >
+            insufficient_scope for a token without credentials:write; forbidden
+            for a caller who isn't a member of the project, or hasn't met the
+            MFA it requires, whether or not it exists.
+          headers:
+            WWW-Authenticate:
+              description: Sent with insufficient_scope only.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          $ref: '#/components/responses/ProjectNotFound'
+        '406':
+          $ref: '#/components/responses/NotAcceptable'
+        '409':
+          $ref: '#/components/responses/ScheduledForDeletion'
+        default:
+          $ref: '#/components/responses/Unexpected'
+
+  /api/v3/credentials/{id}:
+    get:
+      tags: [credentials]
+      operationId: getCredentialV3
+      summary: Read a credential
+      description: >
+        The credential, with the names of its environments and never their
+        values, to its owner, to a caller who may list the credentials of a
+        project it is linked to, and to the service account.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - $ref: '#/components/parameters/CredentialsInclude'
+      responses:
+        '200':
+          description: The credential.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CredentialDocument'
+        '400':
+          description: >
+            invalid_parameter, with an entry at path id, when the id isn't a
+            UUID and the caller is the service account; invalid_parameter with
+            an invalid_include entry at parameter include for an include the
+            route doesn't offer, to a caller who may read the credential;
+            invalid_request for a malformed Authorization header.
+          headers:
+            WWW-Authenticate:
+              description: Sent with invalid_request only.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          description: >
+            insufficient_scope for a token without credentials:write; forbidden
+            for a caller who may not read the credential, whether or not it
+            exists, and for anyone but the service account when no credential
+            has the id or it isn't a UUID.
+          headers:
+            WWW-Authenticate:
+              description: Sent with insufficient_scope only.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '404':
+          description: >
+            not_found, only to the service account, for an id no credential has.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        '406':
+          $ref: '#/components/responses/NotAcceptable'
+        default:
+          $ref: '#/components/responses/Unexpected'
+
 components:
   parameters:
     Page:
@@ -514,6 +732,23 @@ components:
       schema:
         type: string
         format: uuid
+    CredentialsInclude:
+      name: include
+      in: query
+      description: >
+        The related records to include, comma-separated. project_credentials
+        brings each credential's project-credentials links and the projects they
+        point at: only links to projects whose credentials the caller may list,
+        and only projects the caller may open. Any other value refuses the whole
+        request.
+      style: form
+      explode: false
+      schema:
+        type: array
+        items:
+          type: string
+          enum: [project_credentials]
+      example: [project_credentials]
     ProjectsInclude:
       name: include
       in: query
@@ -1818,8 +2053,9 @@ components:
     ProjectCredential:
       type: object
       description: >
-        A credential's place in the project, which a job names. Its credential
-        comes in included with it.
+        A credential's link to a project, which a job names. On the workflow
+        list its credential comes in included with it, and on the credentials
+        routes its project, when the caller may open it.
       additionalProperties: false
       required: [type, id, attributes, relationships]
       properties:
@@ -1922,11 +2158,53 @@ components:
                   allOf:
                     - $ref: '#/components/schemas/CredentialIdentifier'
 
+    CredentialList:
+      type: object
+      additionalProperties: false
+      required: [data, included, links, meta]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/Credential'
+        included:
+          type: array
+          description: >
+            The records the credentials' relationships name, each once. Empty
+            without include.
+          items:
+            oneOf:
+              - $ref: '#/components/schemas/ProjectCredential'
+              - $ref: '#/components/schemas/Project'
+        links:
+          $ref: '#/components/schemas/PageLinks'
+        meta:
+          $ref: '#/components/schemas/PageMeta'
+
+    CredentialDocument:
+      type: object
+      additionalProperties: false
+      required: [data, included, links]
+      properties:
+        data:
+          $ref: '#/components/schemas/Credential'
+        included:
+          type: array
+          description: >
+            The records the credential's relationships name. Empty without
+            include.
+          items:
+            oneOf:
+              - $ref: '#/components/schemas/ProjectCredential'
+              - $ref: '#/components/schemas/Project'
+        links:
+          $ref: '#/components/schemas/SelfLink'
+
     Credential:
       type: object
       description: >
-        What the workflow editor shows of a credential. Never its body, tokens
-        or owner.
+        What the workflow editor shows of a credential, in every response that
+        has one. Never its body, tokens or owner.
       additionalProperties: false
       required: [type, id, attributes]
       properties:
@@ -1959,12 +2237,37 @@ components:
               type: string
               nullable: true
               description: The OAuth client an OAuth credential uses.
+            environments:
+              type: array
+              description: >
+                Only on the credentials routes. The names of the environments
+                the credential holds a body for, A to Z, never their values.
+              items:
+                type: string
+              example: [main, staging]
             inserted_at:
               type: string
               format: date-time
             updated_at:
               type: string
               format: date-time
+        relationships:
+          type: object
+          additionalProperties: false
+          description: >
+            Only on the credentials routes, and only the relationships named in
+            include; one not named is absent. One named and empty is {"data":
+            []}.
+          properties:
+            project_credentials:
+              type: object
+              additionalProperties: false
+              required: [data]
+              properties:
+                data:
+                  type: array
+                  items:
+                    $ref: '#/components/schemas/ProjectCredentialIdentifier'
 
     SelfLink:
       type: object

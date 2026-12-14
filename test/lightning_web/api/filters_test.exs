@@ -196,6 +196,58 @@ defmodule LightningWeb.API.FiltersTest do
     end
   end
 
+  describe "credentials/1 and credential/1" do
+    test "v2 always includes the links and reads page and page_size, whatever include says" do
+      for include <- ["owner", %{"a" => "b"}] do
+        conn = %Plug.Conn{
+          params: %{"include" => include, "page" => "2", "page_size" => "5"}
+        }
+
+        assert Filters.credentials(conn) ==
+                 {:ok,
+                  %{
+                    page: [page: 2, page_size: 5],
+                    include: [:project_credentials],
+                    filters: %{}
+                  }}
+
+        assert Filters.credential(conn) ==
+                 {:ok, %{include: [:project_credentials]}}
+      end
+    end
+
+    test "v3 includes only what include names, and page links carry it" do
+      for {params, include, filters} <- [
+            {%{}, [], %{}},
+            {%{"include" => ""}, [], %{}},
+            {%{"include" => "project_credentials,project_credentials"},
+             [:project_credentials], %{include: [:project_credentials]}}
+          ] do
+        assert Filters.credentials(v3(params)) ==
+                 {:ok, %{page: [], include: include, filters: filters}},
+               inspect(params)
+
+        assert Filters.credential(v3(params)) == {:ok, %{include: include}},
+               inspect(params)
+      end
+    end
+
+    test "v3 refuses an include it doesn't offer" do
+      for read <- [&Filters.credentials/1, &Filters.credential/1] do
+        assert {:error, changeset} =
+                 read.(v3(%{"include" => "project_credentials,projects"}))
+
+        assert Errors.parameters(changeset).errors == [
+                 %{
+                   parameter: "include",
+                   code: :invalid_include,
+                   detail: "can't include projects; use project_credentials"
+                 }
+               ]
+      end
+    end
+  end
+
   describe "page/1" do
     test "gives Repo.paginate/2 the page it would read from the request itself" do
       for params <- [

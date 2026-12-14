@@ -1465,21 +1465,95 @@ defmodule Lightning.CredentialsTest do
     end
   end
 
-  describe "preload_links_and_projects/1" do
-    test "loads the credential's project links and the projects they name" do
-      project = insert(:project, name: "linked")
+  describe "preload_visible/3" do
+    test "with project_credentials, loads the links and projects the scope may see, oldest first, and the OAuth client" do
+      user = insert(:user)
+      first = insert(:project, project_users: [%{user: user, role: :viewer}])
+      second = insert(:project, project_users: [%{user: user, role: :owner}])
+
+      short_of_mfa =
+        insert(:project,
+          requires_mfa: true,
+          project_users: [%{user: user, role: :owner}]
+        )
 
       credential =
-        insert(:credential, project_credentials: [%{project: project}])
+        insert(:credential, oauth_client: build(:oauth_client, name: "client"))
 
-      loaded =
-        credential.id
-        |> Credentials.get_credential()
-        |> Credentials.preload_links_and_projects()
+      for {project, seconds} <- [
+            {second, 2},
+            {insert(:project), 3},
+            {first, 1},
+            {short_of_mfa, 4}
+          ] do
+        insert(:project_credential,
+          credential: credential,
+          project: project,
+          inserted_at: DateTime.add(~U[2026-01-01 00:00:00Z], seconds)
+        )
+      end
 
-      assert [%{project_id: project_id}] = loaded.project_credentials
-      assert project_id == project.id
-      assert [%{name: "linked"}] = loaded.projects
+      [loaded] =
+        Credentials.preload_visible(
+          [Credentials.get_credential(credential.id)],
+          Lightning.Scope.new(user),
+          [:project_credentials]
+        )
+
+      assert Enum.map(loaded.project_credentials, & &1.project_id) ==
+               [first.id, second.id]
+
+      assert Enum.map(loaded.projects, & &1.id) == [first.id, second.id]
+      assert loaded.oauth_client.name == "client"
+    end
+
+    test "without include, loads only the OAuth client" do
+      credential =
+        insert(:credential,
+          oauth_client: build(:oauth_client, name: "client"),
+          project_credentials: [%{project: insert(:project)}]
+        )
+
+      [loaded] =
+        Credentials.preload_visible(
+          [Credentials.get_credential(credential.id)],
+          Lightning.Scope.new(insert(:user)),
+          []
+        )
+
+      assert loaded.oauth_client.name == "client"
+      refute Ecto.assoc_loaded?(loaded.project_credentials)
+      refute Ecto.assoc_loaded?(loaded.projects)
+    end
+  end
+
+  describe "environment_names/1" do
+    test "answers each credential's environment names A to Z, and nothing for one without a body" do
+      credential =
+        insert(:credential)
+        |> with_body(%{name: "staging"})
+        |> with_body(%{name: "main"})
+
+      other = insert(:credential) |> with_body(%{name: "production"})
+      bare = insert(:credential)
+
+      assert Credentials.environment_names([credential, other, bare]) == %{
+               credential.id => ["main", "staging"],
+               other.id => ["production"]
+             }
+    end
+
+    test "reads no body, so a body that can't be decrypted doesn't matter" do
+      credential = insert(:credential) |> with_body(%{name: "main"})
+
+      Repo.query!(
+        "UPDATE credential_bodies SET body = 'not ciphertext'::bytea WHERE credential_id = $1",
+        [Ecto.UUID.dump!(credential.id)]
+      )
+
+      assert Credentials.environment_names([credential]) == %{
+               credential.id => ["main"]
+             }
     end
   end
 

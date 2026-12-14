@@ -23,6 +23,8 @@ defmodule LightningWeb.API.CredentialJSON do
     }
   end
 
+  def show(assigns), do: create(assigns)
+
   # Renders every link and project the credential carries. The controller
   # prunes both to what the caller may see, so another tenant's project ids,
   # names and descriptions never reach this module.

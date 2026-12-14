@@ -30,6 +30,8 @@ defmodule LightningWeb.API.V3.WorkflowJSON do
   """
   import LightningWeb.API.Helpers
 
+  alias LightningWeb.API.V3.CredentialJSON
+
   # Included through the workflow's jobs; the workflow has no relationship of
   # these names.
   @nested [:"jobs.project_credential", :"jobs.keychain_credential"]
@@ -198,15 +200,7 @@ defmodule LightningWeb.API.V3.WorkflowJSON do
   # project brings memberships and their users.
   defp project_credential(project_credential),
     do: [
-      %{
-        type: "project-credentials",
-        id: project_credential.id,
-        attributes: Map.take(project_credential, [:inserted_at, :updated_at]),
-        relationships: %{
-          project: to_one("projects", project_credential.project_id),
-          credential: to_one("credentials", project_credential.credential_id)
-        }
-      },
+      CredentialJSON.project_credential(project_credential),
       credential(project_credential.credential)
     ]
 
@@ -231,24 +225,8 @@ defmodule LightningWeb.API.V3.WorkflowJSON do
       credential(keychain_credential.default_credential)
     ]
 
-  # What the workflow editor's job panel shows of a credential; never its
-  # bodies, tokens or owner.
   defp credential(nil), do: nil
-
-  defp credential(credential),
-    do: %{
-      type: "credentials",
-      id: credential.id,
-      attributes: %{
-        name: credential.name,
-        schema: credential.schema,
-        external_id: credential.external_id,
-        oauth_client_name:
-          credential.oauth_client && credential.oauth_client.name,
-        inserted_at: credential.inserted_at,
-        updated_at: credential.updated_at
-      }
-    }
+  defp credential(credential), do: CredentialJSON.credential(credential)
 
   defp to_one(_type, nil), do: relationship(nil)
   defp to_one(type, id), do: relationship(%{type: type, id: id})

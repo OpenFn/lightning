@@ -42,6 +42,13 @@ defmodule LightningWeb.API.V3.ProjectJSON do
   def render("show.json", %{conn: conn, project: project} = assigns),
     do: ProjectJSON.show(assigns, &project_url/2, project_url(conn, project))
 
+  @doc """
+  A `projects` resource object at its `/api/v3` URL, as another view includes
+  a project, such as `LightningWeb.API.V3.CredentialJSON`.
+  """
+  def project(conn, project),
+    do: ProjectJSON.resource(project, project_url(conn, project))
+
   defp project_url(conn, project), do: url(conn, ~p"/api/v3/projects/#{project}")
 
   defp related(%{workflows: workflows}, :workflows) when is_list(workflows),

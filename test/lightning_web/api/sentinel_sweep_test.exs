@@ -360,7 +360,9 @@ defmodule LightningWeb.API.SentinelSweepTest do
   # every one, so a person hears 403 for any id there. A `PUT` may create, so a
   # malformed id there stays 400.
   defp unseen_credential?(%{verb: verb, path: path}),
-    do: path == "/api/credentials/:id" and verb in [:get, :delete]
+    do:
+      path in ["/api/credentials/:id", "/api/v3/credentials/:id"] and
+        verb in [:get, :delete]
 
   # Provisioning takes the project to replace from an `id` in the query, which
   # the sweep plants, so its path has no real id to find either.

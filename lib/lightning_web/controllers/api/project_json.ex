@@ -54,7 +54,11 @@ defmodule LightningWeb.API.ProjectJSON do
     Enum.map(project.project_users, &%{email: &1.user.email, role: &1.role})
   end
 
-  defp resource(project, url) do
+  @doc """
+  A `projects` resource object linked to by `url`, the one shape every
+  response gives a project, with no relationships.
+  """
+  def resource(project, url) do
     %{
       type: "projects",
       relationships: %{},

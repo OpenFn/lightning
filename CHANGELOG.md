@@ -54,6 +54,13 @@ and this project adheres to
   does: any person may, the service account may not. It takes the name as typed
   and stores its URL-safe form, and answers 201 with a `Location` header.
   [#5292](https://github.com/OpenFn/lightning/pull/5292)
+- `GET /api/v3/credentials` pages through the caller's own credentials,
+  `GET /api/v3/projects/:project_id/credentials` through those linked to a
+  project, for any member and the service account, and
+  `GET /api/v3/credentials/:id` reads one. Each credential carries the names of
+  its environments, never a body, token or client secret. They take
+  `include=project_credentials`, which brings the credential's links and the
+  projects they point at, only those the caller may see.
 - `GET /api/v3/projects/:project_id/workflows` pages through a project's
   workflows for any member, viewers included, and the service account. It lists
   them by name and carries every field v2's list does. It takes

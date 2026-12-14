@@ -199,6 +199,67 @@ defmodule LightningWeb.API.Filters do
     end
   end
 
+  @doc """
+  A credential list request, read as its API version reads it: the page to
+  load, the records to include with each credential, and the filters its page
+  links carry.
+
+  v3 reads `page` and `page_size` as `page/1` does, and `include`, which may
+  name `project_credentials`; anything else in `include` is a changeset error.
+  v2 reads `page` and `page_size`, and always includes each credential's
+  project links, as it always has.
+  """
+  @spec credentials(Plug.Conn.t()) ::
+          {:ok,
+           %{
+             page: keyword(),
+             include: [:project_credentials],
+             filters: map()
+           }}
+          | {:error, Changeset.t()}
+  def credentials(%Plug.Conn{} = conn),
+    do: read_credentials(Version.of(conn), conn.params)
+
+  defp read_credentials(:v2, params),
+    do:
+      {:ok, %{page: page(params), include: [:project_credentials], filters: %{}}}
+
+  defp read_credentials(:v3, params) do
+    with {:ok, filters} <- credential_include(params) do
+      {:ok,
+       %{
+         page: page(params),
+         include: Map.get(filters, :include, []),
+         filters: filters
+       }}
+    end
+  end
+
+  @doc """
+  A single credential's request, read as its API version reads it: the records
+  to include with the credential. v3 reads `include` as `credentials/1` does;
+  v2 always includes the credential's project links.
+  """
+  @spec credential(Plug.Conn.t()) ::
+          {:ok, %{include: [:project_credentials]}} | {:error, Changeset.t()}
+  def credential(%Plug.Conn{} = conn),
+    do: read_credential(Version.of(conn), conn.params)
+
+  defp read_credential(:v2, _params),
+    do: {:ok, %{include: [:project_credentials]}}
+
+  defp read_credential(:v3, params) do
+    with {:ok, filters} <- credential_include(params),
+         do: {:ok, %{include: Map.get(filters, :include, [])}}
+  end
+
+  defp credential_include(params) do
+    {%{}, %{include: {:array, :string}}}
+    |> Changeset.cast(split_list(params, "include"), [:include])
+    |> validate_include([:project_credentials])
+    |> Changeset.apply_action(:validate)
+  end
+
   defp with_jobs(include) do
     if :jobs not in include and
          Enum.any?(include, &String.starts_with?(Atom.to_string(&1), "jobs.")),

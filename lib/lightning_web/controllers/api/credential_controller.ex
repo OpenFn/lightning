@@ -34,9 +34,14 @@ defmodule LightningWeb.API.CredentialController do
   alias LightningWeb.API.Filters
   alias LightningWeb.API.Request
   alias LightningWeb.API.Target
+  alias LightningWeb.API.Version
   alias LightningWeb.Plugs.AuthorizeAction
 
   action_fallback FallbackController
+
+  # First, so every answer from this controller, refusals too, has the
+  # version's view.
+  plug Version, v3: LightningWeb.API.V3.CredentialJSON
 
   # Both index routes need the `credentials:write` grant, and that is all this
   # plug checks.
@@ -70,8 +75,10 @@ defmodule LightningWeb.API.CredentialController do
 
   With `project_id`, lists a page of the credentials linked to that project,
   whoever owns them. A project the caller may not see answers 403 `forbidden`.
-  Without `project_id`, lists a page of the caller's own credentials. Both take
-  `page` and `page_size`.
+  Without `project_id`, lists a page of the caller's own credentials.
+  `LightningWeb.API.Filters.credentials/1` reads the rest as the request's
+  version does: both take `page` and `page_size`; v3 includes each
+  credential's project links only when `include` names them, and v2 always.
 
   ## Examples
 
@@ -82,23 +89,23 @@ defmodule LightningWeb.API.CredentialController do
       # A project's credentials
       GET /api/credentials?project_id=a1b2c3d4-5e6f-7a8b-9c0d-1e2f3a4b5c6d
   """
-  @spec index(Plug.Conn.t(), map()) :: Plug.Conn.t()
-  def index(conn, %{"project_id" => _} = params) do
+  @spec index(Plug.Conn.t(), map()) :: Plug.Conn.t() | {:error, term()}
+  def index(conn, %{"project_id" => _}) do
     with {:ok, project} <-
            Target.project(
              conn.assigns.scope,
              Request.param(conn, "project_id"),
              {:project_users, :list_project_credentials}
            ) do
-      list(project, conn, params, %{project_id: project.id})
+      list(project, conn, %{project_id: project.id})
     end
   end
 
-  def index(conn, params) do
+  def index(conn, _params) do
     scope = conn.assigns.scope
 
     with :ok <- Permissions.permit(:credentials, :list_credentials, scope, nil) do
-      list(scope, conn, params, %{})
+      list(scope, conn, %{})
     end
   end
 
@@ -189,6 +196,8 @@ defmodule LightningWeb.API.CredentialController do
   that isn't a UUID. Everyone else hears 403 for both.
 
   Links to projects whose credentials the caller may not list are left out.
+  v2 always shows the links; v3 only when `include` names them
+  (`LightningWeb.API.Filters.credential/1`).
   """
   @spec show(Plug.Conn.t(), map()) :: Plug.Conn.t() | {:error, term()}
   def show(conn, _params) do
@@ -198,8 +207,10 @@ defmodule LightningWeb.API.CredentialController do
              Request.param(conn, "id"),
              {:credentials, :see_credential},
              &fetch_credential/1
-           ) do
-      render_credential(conn, credential)
+           ),
+         {:ok, %{include: include}} <-
+           conn |> Filters.credential() |> Errors.refuse_parameters() do
+      render_credential(conn, "show.json", credential, include)
     end
   end
 
@@ -458,7 +469,7 @@ defmodule LightningWeb.API.CredentialController do
     |> Credentials.create_credential(conn.assigns.current_resource, id: id)
     |> case do
       {:ok, credential} ->
-        conn |> put_status(:created) |> render_credential(credential)
+        conn |> put_status(:created) |> render_written(credential)
 
       # Someone else created it since the lookup. Rerun the request so the
       # caller is checked against that credential.
@@ -492,7 +503,7 @@ defmodule LightningWeb.API.CredentialController do
                params,
                conn.assigns.current_resource
              ),
-           do: render_credential(conn, credential)
+           do: render_written(conn, credential)
     else
       Errors.refuse([
         Errors.entry(
@@ -519,59 +530,45 @@ defmodule LightningWeb.API.CredentialController do
     end
   end
 
-  defp permitted_ids(scopes, action) do
-    for {id, project_scope} <- scopes,
-        ProjectUsers.permitted?(action, project_scope),
-        into: MapSet.new(),
-        do: id
-  end
-
-  defp render_credential(conn, credential) do
-    [credential] =
-      [Credentials.preload_links_and_projects(credential)]
-      |> hide_unseen_links(conn.assigns.scope)
-
-    render(conn, "create.json", credential: credential)
-  end
-
-  defp list(project_or_scope, conn, params, filters) do
-    page =
-      project_or_scope
-      |> Credentials.paginate_credentials_for(Filters.page(params))
-      |> Map.update!(:entries, &hide_unseen_links(&1, conn.assigns.scope))
-
-    render(conn, "index.json", page: page, filters: filters, conn: conn)
-  end
+  # A write is v2 only, and answers as v2's `show/2` does.
+  defp render_written(conn, credential),
+    do:
+      render_credential(conn, "create.json", credential, [:project_credentials])
 
   # A credential can be linked to projects the caller has no standing in,
   # because its owner lost access or because a list holds someone else's
-  # credentials. Those links are left out. Naming a project also needs
-  # `:access_project`, so a service account without `projects:write` sees every
-  # link but no project names.
-  defp hide_unseen_links(credentials, scope) do
-    scopes =
-      Scope.fetch_all(
-        scope,
-        credentials
-        |> Enum.flat_map(& &1.project_credentials)
-        |> Enum.map(& &1.project_id)
-        |> Enum.uniq()
+  # credentials. `Credentials.preload_visible/3` leaves those links out.
+  defp render_credential(conn, template, credential, include) do
+    credentials =
+      Credentials.preload_visible([credential], conn.assigns.scope, include)
+
+    render(conn, template,
+      credential: hd(credentials),
+      include: include,
+      environments: Credentials.environment_names(credentials),
+      conn: conn
+    )
+  end
+
+  defp list(project_or_scope, conn, parent) do
+    with {:ok, %{page: page, include: include, filters: filters}} <-
+           conn |> Filters.credentials() |> Errors.refuse_parameters() do
+      page =
+        project_or_scope
+        |> Credentials.paginate_credentials_for(page)
+        |> Map.update!(
+          :entries,
+          &Credentials.preload_visible(&1, conn.assigns.scope, include)
+        )
+
+      render(conn, "index.json",
+        page: page,
+        include: include,
+        environments: Credentials.environment_names(page.entries),
+        filters: Map.merge(filters, parent),
+        conn: conn
       )
-
-    shown = permitted_ids(scopes, :list_project_credentials)
-    named = permitted_ids(scopes, :access_project)
-
-    Enum.map(credentials, fn credential ->
-      %{
-        credential
-        | projects: Enum.filter(credential.projects, &(&1.id in named)),
-          project_credentials:
-            Enum.filter(
-              credential.project_credentials,
-              &(&1.project_id in shown)
-            )
-      }
-    end)
+    end
   end
 
   @doc """
