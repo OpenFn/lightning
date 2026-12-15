@@ -2,10 +2,10 @@ openapi: 3.0.3
 info:
   title: Lightning API
   description: >
-    Lightning's HTTP API version 3, under /api/v3, where new request and
-    response shapes go. Version 2, under /api, is not described here. This file
-    starts with projects and grows a route at a time.
-  version: 0.1.0
+    Lightning's HTTP API at version 2026-12-01, which a client asks for in the
+    Lightning-API-Version header. Earlier versions are not described here. This
+    file starts with projects and grows a route at a time.
+  version: '2026-12-01'
   license:
     name: LGPL-3.0-only
     url: https://www.gnu.org/licenses/lgpl-3.0.html
@@ -25,10 +25,10 @@ tags:
     description: The signed-in person, and what they may do in each project.
 
 paths:
-  /api/v3/projects:
+  /api/projects:
     get:
       tags: [projects]
-      operationId: listProjectsV3
+      operationId: listProjects
       summary: List the caller's projects
       description: >
         A page of the live, top-level projects the caller belongs to, by name,
@@ -36,6 +36,7 @@ paths:
         access too. include adds each project's workflows or memberships as
         JSON:API relationships with the records in included.
       parameters:
+        - $ref: '#/components/parameters/ApiVersion'
         - $ref: '#/components/parameters/ProjectsInclude'
         - $ref: '#/components/parameters/Page'
         - $ref: '#/components/parameters/PageSize'
@@ -74,7 +75,7 @@ paths:
 
     post:
       tags: [projects]
-      operationId: createProjectV3
+      operationId: createProject
       summary: Create a project the caller owns
       description: >
         Any person may, as on the dashboard; the service account may not. The
@@ -93,9 +94,11 @@ paths:
                 attributes:
                   name: Clinic Intake
                   description: Patient intake to DHIS2
+      parameters:
+        - $ref: '#/components/parameters/ApiVersion'
       responses:
         '201':
-          description: The project, as GET /api/v3/projects/{id} reads it.
+          description: The project, as GET /api/projects/{id} reads it.
           headers:
             Location:
               description: The project's path.
@@ -137,14 +140,15 @@ paths:
         default:
           $ref: '#/components/responses/Unexpected'
 
-  /api/v3/projects/{id}:
+  /api/projects/{id}:
     get:
       tags: [projects]
-      operationId: getProjectV3
+      operationId: getProject
       summary: Read a project
       description: >
-        The project and its members, for a caller who may open it.
+        The project, for a caller who may open it.
       parameters:
+        - $ref: '#/components/parameters/ApiVersion'
         - $ref: '#/components/parameters/ProjectId'
       responses:
         '200':
@@ -199,7 +203,7 @@ paths:
 
     put:
       tags: [projects]
-      operationId: putProjectV3
+      operationId: putProject
       summary: Create a project at an id, or replace one's name and description
       description: >
         Replaces the name and description of the project with this id, for its
@@ -208,6 +212,7 @@ paths:
         meta.notify apply only then. The name is taken as sent. Errors point
         into the document, such as #/data/attributes/name.
       parameters:
+        - $ref: '#/components/parameters/ApiVersion'
         - $ref: '#/components/parameters/ProjectId'
       requestBody:
         required: true
@@ -286,10 +291,10 @@ paths:
         default:
           $ref: '#/components/responses/Unexpected'
 
-  /api/v3/projects/{project_id}/workflows:
+  /api/projects/{project_id}/workflows:
     get:
       tags: [workflows]
-      operationId: listProjectWorkflowsV3
+      operationId: listProjectWorkflows
       summary: List a project's workflows
       description: >
         A page of the project's workflows, deleted ones left out, by name A to
@@ -301,6 +306,7 @@ paths:
         order counts over the last 30 days (stats) and its latest work order
         (last_work_order).
       parameters:
+        - $ref: '#/components/parameters/ApiVersion'
         - name: project_id
           in: path
           required: true
@@ -388,11 +394,13 @@ paths:
         default:
           $ref: '#/components/responses/Unexpected'
 
-  /api/v3/me:
+  /api/me:
     get:
       tags: [me]
       operationId: getMe
       summary: Read the signed-in person's account
+      parameters:
+        - $ref: '#/components/parameters/ApiVersion'
       responses:
         '200':
           description: The caller's account.
@@ -411,20 +419,21 @@ paths:
         default:
           $ref: '#/components/responses/Unexpected'
 
-  /api/v3/me/memberships:
+  /api/me/memberships:
     get:
       tags: [me]
       operationId: listMyMemberships
       summary: List the signed-in person's project memberships
       description: >
-        The caller's memberships, one in each project GET /api/v3/projects
-        lists, ordered by project name. Each carries the abilities the project's
-        policy gives the caller there. In a project whose MFA requirement the
-        caller hasn't met, the membership is listed with every ability false.
-        Support staff also get one with role support in each project they reach
-        through support access alone; where they hold a membership too, that
-        membership is listed instead.
+        The caller's memberships, one in each project GET /api/projects lists,
+        ordered by project name. Each carries the abilities the project's policy
+        gives the caller there. In a project whose MFA requirement the caller
+        hasn't met, the membership is listed with every ability false. Support
+        staff also get one with role support in each project they reach through
+        support access alone; where they hold a membership too, that membership
+        is listed instead.
       parameters:
+        - $ref: '#/components/parameters/ApiVersion'
         - $ref: '#/components/parameters/Page'
         - $ref: '#/components/parameters/PageSize'
       responses:
@@ -445,7 +454,7 @@ paths:
         default:
           $ref: '#/components/responses/Unexpected'
 
-  /api/v3/me/tokens:
+  /api/me/tokens:
     get:
       tags: [me]
       operationId: listMyTokens
@@ -455,6 +464,7 @@ paths:
         A token's whole value is never sent here. A person with no tokens gets
         an empty page.
       parameters:
+        - $ref: '#/components/parameters/ApiVersion'
         - $ref: '#/components/parameters/Page'
         - $ref: '#/components/parameters/PageSize'
       responses:
@@ -486,6 +496,18 @@ paths:
 
 components:
   parameters:
+    ApiVersion:
+      name: Lightning-API-Version
+      in: header
+      required: true
+      description: >
+        The version this file describes. A request without the header gets
+        2022-03-01, which this file does not describe, and any date that isn't
+        released is 400 invalid_header. Every response names the version it
+        answered in the same header.
+      schema:
+        type: string
+        enum: ['2026-12-01']
     Page:
       name: page
       in: query
@@ -754,13 +776,6 @@ components:
             updated_at:
               type: string
               format: date-time
-            members:
-              type: array
-              description: >
-                Only on a single project's document, such as the one POST and
-                PUT answer with.
-              items:
-                $ref: '#/components/schemas/Member'
         relationships:
           type: object
           additionalProperties: false

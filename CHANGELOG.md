@@ -43,55 +43,59 @@ and this project adheres to
 
 ### Added
 
-- `/api/v3`, beside `/api` (v2), which keeps its request and response shapes.
-  Projects come first: `GET /api/v3/projects` and `GET /api/v3/projects/:id`
-  answer as `/api` does, with links under `/api/v3`. `PUT /api/v3/projects/:id`
+- API versions as release dates, sent in the `Lightning-API-Version` header:
+  `2022-03-01`, what `/api` has always answered and what a request without the
+  header gets, and `2026-12-01`. Any other value is a 400 `invalid_header`
+  listing the released dates. Every response names its version in the same
+  header, added to `Vary`. `PUT /api/projects/:id` is from `2026-12-01` and
   takes a JSON:API body, `{"data": {"type": "projects", "attributes": {...}}}`,
   with `notify` in the top-level `meta`, and points errors into it, as in
   `#/data/attributes/name`.
   [#5292](https://github.com/OpenFn/lightning/pull/5292)
-- `POST /api/v3/projects` creates a project the caller owns, as the dashboard
-  does: any person may, the service account may not. It takes the name as typed
-  and stores its URL-safe form, and answers 201 with a `Location` header.
-  [#5292](https://github.com/OpenFn/lightning/pull/5292)
-- `GET /api/v3/projects/:project_id/workflows` pages through a project's
-  workflows for any member, viewers included, and the service account. It lists
-  them by name and carries every field v2's list does. It takes
+- `POST /api/projects`, from `2026-12-01`, creates a project the caller owns, as
+  the dashboard does: any person may, the service account may not. It takes the
+  name as typed and stores its URL-safe form, and answers 201 with a `Location`
+  header. [#5292](https://github.com/OpenFn/lightning/pull/5292)
+- `GET /api/projects/:project_id/workflows` at `2026-12-01` pages through a
+  project's workflows for any member, viewers included, and the service account.
+  It lists them by name and carries every field the `2022-03-01` list does. It
+  takes
   `include=triggers,jobs,edges,jobs.project_credential,jobs.keychain_credential`;
   the credential includes bring each job's project or keychain credential and
   the credential it points at, never a credential's body or tokens. Each
   workflow carries its `project` as a relationship.
-  `GET /api/v3/projects?include=workflows` includes each workflow in this same
+  `GET /api/projects?include=workflows` includes each workflow in this same
   shape, not its name only.
   [#5310](https://github.com/OpenFn/lightning/pull/5310)
-- `GET /api/v3/projects/:project_id/workflows` also takes
+- `GET /api/projects/:project_id/workflows` at `2026-12-01` also takes
   `include=stats,last_work_order`: each workflow's work orders over the last 30
   days and how many failed, as the workflow dashboard counts them, with the
   window's start (`workflow-stats`), and its latest work order (`work-orders`).
   Each costs one query per page.
-- `GET /api/v3/me` reads the signed-in person's account, and
-  `GET /api/v3/me/memberships` pages through their project memberships, each
-  with `abilities` the project policy gives them there: `can_edit_project`,
+- `GET /api/me`, from `2026-12-01`, reads the signed-in person's account, and
+  `GET /api/me/memberships` pages through their project memberships, each with
+  `abilities` the project policy gives them there: `can_edit_project`,
   `can_edit_workflows`, `can_run` and `can_manage_members`. People only: the
   service account and a repo connection get 403.
   [#5299](https://github.com/OpenFn/lightning/pull/5299)
-- `GET /api/v3/me/tokens` lists the signed-in person's personal access tokens,
-  newest first and paged like `/api/v3/me/memberships`, with when each was made
-  and last used. A token is never sent whole: one of at least 200 bytes shows
-  `...` and its last four characters, and any other shows only `...`. People
-  only: the service account and a repo connection get 403.
+- `GET /api/me/tokens`, from `2026-12-01`, lists the signed-in person's personal
+  access tokens, newest first and paged like `/api/me/memberships`, with when
+  each was made and last used. A token is never sent whole: one of at least 200
+  bytes shows `...` and its last four characters, and any other shows only
+  `...`. People only: the service account and a repo connection get 403.
   [#5306](https://github.com/OpenFn/lightning/pull/5306)
 - Support staff see every project that allows support access in the API's lists
-  across projects, as the dashboard lists them: `GET /api/projects` and
-  `GET /api/v3/projects` (live, top-level ones), and the workflows, jobs, runs,
-  work orders and log lines lists (sandboxes too). `GET /api/v3/me/memberships`
-  gives each such project a membership with role `support` and the project's id;
-  where they also hold a membership, that one is listed instead.
-- `GET /api/v3/projects` takes `include=workflows,members` and returns each
-  project's workflows and members alongside it; `GET /api/projects` takes no
-  `include`, as before. Both lists also give `meta.total_entries`, and projects
-  now carry `inserted_at` and `updated_at`, on `GET` and `PUT /api/projects/:id`
-  too. [#5290](https://github.com/OpenFn/lightning/pull/5290)
+  across projects, as the dashboard lists them: `GET /api/projects` (live,
+  top-level ones), and the workflows, jobs, runs, work orders and log lines
+  lists (sandboxes too). `GET /api/me/memberships` gives each such project a
+  membership with role `support` and the project's id; where they also hold a
+  membership, that one is listed instead.
+- `GET /api/projects` takes `include=workflows,members` and returns each
+  project's workflows and members alongside it. From `2026-12-01` any other
+  `include` is a 400; at `2022-03-01` it is ignored, as before. The list also
+  gives `meta.total_entries`, and projects now carry `inserted_at` and
+  `updated_at`, on `GET` and `PUT /api/projects/:id` too.
+  [#5290](https://github.com/OpenFn/lightning/pull/5290)
 - Projects from `GET /api/projects`, `GET /api/projects/:id` and
   `PUT /api/projects/:id` carry `env`, `requires_mfa` and `retention_policy`.
   `env` is the environment the project's credentials resolve in: `"main"` for a

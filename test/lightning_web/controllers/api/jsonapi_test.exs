@@ -1,7 +1,7 @@
-defmodule LightningWeb.API.HelpersTest do
+defmodule LightningWeb.API.JSONAPITest do
   use ExUnit.Case, async: true
 
-  alias LightningWeb.API.Helpers
+  alias LightningWeb.API.JSONAPI
 
   setup do
     conn =
@@ -55,13 +55,13 @@ defmodule LightningWeb.API.HelpersTest do
         inserted_after: ~U[2024-01-01 00:00:00.000000Z]
       }
 
-      assert Helpers.pagination_links(conn, page(1, 1), filters).self ==
+      assert JSONAPI.pagination_links(conn, page(1, 1), filters).self ==
                "#{@url}?inserted_after=2024-01-01T00%3A00%3A00.000000Z&page=1&page_size=10&state=failed%2Ccrashed"
     end
   end
 
   defp links(conn, number, total_pages),
-    do: Helpers.pagination_links(conn, page(number, total_pages), %{})
+    do: JSONAPI.pagination_links(conn, page(number, total_pages), %{})
 
   defp page(number, total_pages),
     do: %Scrivener.Page{

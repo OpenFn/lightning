@@ -1,8 +1,10 @@
-defmodule LightningWeb.API.V3.Workflows.IncludingTest do
+defmodule LightningWeb.API.Workflows.IncludingTest do
   use LightningWeb.ConnCase, async: true
 
   import Lightning.Factories
   import LightningWeb.API.ProblemHelpers
+
+  @moduletag api_version: "2026-12-01"
 
   setup %{conn: conn} do
     {:ok, conn: put_req_header(conn, "accept", "application/json")}
@@ -133,7 +135,7 @@ defmodule LightningWeb.API.V3.Workflows.IncludingTest do
       response = list(context, "triggers,jobs,edges")
 
       page_url =
-        "#{LightningWeb.Endpoint.url()}/api/v3/projects/#{context.project.id}/workflows" <>
+        "#{LightningWeb.Endpoint.url()}/api/projects/#{context.project.id}/workflows" <>
           "?include=triggers%2Cjobs%2Cedges&page=1&page_size=10"
 
       assert response == %{
@@ -371,7 +373,7 @@ defmodule LightningWeb.API.V3.Workflows.IncludingTest do
       conn =
         get(
           context.conn,
-          ~p"/api/v3/projects/#{context.project}/workflows?include=triggers,jobs,edges,jobs.project_credential,jobs.keychain_credential"
+          ~p"/api/projects/#{context.project}/workflows?include=triggers,jobs,edges,jobs.project_credential,jobs.keychain_credential"
         )
 
       assert json_response(conn, 200)
@@ -396,9 +398,7 @@ defmodule LightningWeb.API.V3.Workflows.IncludingTest do
         unknown = value |> String.split(",") |> List.last()
 
         context.conn
-        |> get(
-          ~p"/api/v3/projects/#{context.project}/workflows?include=#{value}"
-        )
+        |> get(~p"/api/projects/#{context.project}/workflows?include=#{value}")
         |> assert_problem(400, :invalid_parameter, [
           %{
             "parameter" => "include",
@@ -414,7 +414,7 @@ defmodule LightningWeb.API.V3.Workflows.IncludingTest do
     query = if include, do: [include: include], else: []
 
     conn
-    |> get(~p"/api/v3/projects/#{project}/workflows?#{query}")
+    |> get(~p"/api/projects/#{project}/workflows?#{query}")
     |> json_response(200)
   end
 

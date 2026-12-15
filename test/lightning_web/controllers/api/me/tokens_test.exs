@@ -1,9 +1,11 @@
-defmodule LightningWeb.API.V3.Me.TokensTest do
+defmodule LightningWeb.API.Me.TokensTest do
   use LightningWeb.ConnCase, async: true
 
   import LightningWeb.API.SessionHelpers
   import LightningWeb.ConnHelpers, only: [assign_bearer: 2]
   import Lightning.Factories
+
+  @moduletag api_version: "2026-12-01"
 
   setup %{conn: conn} do
     %{conn: put_req_header(conn, "accept", "application/json")}
@@ -18,14 +20,14 @@ defmodule LightningWeb.API.V3.Me.TokensTest do
   defp masked(%{token: token}), do: "..." <> String.slice(token, -4, 4)
 
   defp single_page_links do
-    url = "#{LightningWeb.Endpoint.url()}/api/v3/me/tokens?page=1&page_size=10"
+    url = "#{LightningWeb.Endpoint.url()}/api/me/tokens?page=1&page_size=10"
     %{"self" => url, "first" => url, "last" => url, "prev" => nil, "next" => nil}
   end
 
   defp tokens_page(conn, user, params) do
     conn
     |> session_conn(user)
-    |> get(~p"/api/v3/me/tokens", params)
+    |> get(~p"/api/me/tokens", params)
     |> json_response(200)
   end
 
@@ -56,7 +58,7 @@ defmodule LightningWeb.API.V3.Me.TokensTest do
       response =
         conn
         |> session_conn(user)
-        |> get(~p"/api/v3/me/tokens")
+        |> get(~p"/api/me/tokens")
         |> json_response(200)
 
       assert response == %{
@@ -98,7 +100,7 @@ defmodule LightningWeb.API.V3.Me.TokensTest do
       response =
         conn
         |> assign_bearer(token)
-        |> get(~p"/api/v3/me/tokens")
+        |> get(~p"/api/me/tokens")
         |> json_response(200)
 
       assert [
@@ -116,7 +118,7 @@ defmodule LightningWeb.API.V3.Me.TokensTest do
       response =
         conn
         |> session_conn(insert(:user))
-        |> get(~p"/api/v3/me/tokens")
+        |> get(~p"/api/me/tokens")
         |> json_response(200)
 
       assert response == %{
@@ -141,7 +143,7 @@ defmodule LightningWeb.API.V3.Me.TokensTest do
       conn =
         conn
         |> session_conn(user)
-        |> get(~p"/api/v3/me/tokens")
+        |> get(~p"/api/me/tokens")
 
       assert conn |> json_response(200) |> get_in(["data", Access.all(), "id"]) ==
                [own.id]
@@ -169,7 +171,7 @@ defmodule LightningWeb.API.V3.Me.TokensTest do
       ids =
         conn
         |> session_conn(user)
-        |> get(~p"/api/v3/me/tokens")
+        |> get(~p"/api/me/tokens")
         |> json_response(200)
         |> get_in(["data", Access.all(), "id"])
 
@@ -186,7 +188,7 @@ defmodule LightningWeb.API.V3.Me.TokensTest do
       conn =
         conn
         |> session_conn(user)
-        |> get(~p"/api/v3/me/tokens")
+        |> get(~p"/api/me/tokens")
 
       assert json_response(conn, 200)["data"] == [
                %{
@@ -227,7 +229,7 @@ defmodule LightningWeb.API.V3.Me.TokensTest do
          operator_token(user, "password", ~U[2026-12-01 09:00:00Z]), :none}
       ]
 
-      conn = conn |> session_conn(user) |> get(~p"/api/v3/me/tokens")
+      conn = conn |> session_conn(user) |> get(~p"/api/me/tokens")
 
       masks =
         conn
@@ -252,7 +254,7 @@ defmodule LightningWeb.API.V3.Me.TokensTest do
       body =
         conn
         |> session_conn(user)
-        |> get(~p"/api/v3/me/tokens")
+        |> get(~p"/api/me/tokens")
         |> response(200)
 
       for %{token: token} <- tokens do
@@ -278,7 +280,7 @@ defmodule LightningWeb.API.V3.Me.TokensTest do
         end
 
       url =
-        &"#{LightningWeb.Endpoint.url()}/api/v3/me/tokens?page=#{&1}&page_size=2"
+        &"#{LightningWeb.Endpoint.url()}/api/me/tokens?page=#{&1}&page_size=2"
 
       second = tokens_page(conn, user, %{page: 2, page_size: 2})
 

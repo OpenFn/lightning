@@ -8,6 +8,8 @@ defmodule LightningWeb.API.Projects.ReplacingTest do
   import Ecto.Query
   import Lightning.ServiceAccountHelpers
 
+  @moduletag api_version: "2026-12-01"
+
   setup %{conn: conn} do
     {:ok, conn: put_req_header(conn, "accept", "application/json")}
   end
@@ -31,16 +33,23 @@ defmodule LightningWeb.API.Projects.ReplacingTest do
         |> put_req_header("content-type", "application/json")
         |> put(
           ~p"/api/projects/#{id}?foo=bar",
-          Jason.encode!(%{
-            "name" => "acme",
-            "description" => "The acme project",
-            "members" => members,
-            "notify" => false
-          })
+          Jason.encode!(
+            document(
+              %{
+                "name" => "acme",
+                "description" => "The acme project",
+                "members" => members
+              },
+              %{"notify" => false}
+            )
+          )
         )
 
       response = json_response(conn, 201)
       self_link = "#{LightningWeb.Endpoint.url()}/api/projects/#{id}"
+
+      # The URL it was put to already names it.
+      assert get_resp_header(conn, "location") == []
 
       assert %{
                "id" => ^id,
@@ -58,7 +67,6 @@ defmodule LightningWeb.API.Projects.ReplacingTest do
              } = response["data"]
 
       assert response["links"] == %{"self" => self_link}
-      assert sorted_members(response) == Enum.sort_by(members, & &1["email"])
 
       assert members_of(id) ==
                members
@@ -84,16 +92,17 @@ defmodule LightningWeb.API.Projects.ReplacingTest do
       Oban.Testing.with_testing_mode(:manual, fn ->
         quiet_id = Ecto.UUID.generate()
 
-        put_project(conn, quiet_id, %{
-          "name" => "quiet",
-          "members" => four_members(),
-          "notify" => false
-        })
+        put_project_attributes(
+          conn,
+          quiet_id,
+          %{"name" => "quiet", "members" => four_members()},
+          %{"notify" => false}
+        )
         |> json_response(201)
 
         assert all_enqueued(worker: Lightning.Accounts.UserNotifier) == []
 
-        put_project(conn, Ecto.UUID.generate(), %{
+        put_project_attributes(conn, Ecto.UUID.generate(), %{
           "name" => "loud",
           "members" => four_members()
         })
@@ -109,7 +118,7 @@ defmodule LightningWeb.API.Projects.ReplacingTest do
       id = Ecto.UUID.generate()
 
       conn =
-        put_project(conn, id, %{
+        put_project_attributes(conn, id, %{
           "name" => "acme",
           "members" => [
             %{"email" => "Mixed.CASE@example.com", "role" => "owner"}
@@ -133,7 +142,7 @@ defmodule LightningWeb.API.Projects.ReplacingTest do
       delete_project_mid_save(project.id)
 
       conn
-      |> put_project(project.id, %{
+      |> put_project_attributes(project.id, %{
         "name" => "after",
         "members" => [%{"email" => owner.email, "role" => "owner"}]
       })
@@ -155,7 +164,7 @@ defmodule LightningWeb.API.Projects.ReplacingTest do
         )
 
       conn =
-        put_project(conn, project.id, %{
+        put_project_attributes(conn, project.id, %{
           "name" => "after",
           "description" => "new",
           "members" => [%{"email" => insert(:user).email, "role" => "owner"}]
@@ -171,8 +180,7 @@ defmodule LightningWeb.API.Projects.ReplacingTest do
                "requires_mfa" => false,
                "retention_policy" => "retain_all",
                "inserted_at" => DateTime.to_iso8601(project.inserted_at),
-               "updated_at" => DateTime.to_iso8601(project.updated_at),
-               "members" => [%{"email" => owner.email, "role" => "owner"}]
+               "updated_at" => DateTime.to_iso8601(project.updated_at)
              }
 
       assert %{name: "after", description: "new"} = project
@@ -187,7 +195,10 @@ defmodule LightningWeb.API.Projects.ReplacingTest do
       id = Ecto.UUID.generate()
 
       conn =
-        put_project(conn, id, %{"name" => "acme", "members" => four_members()})
+        put_project_attributes(conn, id, %{
+          "name" => "acme",
+          "members" => four_members()
+        })
 
       assert %{"id" => ^id} = json_response(conn, 201)["data"]
     end

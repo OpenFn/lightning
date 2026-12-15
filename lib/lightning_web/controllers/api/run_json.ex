@@ -1,7 +1,7 @@
 defmodule LightningWeb.API.RunJSON do
   @moduledoc false
 
-  import LightningWeb.API.Helpers
+  import LightningWeb.API.JSONAPI
 
   alias LightningWeb.Router.Helpers, as: Routes
 

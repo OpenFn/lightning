@@ -8,7 +8,7 @@ defmodule Lightning.Workflows.Stats do
   one workflow as for many. They cover every state, bucketed by
   `Lightning.WorkOrder.outcome/1`, so an unsettled work order counts as
   `:pending` and every failure state collapses into `:failed`. The workflow
-  list in LiveView and the v3 API's `include=stats` both read them, so the two
+  list in LiveView and the API's `include=stats` both read them, so the two
   agree.
 
   The health page has one public function per chart, each returning only what

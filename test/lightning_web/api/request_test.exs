@@ -13,20 +13,9 @@ defmodule LightningWeb.API.RequestTest do
     detail: "does not match the id in the path"
   }
 
-  # check/3 reads a request's body, and a bare conn is a v2 request.
+  # check/3 reads a request's flat body.
   defp check(body, id, accepted),
     do: Request.check(%Plug.Conn{body_params: body}, id, accepted)
-
-  test "check/3 refuses to read a v3 request's body, which is a resource document" do
-    conn = %Plug.Conn{
-      body_params: %{"name" => "n"},
-      private: %{api_version: :v3}
-    }
-
-    assert_raise ArgumentError, ~r/Request.document\/3/, fn ->
-      Request.check(conn, @id, @accepted)
-    end
-  end
 
   test "passes a body holding only accepted keys, with the path's id in either case or left out" do
     for body <- [

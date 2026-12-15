@@ -89,8 +89,20 @@ defmodule LightningWeb.ConnCase do
       Lightning.AccountsFixtures.superuser_fixture()
     end
 
-    {:ok, conn: Phoenix.ConnTest.build_conn()}
+    {:ok, conn: build_conn_for(tags)}
   end
+
+  # `@moduletag` or `@describetag api_version: "2026-12-01"` sends that
+  # version with every request; without it a request gets the first released.
+  defp build_conn_for(%{api_version: version}),
+    do:
+      Plug.Conn.put_req_header(
+        Phoenix.ConnTest.build_conn(),
+        "lightning-api-version",
+        version
+      )
+
+  defp build_conn_for(_tags), do: Phoenix.ConnTest.build_conn()
 
   @doc """
   Setup helper that registers and logs in users.
