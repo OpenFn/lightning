@@ -99,6 +99,10 @@ and this project adheres to
 
 ### Fixed
 
+- Collaborator cursor labels in the job editor show names with quotes or
+  backslashes as written, and each collaborator's cursor color now comes from
+  their user ID, so it is the same on every screen.
+  [#5300](https://github.com/OpenFn/lightning/pull/5300)
 - A form that loses a save race with another user, or saves a record someone
   else deleted, shows a message instead of crashing.
   [#5272](https://github.com/OpenFn/lightning/pull/5272)
@@ -106,9 +110,24 @@ and this project adheres to
   endpoints and channel destinations. On Elixir 1.19.7 such a URL would
   otherwise be sent to the scheme's default port.
   [#5274](https://github.com/OpenFn/lightning/pull/5274)
+- The AI Assistant panel no longer runs off the right edge of the screen on
+  smaller laptops, and the workflow editor's header and job editor toolbar no
+  longer overlap when the panel is open.
+  [#5285](https://github.com/OpenFn/lightning/pull/5285)
+- `.env.example` now names the CORS setting `CORS_ORIGIN`, the variable the app
+  reads. It said `CORS_ORIGINS`, which is ignored, so a copied line left every
+  origin allowed. If your environment sets `CORS_ORIGINS`, rename it.
 
 ### Security
 
+- Bumps yaml_elixir to 2.13.0 for CVE-2026-140436, where a YAML file with nested
+  aliases could use up the server's memory.
+  [#5303](https://github.com/OpenFn/lightning/pull/5303)
+- Removes the unused MDEx Markdown library, and with it the advisories published
+  for MDEx 0.13.3 (CVE-2026-136129, CVE-2026-134916, CVE-2026-136268,
+  CVE-2026-136130 and CVE-2026-131906). Nothing has called it since the legacy
+  AI assistant component was removed.
+  [#4948](https://github.com/OpenFn/lightning/issues/4948)
 - Elixir moves from 1.18.4 to 1.19.7, picking up the 1.18.5 and 1.18.6 security
   fixes (`URI.parse` port limits, decoding of oversized JSON integers and
   `List.to_string/1`). The 1.18 line no longer ships an OTP 28 build upstream,
@@ -129,6 +148,18 @@ and this project adheres to
 - Ecto moves from 3.13.2 to 3.14.3, which fixes CVE-2026-118391: some queries
   could grow Ecto's query cache without limit. Lightning doesn't use the
   affected query forms, so this clears the advisory rather than a live issue.
+- Cowboy moves from 2.20.0 to 2.21.0, cowlib from 2.21.0 to 2.22.0 and Plug from
+  1.20.3 to 1.20.4, for CVE-2026-115701, CVE-2026-113431 and CVE-2026-120287.
+  CVE-2026-113431 only applies if your proxy passes unencrypted HTTP/2 through
+  to Lightning. [#5287](https://github.com/OpenFn/lightning/pull/5287)
+- Phoenix moves from 1.7.24 to 1.7.25 and Phoenix LiveView from 1.0.19 to
+  1.0.20, for CVE-2026-129344, CVE-2026-128361 and CVE-2026-126334. Both stay on
+  their current minor versions.
+  [#5287](https://github.com/OpenFn/lightning/pull/5287)
+- hackney moves from 4.9.1 to 4.12.3 and Swoosh from 1.26.3 to 1.30.0, which
+  brings idna 8.0.0 for CVE-2026-117678.
+  [#5287](https://github.com/OpenFn/lightning/pull/5287)
+- db_connection moves from 2.10.2 to 2.10.3 for CVE-2026-133555.
 
 ## [2.20.1] - 2026-11-04
 
