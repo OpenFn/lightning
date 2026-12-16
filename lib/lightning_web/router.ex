@@ -449,6 +449,7 @@ defmodule LightningWeb.Router do
 
       live "/components", LightningWeb.Dev.ComponentsLive, :index
       live "/react", LightningWeb.Dev.ReactLive, :index
+      get "/api-docs", LightningWeb.Dev.ApiDocsController, :show
     end
   end
 
