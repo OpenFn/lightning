@@ -257,6 +257,8 @@ defmodule LightningWeb.API.SentinelSweepTest do
   end
 
   defp in_scope?("/api/oauth/" <> _), do: false
+  # A public document, not an API resource: no token, no version, YAML.
+  defp in_scope?("/api/openapi.yaml"), do: false
   defp in_scope?("/api/" <> _), do: true
   defp in_scope?("/collections" <> _), do: true
   defp in_scope?("/adaptors/catalogue"), do: true

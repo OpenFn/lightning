@@ -127,6 +127,7 @@ defmodule LightningWeb.Router do
         :metadata
 
     post "/api/oauth/token", TokenExchangeController, :token
+    get "/api/openapi.yaml", API.OpenApiController, :show
   end
 
   ## JSON API

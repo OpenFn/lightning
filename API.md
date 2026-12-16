@@ -166,6 +166,12 @@ be allowed.
 not a bearer token. A route "not open to the service account" answers its token
 with 403 `forbidden`.
 
+### The spec
+
+| Method | Path                | What it does                      | Token grant |
+| ------ | ------------------- | --------------------------------- | ----------- |
+| `GET`  | `/api/openapi.yaml` | Answers the OpenAPI spec, in YAML | None        |
+
 ### Accounts
 
 | Method   | Path                  | What it does                                                   | Token grant                     |

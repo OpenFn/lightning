@@ -19,7 +19,7 @@ defmodule LightningWeb.API.SpecHelpers do
     case :persistent_term.get(__MODULE__, nil) do
       nil ->
         spec =
-          Application.app_dir(:lightning, "priv/openapi/lightning.yaml")
+          LightningWeb.API.OpenApiController.path()
           |> YamlElixir.read_from_file!()
           |> OpenApiSpex.OpenApi.Decode.decode()
 
