@@ -3,6 +3,7 @@ defmodule LightningWeb.API.Projects.ReadingTest do
 
   import Lightning.Factories
   import Lightning.ServiceAccountHelpers
+  import LightningWeb.API.SpecHelpers
 
   setup %{conn: conn} do
     {:ok, conn: put_req_header(conn, "accept", "application/json")}
@@ -235,6 +236,7 @@ defmodule LightningWeb.API.Projects.ReadingTest do
         conn
         |> get(~p"/api/projects?include=members")
         |> json_response(200)
+        |> assert_matches_spec("ProjectList")
 
       assert response == %{
                "data" => [

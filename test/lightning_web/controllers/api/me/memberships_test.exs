@@ -3,6 +3,7 @@ defmodule LightningWeb.API.Me.MembershipsTest do
 
   import LightningWeb.API.SessionHelpers
   import Lightning.Factories
+  import LightningWeb.API.SpecHelpers
 
   alias Lightning.Policies.ProjectUsers
   alias Lightning.Scope
@@ -339,24 +340,12 @@ defmodule LightningWeb.API.Me.MembershipsTest do
       assert Keyword.values(MeJSON.abilities()) -- ProjectUsers.actions() == []
     end
 
-    test "are listed in the OpenAPI, each a required boolean" do
-      %{"components" => %{"schemas" => %{"Abilities" => schema}}} =
-        YamlElixir.read_from_file!(
-          Application.app_dir(:lightning, "priv/openapi/lightning.yaml")
-        )
+    test "match the OpenAPI's Abilities, so adding, renaming or removing one fails here",
+         %{conn: conn, user: user} do
+      insert(:project, project_users: [%{user: user, role: :owner}])
 
-      names =
-        MeJSON.abilities()
-        |> Keyword.keys()
-        |> Enum.map(&Atom.to_string/1)
-        |> Enum.sort()
-
-      assert Enum.sort(schema["required"]) == names
-      assert schema["properties"] |> Map.keys() |> Enum.sort() == names
-
-      assert schema["properties"] |> Map.values() |> Enum.uniq() == [
-               %{"type" => "boolean"}
-             ]
+      assert [membership] = memberships(conn)["data"]
+      assert_matches_spec(membership["attributes"]["abilities"], "Abilities")
     end
   end
 end
