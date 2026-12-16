@@ -341,7 +341,9 @@ defmodule LightningWeb.API.Me.MembershipsTest do
 
     test "are listed in the OpenAPI, each a required boolean" do
       %{"components" => %{"schemas" => %{"Abilities" => schema}}} =
-        YamlElixir.read_from_file!("openapi/lightning.yaml")
+        YamlElixir.read_from_file!(
+          Application.app_dir(:lightning, "priv/openapi/lightning.yaml")
+        )
 
       names =
         MeJSON.abilities()
