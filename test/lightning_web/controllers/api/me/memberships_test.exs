@@ -32,43 +32,46 @@ defmodule LightningWeb.API.Me.MembershipsTest do
       page_url =
         "#{LightningWeb.Endpoint.url()}/api/me/memberships?page=1&page_size=10"
 
-      assert memberships(conn) == %{
-               "data" => [
-                 %{
-                   "type" => "project-memberships",
-                   "id" => membership.id,
-                   "attributes" => %{
-                     "role" => "owner",
-                     "abilities" => %{
-                       "can_edit_project" => true,
-                       "can_edit_workflows" => true,
-                       "can_run" => true,
-                       "can_manage_members" => true
-                     }
-                   },
-                   "relationships" => %{
-                     "project" => %{
-                       "data" => %{"type" => "projects", "id" => project.id}
+      assert conn |> memberships() |> assert_matches_spec("MyMembershipList") ==
+               %{
+                 "data" => [
+                   %{
+                     "type" => "project-memberships",
+                     "id" => membership.id,
+                     "attributes" => %{
+                       "role" => "owner",
+                       "abilities" => %{
+                         "can_edit_project" => true,
+                         "can_edit_workflows" => true,
+                         "can_run" => true,
+                         "can_manage_members" => true
+                       }
                      },
-                     "user" => %{"data" => %{"type" => "users", "id" => user.id}}
+                     "relationships" => %{
+                       "project" => %{
+                         "data" => %{"type" => "projects", "id" => project.id}
+                       },
+                       "user" => %{
+                         "data" => %{"type" => "users", "id" => user.id}
+                       }
+                     }
                    }
+                 ],
+                 "included" => [],
+                 "meta" => %{
+                   "total_entries" => 1,
+                   "total_pages" => 1,
+                   "page_number" => 1,
+                   "page_size" => 10
+                 },
+                 "links" => %{
+                   "self" => page_url,
+                   "first" => page_url,
+                   "last" => page_url,
+                   "next" => nil,
+                   "prev" => nil
                  }
-               ],
-               "included" => [],
-               "meta" => %{
-                 "total_entries" => 1,
-                 "total_pages" => 1,
-                 "page_number" => 1,
-                 "page_size" => 10
-               },
-               "links" => %{
-                 "self" => page_url,
-                 "first" => page_url,
-                 "last" => page_url,
-                 "next" => nil,
-                 "prev" => nil
                }
-             }
     end
 
     test "lists only the caller's own rows, never another member's", %{
@@ -188,7 +191,8 @@ defmodule LightningWeb.API.Me.MembershipsTest do
 
       {:ok, scope} = Scope.fetch(support, project)
 
-      assert %{"data" => [membership]} = memberships(conn)
+      assert %{"data" => [membership]} =
+               conn |> memberships() |> assert_matches_spec("MyMembershipList")
 
       assert membership == %{
                "type" => "project-memberships",
@@ -338,14 +342,6 @@ defmodule LightningWeb.API.Me.MembershipsTest do
 
     test "are each answered by an action the project policy decides, so renaming one fails here" do
       assert Keyword.values(MeJSON.abilities()) -- ProjectUsers.actions() == []
-    end
-
-    test "match the OpenAPI's Abilities, so adding, renaming or removing one fails here",
-         %{conn: conn, user: user} do
-      insert(:project, project_users: [%{user: user, role: :owner}])
-
-      assert [membership] = memberships(conn)["data"]
-      assert_matches_spec(membership["attributes"]["abilities"], "Abilities")
     end
   end
 end

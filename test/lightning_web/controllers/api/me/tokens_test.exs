@@ -4,6 +4,7 @@ defmodule LightningWeb.API.Me.TokensTest do
   import LightningWeb.API.SessionHelpers
   import LightningWeb.ConnHelpers, only: [assign_bearer: 2]
   import Lightning.Factories
+  import LightningWeb.API.SpecHelpers
 
   @moduletag api_version: "2026-12-01"
 
@@ -60,6 +61,7 @@ defmodule LightningWeb.API.Me.TokensTest do
         |> session_conn(user)
         |> get(~p"/api/me/tokens")
         |> json_response(200)
+        |> assert_matches_spec("PersonalAccessTokenList")
 
       assert response == %{
                "data" => [
