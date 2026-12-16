@@ -43,6 +43,9 @@ and this project adheres to
 
 ### Added
 
+- `GET /api/openapi.yaml` answers the OpenAPI spec for API version `2026-12-01`,
+  with no token. In development, `/dev/api-docs` shows it in a browsable
+  reference.
 - API versions as release dates, sent in the `Lightning-API-Version` header:
   `2022-03-01`, what `/api` has always answered and what a request without the
   header gets, and `2026-12-01`. Any other value is a 400 `invalid_header`
