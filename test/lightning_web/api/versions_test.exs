@@ -4,6 +4,7 @@ defmodule LightningWeb.API.VersionsTest do
   import Lightning.Factories
   import LightningWeb.API.ProblemHelpers
 
+  alias LightningWeb.API.SpecHelpers
   alias LightningWeb.API.Version
 
   @header "lightning-api-version"
@@ -97,6 +98,19 @@ defmodule LightningWeb.API.VersionsTest do
       assert get_resp_header(conn, "vary") == ["Origin, #{@header}"]
     end
 
+    test "is 400 for a date that isn't released on the session routes too" do
+      for verb <- [:get, :post, :delete] do
+        conn =
+          build_conn()
+          |> LightningWeb.API.SessionHelpers.from_own_page()
+          |> put_req_header(@header, "2025-01-01")
+          |> dispatch(@endpoint, verb, ~p"/api/session", "{}")
+
+        assert_problem(conn, 400, :invalid_header, [@unreleased])
+        SpecHelpers.assert_spec_response(conn, 400)
+      end
+    end
+
     test "is 400 before the token is checked", %{conn: conn} do
       conn
       |> delete_req_header("authorization")
@@ -109,13 +123,9 @@ defmodule LightningWeb.API.VersionsTest do
   end
 
   test "a route a version adds is 404 to an earlier version", %{conn: conn} do
-    for {verb, path} <- [
-          {:post, ~p"/api/projects"},
-          {:put, ~p"/api/projects/#{Ecto.UUID.generate()}"},
-          {:get, ~p"/api/me"},
-          {:get, ~p"/api/me/memberships"},
-          {:get, ~p"/api/me/tokens"}
-        ] do
+    for {{verb, route}, _added} <- SpecHelpers.added_routes() do
+      path = String.replace(route, ~r/:\w+/, Ecto.UUID.generate())
+
       conn
       |> dispatch(@endpoint, verb, path, "{}")
       |> assert_problem(404, :not_found, [])

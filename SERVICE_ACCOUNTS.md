@@ -22,7 +22,8 @@ A service account differs from a person's personal access token:
 
 [Set up a new instance](#set-up-a-new-instance) is for the operator who sets up
 the key. [Get an access token](#get-an-access-token) is for whoever writes the
-program that uses it. [API](API.md) lists what the token can call.
+program that uses it. [API](API.md) says how to use the token and where the
+routes are described.
 
 > #### Still under development {: .warning}
 >
@@ -527,8 +528,8 @@ project, its workflows or its runs needs `projects:write`.
 A token without the grant a route needs gets 403 `insufficient_scope`. The
 body's `scope` and the `WWW-Authenticate` header both name the grant. Lightning
 checks the grant before it looks for the record, so the answer is the same
-whether or not the record exists. [API](API.md#routes) lists the grant each
-route needs.
+whether or not the record exists. The OpenAPI spec names the grant each route
+needs, in its `serviceAccount` security; [API](API.md) says where to read it.
 
 ## Change or remove the key
 

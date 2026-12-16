@@ -8,9 +8,10 @@ and collections, and read its workflows, runs and logs.
 > The API is undergoing extensive improvements. Expect fixes and new endpoints.
 
 This page covers what every route shares: tokens, versions, errors and paging.
-For what one route takes and answers, read the OpenAPI spec at
-`GET /api/openapi.yaml`, which needs no token. It describes version `2026-12-01`
-and doesn't cover every route yet. The [routes](#routes) table lists them all.
+The routes themselves are described in the OpenAPI spec, served at
+`GET /api/openapi.yaml` without a token: what each takes and answers, and which
+tokens it accepts. It describes version `2026-12-01`. In development, Lightning
+renders it at `/dev/api-docs`.
 
 ## Authenticate
 
@@ -20,16 +21,21 @@ Send a token in the `Authorization` header on every request:
 Authorization: Bearer <token>
 ```
 
-Two kinds of bearer token work:
+Three kinds of bearer token work:
 
-- The service account's access token, for automation that sets up an instance.
-  [Service accounts](SERVICE_ACCOUNTS.md) explains how to get one. It carries
-  only the token grants it asked for, and the [routes](#routes) table lists the
-  grant each route needs.
 - A personal access token, which you create in Lightning under your profile at
   **Personal Access Tokens**. It acts with your own permissions on your projects
-  and lasts until you revoke it. `/api/users` takes only the service account's
-  token.
+  and lasts until you revoke it.
+- The service account's access token, for automation that sets up an instance.
+  [Service accounts](SERVICE_ACCOUNTS.md) explains how to get one. It carries
+  only the token grants it asked for, and each route in the spec names the grant
+  it needs.
+- A repo connection's token, which Lightning saves as a secret in the GitHub
+  repository when you connect a project to it. It can only read and provision
+  that one project.
+
+Not every route takes every kind. Each route in the spec lists the ones it
+accepts, and refuses the rest with 401 or 403.
 
 Lightning's own web app sends no `Authorization` header. It is authenticated by
 the session cookie that signing in sets, and only when the request comes from
@@ -59,8 +65,9 @@ in `#/data/attributes/name`.
   are JSON, except `GET /api/provision/yaml` and `GET /api/openapi.yaml`, which
   answer YAML.
 - Ids are UUIDs.
-- A `PUT` on a route the table marks "create or replace" takes an id you choose.
-  It answers 201 when it creates the record and 200 when it replaces one.
+- A `PUT` that can create a record takes an id you choose. It answers 201 when
+  it creates the record and 200 when it replaces one. The spec says which `PUT`
+  routes can create.
 - Send only the keys a route accepts. A route can refuse any other key with a
   422 whose entry has the code `unknown_key`.
 - Lists that page take `page`, from 1, and `page_size`, which defaults to 10 and
@@ -98,8 +105,8 @@ entry has a `code`, a `detail`, and one member that says where the problem is:
 - `pointer`: a JSON Pointer into the request body, such as `#/members/0/email`.
 - `parameter`: a query parameter's name.
 - `header`: a request header's name, in lower case.
-- `path`: a path segment, named as in the [routes](#routes) table, such as `id`
-  or `project_id`.
+- `path`: a path segment, named as in the spec's paths, such as `id` or
+  `project_id`.
 
 These are the codes most callers handle. The full list, entry codes included, is
 in `LightningWeb.API.Codes`.
@@ -147,93 +154,3 @@ hears 404 or 400 for the id:
 A record in another project counts as missing. A project scheduled for deletion
 answers 409 `scheduled_for_deletion`, but only to a caller who would otherwise
 be allowed.
-
-## Routes
-
-Every route, and the token grant the service account needs to call it. The
-OpenAPI spec has the rest.
-
-- "Session only" routes serve Lightning's own web app and take its session
-  cookie, not a bearer token.
-- A route "not open to the service account" answers its token with 403
-  `forbidden`.
-- A route marked "from" a version answers 404 to an earlier one.
-- The service account must send `project_id` to list credentials, work orders,
-  runs or log lines at the top level.
-
-### Accounts
-
-| Method   | Path                  | What it does                                                | Token grant                     |
-| -------- | --------------------- | ----------------------------------------------------------- | ------------------------------- |
-| `GET`    | `/api/openapi.yaml`   | Reads the OpenAPI spec, as YAML                             | None                            |
-| `POST`   | `/api/oauth/token`    | Exchanges a service account's assertion for a token         | None                            |
-| `POST`   | `/api/session`        | Signs in, or finishes signing in with an MFA code           | None                            |
-| `GET`    | `/api/session`        | Reads the session and its CSRF token                        | Session only                    |
-| `DELETE` | `/api/session`        | Signs out                                                   | Session only                    |
-| `GET`    | `/api/me`             | Reads the signed-in person's account, from `2026-12-01`     | Not open to the service account |
-| `GET`    | `/api/me/memberships` | Lists the signed-in person's memberships, from `2026-12-01` | Not open to the service account |
-| `GET`    | `/api/me/tokens`      | Lists the signed-in person's tokens, from `2026-12-01`      | Not open to the service account |
-| `GET`    | `/api/users`          | Lists users, or finds one by `email`                        | `users:read`                    |
-| `GET`    | `/api/users/:id`      | Reads a user                                                | `users:read`                    |
-| `POST`   | `/api/users`          | Creates a user                                              | `users:write`                   |
-| `PATCH`  | `/api/users/:id`      | Changes a user                                              | `users:write`                   |
-| `POST`   | `/api/users/register` | Signs up, where the instance offers it                      | None                            |
-
-### Projects
-
-| Method | Path                                        | What it does                                                  | Token grant                     |
-| ------ | ------------------------------------------- | ------------------------------------------------------------- | ------------------------------- |
-| `GET`  | `/api/projects`                             | Lists projects                                                | `projects:write`                |
-| `GET`  | `/api/projects/:id`                         | Reads a project                                               | `projects:write`                |
-| `PUT`  | `/api/projects/:id`                         | Creates or replaces a project, from `2026-12-01`              | `projects:write`                |
-| `POST` | `/api/projects`                             | Creates a project the caller owns, from `2026-12-01`          | Not open to the service account |
-| `GET`  | `/api/provision/:id`                        | Reads a project as a [provisioning](PROVISIONING.md) document | `projects:write`                |
-| `GET`  | `/api/provision/yaml`                       | Reads a project, named by `id`, as YAML                       | `projects:write`                |
-| `POST` | `/api/provision`                            | Applies a [provisioning](PROVISIONING.md) document            | Not open to the service account |
-| `GET`  | `/api/projects/:project_id/collections/:id` | Reads a collection                                            | `collections:write`             |
-| `PUT`  | `/api/projects/:project_id/collections/:id` | Creates or replaces a collection                              | `collections:write`             |
-
-### Credentials
-
-| Method   | Path                                    | What it does                                           | Token grant                     |
-| -------- | --------------------------------------- | ------------------------------------------------------ | ------------------------------- |
-| `GET`    | `/api/credentials`                      | Lists your credentials, or a project's by `project_id` | `credentials:write`             |
-| `GET`    | `/api/projects/:project_id/credentials` | Lists a project's credentials                          | `credentials:write`             |
-| `GET`    | `/api/credentials/:id`                  | Reads a credential, without its secrets                | `credentials:write`             |
-| `PUT`    | `/api/credentials/:id`                  | Creates or replaces a credential                       | `credentials:write`             |
-| `POST`   | `/api/credentials`                      | Creates a credential you own                           | Not open to the service account |
-| `DELETE` | `/api/credentials/:id`                  | Deletes a credential you own                           | Not open to the service account |
-
-### Workflows and runs
-
-| Method  | Path                                        | What it does                      | Token grant      |
-| ------- | ------------------------------------------- | --------------------------------- | ---------------- |
-| `GET`   | `/api/projects/:project_id/workflows`       | Lists a project's workflows       | `projects:write` |
-| `GET`   | `/api/projects/:project_id/workflows/:id`   | Reads a workflow                  | `projects:write` |
-| `POST`  | `/api/projects/:project_id/workflows`       | Creates a workflow                | `projects:write` |
-| `PATCH` | `/api/projects/:project_id/workflows/:id`   | Changes a workflow                | `projects:write` |
-| `PUT`   | `/api/projects/:project_id/workflows/:id`   | Changes a workflow                | `projects:write` |
-| `GET`   | `/api/projects/:project_id/jobs`            | Lists a project's jobs            | `projects:write` |
-| `GET`   | `/api/projects/:project_id/jobs/:id`        | Reads a job                       | `projects:write` |
-| `GET`   | `/api/projects/:project_id/work_orders`     | Lists a project's work orders     | `projects:write` |
-| `GET`   | `/api/projects/:project_id/work_orders/:id` | Reads a work order                | `projects:write` |
-| `GET`   | `/api/projects/:project_id/runs`            | Lists a project's runs            | `projects:write` |
-| `GET`   | `/api/projects/:project_id/runs/:id`        | Reads a run                       | `projects:write` |
-| `GET`   | `/api/workflows`                            | Lists workflows across projects   | `projects:write` |
-| `GET`   | `/api/workflows/:id`                        | Reads a workflow                  | `projects:write` |
-| `GET`   | `/api/jobs`                                 | Lists jobs across projects        | `projects:write` |
-| `GET`   | `/api/jobs/:id`                             | Reads a job                       | `projects:write` |
-| `GET`   | `/api/work_orders`                          | Lists work orders across projects | `projects:write` |
-| `GET`   | `/api/work_orders/:id`                      | Reads a work order                | `projects:write` |
-| `GET`   | `/api/runs`                                 | Lists runs across projects        | `projects:write` |
-| `GET`   | `/api/runs/:id`                             | Reads a run                       | `projects:write` |
-| `GET`   | `/api/log_lines`                            | Lists log lines                   | `projects:write` |
-
-### Lightning's web app
-
-| Method | Path                                                               | What it does                  | Token grant  |
-| ------ | ------------------------------------------------------------------ | ----------------------------- | ------------ |
-| `GET`  | `/api/ai_assistant/sessions`                                       | Lists AI assistant sessions   | Session only |
-| `GET`  | `/api/projects/:project_id/workflows/:workflow_id/health/outcomes` | Workflow health: run outcomes | Session only |
-| `GET`  | `/api/projects/:project_id/workflows/:workflow_id/health/failures` | Workflow health: failures     | Session only |
-| `GET`  | `/api/projects/:project_id/workflows/:workflow_id/health/runs`     | Workflow health: runs         | Session only |

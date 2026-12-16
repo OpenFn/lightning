@@ -40,10 +40,10 @@ not here to learn how the code is organised. Write for the job.
 - No commit SHAs, PR numbers, line references, or "as of" dates in the prose.
   Git has those.
 - No repeating a fact that lives in another doc. Link once and stop.
-- In `API.md`, nothing about one endpoint or one resource. It is the general
-  guide: what every route shares, and one table row per route. What a route
-  takes, answers and refuses goes in the OpenAPI spec
-  (`priv/openapi/lightning.yaml`), which tests hold to the code.
+- In `API.md`, nothing about one endpoint or one resource, and no list of
+  routes. It is the general guide: what every route shares. Which routes exist,
+  what each takes, answers and refuses, and which tokens it accepts go in the
+  OpenAPI spec (`priv/openapi/lightning.yaml`), which tests hold to the code.
 
 ## Environment variables
 
