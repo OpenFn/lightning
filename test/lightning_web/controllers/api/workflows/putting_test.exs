@@ -3,6 +3,7 @@ defmodule LightningWeb.API.Workflows.PuttingTest do
 
   import LightningWeb.API.ProblemHelpers
   import Lightning.Factories
+  import LightningWeb.API.SpecHelpers
   import LightningWeb.ApiWorkflowsHelpers
 
   setup %{conn: conn} do
@@ -142,17 +143,17 @@ defmodule LightningWeb.API.Workflows.PuttingTest do
 
       complete_update =
         workflow
-        |> then(fn %{
-                     edges: edges,
-                     jobs: jobs
-                   } ->
-          last_job = List.last(jobs)
-          last_edge = List.last(edges)
+        |> then(fn %{edges: edges, jobs: jobs} ->
+          removed =
+            Enum.find(jobs, fn job ->
+              Enum.any?(edges, &(&1.target_job_id == job.id)) and
+                not Enum.any?(edges, &(&1.source_job_id == job.id))
+            end)
 
           Map.merge(workflow, %{
             name: "work1.1",
-            edges: List.delete(edges, last_edge),
-            jobs: List.delete(jobs, last_job)
+            edges: Enum.reject(edges, &(&1.target_job_id == removed.id)),
+            jobs: List.delete(jobs, removed)
           })
         end)
 
@@ -328,6 +329,48 @@ defmodule LightningWeb.API.Workflows.PuttingTest do
       conn
       |> put(~p"/api/projects/#{project.id}/workflows/#{workflow.id}", "[1]")
       |> assert_problem(400, :malformed, [])
+    end
+  end
+
+  describe "PUT at 2026-12-01" do
+    @describetag api_version: "2026-12-01"
+    setup [:assign_bearer_for_api, :create_project_for_current_user]
+
+    test "changes only the keys sent, as PATCH does, and answers the flat workflow",
+         %{conn: conn, project: project} do
+      workflow = insert(:simple_workflow, name: "before", project: project)
+
+      conn =
+        put(
+          conn,
+          ~p"/api/projects/#{project.id}/workflows/#{workflow.id}",
+          Jason.encode!(%{name: "after"})
+        )
+
+      response = assert_spec_response(conn, 200)
+      saved = get_saved_workflow(workflow)
+
+      assert saved.name == "after"
+      assert length(saved.jobs) == length(workflow.jobs)
+
+      assert Map.update!(response, "workflow", &sort_children/1) == %{
+               "workflow" => saved |> encode_decode() |> sort_children()
+             }
+    end
+
+    test "refuses a body that isn't a JSON object with a problem the spec describes",
+         %{conn: conn, project: project} do
+      workflow = insert(:simple_workflow, project: project)
+
+      conn =
+        put(
+          conn,
+          ~p"/api/projects/#{project.id}/workflows/#{workflow.id}",
+          "[1]"
+        )
+
+      assert_problem(conn, 400, :malformed, [])
+      assert_spec_response(conn, 400)
     end
   end
 end

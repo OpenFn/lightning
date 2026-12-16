@@ -114,7 +114,7 @@ defmodule LightningWeb.API.Workflows.ListingTest do
 
       conn = get(conn, ~p"/api/projects/#{project}/workflows")
 
-      assert json_response(conn, 200)["data"] == [record(bare)]
+      assert assert_spec_response(conn, 200)["data"] == [record(bare)]
       refute conn.resp_body =~ deleted.id
       refute conn.resp_body =~ elsewhere.id
     end

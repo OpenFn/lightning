@@ -346,6 +346,36 @@ defmodule LightningWeb.API.Workflows.IncludingTest do
                "include=jobs.project_credential%2Cjobs.keychain_credential"
     end
 
+    test "gives an edge saved without a target a null target", context do
+      [_load, extract] = context.jobs
+
+      edge =
+        insert(:edge,
+          workflow: context.workflow,
+          source_job: extract,
+          target_job: nil,
+          condition_type: :on_job_failure,
+          inserted_at: ~U[2026-12-03 09:00:00Z]
+        )
+
+      response = list(context, "edges")
+
+      assert Enum.find(response["included"], &(&1["id"] == edge.id)) == %{
+               "type" => "edges",
+               "id" => edge.id,
+               "attributes" => %{
+                 "condition_type" => "on_job_failure",
+                 "condition_expression" => nil,
+                 "condition_label" => nil,
+                 "enabled" => true
+               },
+               "relationships" => %{
+                 "source" => to_one("jobs", extract),
+                 "target" => %{"data" => nil}
+               }
+             }
+    end
+
     test "always carries its project, and only the other relationships asked for; one not asked for is absent",
          context do
       for {include, names, types} <- [
@@ -377,7 +407,7 @@ defmodule LightningWeb.API.Workflows.IncludingTest do
           ~p"/api/projects/#{context.project}/workflows?include=triggers,jobs,edges,jobs.project_credential,jobs.keychain_credential"
         )
 
-      assert json_response(conn, 200)
+      assert_spec_response(conn, 200)
 
       refute conn.resp_body =~ "a-credential-secret"
       refute conn.resp_body =~ context.credential.oauth_client.client_secret
