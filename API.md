@@ -56,7 +56,8 @@ in `#/data/attributes/name`.
 ## Conventions
 
 - Send request bodies as JSON with `Content-Type: application/json`. Responses
-  are JSON, except `GET /api/provision/yaml`.
+  are JSON, except `GET /api/provision/yaml` and `GET /api/openapi.yaml`, which
+  answer YAML.
 - Ids are UUIDs.
 - A `PUT` on a route the table marks "create or replace" takes an id you choose.
   It answers 201 when it creates the record and 200 when it replaces one.
