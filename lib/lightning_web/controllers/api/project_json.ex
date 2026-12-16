@@ -8,7 +8,9 @@ defmodule LightningWeb.API.ProjectJSON do
   `include=workflows` puts each project's workflows in `included`, whole, as
   `LightningWeb.API.WorkflowsJSONAPI.workflow/2` builds every workflow.
   `include=members` puts its `project-memberships` there, with the `users`
-  they join.
+  they join. `include=stats` puts a `project-stats` record there per project,
+  with the project's id, from the `stats` map the controller passes beside the
+  page (`Lightning.Projects.project_stats/2`).
   """
   use LightningWeb, :verified_routes
 
@@ -20,12 +22,17 @@ defmodule LightningWeb.API.ProjectJSON do
 
   @fields ~w(name description requires_mfa retention_policy inserted_at updated_at)a
 
-  def render("index.json", %{
-        page: page,
-        include: include,
-        filters: filters,
-        conn: conn
-      }) do
+  def render(
+        "index.json",
+        %{
+          page: page,
+          include: include,
+          filters: filters,
+          conn: conn
+        } = assigns
+      ) do
+    stats = Map.get(assigns, :stats)
+
     %{
       data:
         Enum.map(page.entries, fn project ->
@@ -33,14 +40,14 @@ defmodule LightningWeb.API.ProjectJSON do
           |> resource(conn)
           |> Map.put(
             :relationships,
-            relationships(include, &related(project, &1))
+            relationships(include, &related(project, &1, stats))
           )
         end),
       included:
         included(
           for project <- page.entries,
               name <- include,
-              do: included_for(project, name)
+              do: included_for(project, name, stats)
         ),
       meta: page_meta(page),
       links: pagination_links(conn, page, filters)
@@ -85,12 +92,31 @@ defmodule LightningWeb.API.ProjectJSON do
 
   defp related(_project, _name), do: :not_loaded
 
-  defp included_for(project, name) do
-    case {related(project, name), name} do
+  # Left out for a project the caller may not open, as `stats` has no entry.
+  defp related(%{id: id}, :stats, %{} = stats) when is_map_key(stats, id),
+    do: project_stats(id, stats[id])
+
+  defp related(project, name, _stats), do: related(project, name)
+
+  defp included_for(project, name, stats) do
+    case {related(project, name, stats), name} do
       {:not_loaded, _name} -> []
       {memberships, :members} -> memberships ++ member_users(project)
-      {records, _name} -> records
+      {records, _name} -> List.wrap(records)
     end
+  end
+
+  defp project_stats(project_id, stats) do
+    %{
+      type: "project-stats",
+      id: project_id,
+      attributes:
+        Map.take(stats, [
+          :workflows_count,
+          :collaborators_count,
+          :last_updated_at
+        ])
+    }
   end
 
   defp member_users(project),

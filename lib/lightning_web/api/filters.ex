@@ -134,7 +134,8 @@ defmodule LightningWeb.API.Filters do
 
   @doc """
   The projects list's filters, or a changeset with an error on every bad
-  parameter: `include`, a comma-separated list of `workflows` and `members`.
+  parameter: `include`, a comma-separated list of `workflows`, `members` and
+  `stats`.
 
   From `2026-12-01` any other `include` is a changeset error, as JSON:API has
   it. `2022-03-01` drops what it doesn't know and reads the rest, since
@@ -142,7 +143,7 @@ defmodule LightningWeb.API.Filters do
   """
   @spec projects(Plug.Conn.t()) :: {:ok, map()} | {:error, Changeset.t()}
   def projects(%Plug.Conn{params: params} = conn) do
-    allowed = [:workflows, :members]
+    allowed = [:workflows, :members, :stats]
 
     params =
       cond do

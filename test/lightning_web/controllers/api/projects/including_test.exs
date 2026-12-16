@@ -169,7 +169,13 @@ defmodule LightningWeb.API.Projects.IncludingTest do
                "members" => %{
                  "data" => [%{"type" => "project-memberships", "id" => pu.id}]
                }
-             }, [{"project-memberships", pu.id}, {"users", user.id}]}
+             }, [{"project-memberships", pu.id}, {"users", user.id}]},
+            {"stats",
+             %{
+               "stats" => %{
+                 "data" => %{"type" => "project-stats", "id" => project.id}
+               }
+             }, [{"project-stats", project.id}]}
           ] do
         response =
           conn
@@ -256,7 +262,7 @@ defmodule LightningWeb.API.Projects.IncludingTest do
 
       response =
         conn
-        |> get(~p"/api/projects?include=workflows,members")
+        |> get(~p"/api/projects?include=workflows,members,stats")
         |> json_response(200)
 
       url = LightningWeb.Endpoint.url()
@@ -307,7 +313,7 @@ defmodule LightningWeb.API.Projects.IncludingTest do
          %{conn: conn, user: user} do
       list = fn ->
         conn
-        |> get(~p"/api/projects?include=workflows,members")
+        |> get(~p"/api/projects?include=workflows,members,stats")
         |> json_response(200)
       end
 
@@ -327,7 +333,7 @@ defmodule LightningWeb.API.Projects.IncludingTest do
       assert {%{"data" => [_, _, _, _]}, ^one_project} = count_queries(list)
     end
 
-    test "refuses a list with any value that isn't workflows or members, the workflow list's own includes among them",
+    test "refuses a list with any value that isn't workflows, members or stats, the workflow list's own includes among them",
          %{conn: conn, user: user} do
       insert(:project, project_users: [%{user: user}])
 
@@ -342,7 +348,8 @@ defmodule LightningWeb.API.Projects.IncludingTest do
           %{
             "parameter" => "include",
             "code" => "invalid_include",
-            "detail" => "can't include #{value}; use workflows or members"
+            "detail" =>
+              "can't include #{value}; use workflows or members or stats"
           }
         ])
       end

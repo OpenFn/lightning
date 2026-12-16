@@ -358,7 +358,7 @@ defmodule LightningWeb.API.Projects.ReadingTest do
     @describetag api_version: "2026-12-01"
     setup [:assign_bearer_for_api]
 
-    test "lists their own projects and every live, top-level one that allows support access, once each, by name, with includes",
+    test "lists their own projects and every live, top-level one that allows support access, once each, by name, with includes and stats",
          %{conn: conn} do
       support = insert(:user, support_user: true)
       other = insert(:user)
@@ -393,10 +393,10 @@ defmodule LightningWeb.API.Projects.ReadingTest do
 
       [membership] = supported.project_users
 
-      %{"data" => data} =
+      %{"data" => data, "included" => included} =
         conn
         |> assign_bearer(support)
-        |> get(~p"/api/projects?include=members")
+        |> get(~p"/api/projects?include=members,stats")
         |> json_response(200)
 
       assert Enum.map(data, & &1["id"]) == [own.id, supported.id]
@@ -406,8 +406,18 @@ defmodule LightningWeb.API.Projects.ReadingTest do
                  "data" => [
                    %{"type" => "project-memberships", "id" => membership.id}
                  ]
+               },
+               "stats" => %{
+                 "data" => %{"type" => "project-stats", "id" => supported.id}
                }
              }
+
+      # Support access isn't a membership, so it isn't counted.
+      assert %{"attributes" => %{"collaborators_count" => 1}} =
+               Enum.find(
+                 included,
+                 &(&1["type"] == "project-stats" and &1["id"] == supported.id)
+               )
     end
 
     test "a person who isn't support staff doesn't see a project that allows support access",

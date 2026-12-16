@@ -74,14 +74,16 @@ defmodule LightningWeb.API.ProjectController do
   - `conn` - The Plug connection struct with the current resource assigned
   - `params` - Map of query parameters for pagination, and `include`
 
-  `include` is a comma-separated list of `workflows` and `members`, read by
+  `include` is a comma-separated list of `workflows`, `members` and `stats`, read by
   `LightningWeb.API.Filters.projects/1`. Each one asked for puts that
   relationship on every project, as resource identifiers, and the records once
   each in the top-level `included`. A relationship not
   asked for is absent; one asked for and empty is `{"data": []}`. `members`
   are `project-memberships` records, each with its `role` and its `project`
   and `user`; the users come in `included` too, with only their names and
-  email. From `2026-12-01` an unknown value is 400 `invalid_parameter` with
+  email. `stats` is a `project-stats` record per project, with the same id,
+  holding the figures its card shows (`Lightning.Projects.project_stats/2`).
+  From `2026-12-01` an unknown value is 400 `invalid_parameter` with
   an `invalid_include` entry; `2022-03-01` ignores it.
 
   ## Returns
@@ -93,6 +95,7 @@ defmodule LightningWeb.API.ProjectController do
       GET /api/projects
       GET /api/projects?page=2&page_size=50
       GET /api/projects?include=workflows,members
+      GET /api/projects?include=stats
   """
   @spec index(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def index(conn, params) do
@@ -106,12 +109,16 @@ defmodule LightningWeb.API.ProjectController do
         Projects.paginate_projects_for(
           conn.assigns.scope,
           Filters.page(params),
-          include
+          include -- [:stats]
         )
 
       render(conn, "index.json",
         page: page,
         include: include,
+        stats:
+          if(:stats in include,
+            do: Projects.project_stats(conn.assigns.scope, page.entries)
+          ),
         filters: filters,
         conn: conn
       )

@@ -147,7 +147,8 @@ defmodule LightningWeb.API.FiltersTest do
   describe "projects/1" do
     test "at 2022-03-01, drops what it doesn't know and reads the rest" do
       for {include, expected} <- [
-            {"workflows,secrets,members", %{include: [:workflows, :members]}},
+            {"workflows,secrets,members,stats",
+             %{include: [:workflows, :members, :stats]}},
             {"secrets", %{}},
             {["members", "Workflows"], %{include: [:members]}},
             {%{"a" => "b"}, %{}}
@@ -163,6 +164,7 @@ defmodule LightningWeb.API.FiltersTest do
             {%{}, %{}},
             {%{"include" => ""}, %{}},
             {%{"include" => "members"}, %{include: [:members]}},
+            {%{"include" => "stats"}, %{include: [:stats]}},
             {%{"include" => "workflows,members,workflows"},
              %{include: [:workflows, :members]}},
             {%{"include" => ["members", "workflows"]},
@@ -175,14 +177,16 @@ defmodule LightningWeb.API.FiltersTest do
 
     test "refuses the whole list when any value isn't a relationship, naming each one" do
       for {include, detail} <- [
-            {"secrets", "can't include secrets; use workflows or members"},
-            {"workflows,secrets,stats",
-             "can't include secrets, stats; use workflows or members"},
-            {"Workflows", "can't include Workflows; use workflows or members"},
+            {"secrets",
+             "can't include secrets; use workflows or members or stats"},
+            {"workflows,secrets,stats,jobs",
+             "can't include secrets, jobs; use workflows or members or stats"},
+            {"Workflows",
+             "can't include Workflows; use workflows or members or stats"},
             {Enum.map_join(1..7, ",", &"bad#{&1}"),
-             "can't include bad1, bad2, bad3, bad4, bad5; use workflows or members"},
+             "can't include bad1, bad2, bad3, bad4, bad5; use workflows or members or stats"},
             {String.duplicate("x", 3000),
-             "can't include #{String.duplicate("x", 40)}; use workflows or members"}
+             "can't include #{String.duplicate("x", 40)}; use workflows or members or stats"}
           ] do
         assert {:error, changeset} =
                  Filters.projects(dated(%{"include" => include}))
