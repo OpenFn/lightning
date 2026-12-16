@@ -3,6 +3,7 @@ defmodule LightningWeb.API.Credentials.RefusalsTest do
 
   import Lightning.Factories
   import LightningWeb.API.ProblemHelpers
+  import LightningWeb.API.SpecHelpers
   import LightningWeb.ApiCredentialsHelpers
   import Lightning.ServiceAccountHelpers
   import Lightning.AdaptorTestHelpers
@@ -64,6 +65,31 @@ defmodule LightningWeb.API.Credentials.RefusalsTest do
   end
 
   describe "a link it cannot make" do
+    @tag api_version: "2026-12-01"
+    test "answers a link to a project the caller can't see in the spec's shape",
+         %{conn: conn} do
+      user = insert(:user)
+      unseen = insert(:project)
+
+      conn =
+        conn
+        |> with_pat(user)
+        |> post(
+          ~p"/api/credentials",
+          credential_body(%{"project_credentials" => links([unseen.id])})
+        )
+
+      assert_problem(conn, 422, :invalid, [
+        %{
+          "pointer" => "#/project_credentials/0/project_id",
+          "code" => "not_found",
+          "detail" => "names nothing you can see"
+        }
+      ])
+
+      assert_spec_response(conn, 422)
+    end
+
     test "refuses a link it can't make, at the link, on POST and PUT", %{
       conn: conn
     } do
@@ -288,6 +314,8 @@ defmodule LightningWeb.API.Credentials.RefusalsTest do
            [entry.("#/owner", "not_found", "names nothing you can see")]},
         missing_owner:
           {%{"owner" => nil}, [entry.("#/owner", "required", "can't be blank")]},
+        owner_not_string:
+          {%{"owner" => 123}, [entry.("#/owner", "type", "is invalid")]},
         other_id:
           {%{"id" => Ecto.UUID.generate()},
            [
@@ -464,6 +492,22 @@ defmodule LightningWeb.API.Credentials.RefusalsTest do
   end
 
   describe "PUT, for a person's token" do
+    @tag api_version: "2026-12-01"
+    test "is refused with 409 in the spec's shape", %{conn: conn} do
+      user = insert(:user)
+
+      credential =
+        scheduled_for_deletion(existing_credential(user, insert(:project)))
+
+      conn =
+        conn
+        |> with_pat(user)
+        |> put_credential(credential.id, credential_body(%{"name" => "Renamed"}))
+
+      assert_problem(conn, 409, :scheduled_for_deletion, [])
+      assert_spec_response(conn, 409)
+    end
+
     test "is refused with 409 on their own credential while it is being deleted",
          %{conn: conn} do
       user = insert(:user)
@@ -692,6 +736,17 @@ defmodule LightningWeb.API.Credentials.RefusalsTest do
 
   describe "DELETE, refused" do
     setup [:assign_bearer_for_api]
+
+    @tag api_version: "2026-12-01"
+    test "answers 409 in_use in the spec's shape", %{conn: conn, user: user} do
+      credential = insert(:credential, user: user, schema: "raw")
+      insert(:step, credential: credential)
+
+      conn = delete(conn, ~p"/api/credentials/#{credential.id}")
+
+      assert_problem(conn, 409, :in_use, [])
+      assert_spec_response(conn, 409)
+    end
 
     test "answers 409 in_use for a credential runs have used", %{
       conn: conn,

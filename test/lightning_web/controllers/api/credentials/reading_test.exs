@@ -4,6 +4,7 @@ defmodule LightningWeb.API.Credentials.ReadingTest do
   import Lightning.Factories
   import Lightning.QueryCountHelpers
   import LightningWeb.API.ProblemHelpers
+  import LightningWeb.API.SpecHelpers
   import LightningWeb.ApiCredentialsHelpers
   import Lightning.ServiceAccountHelpers
 
@@ -13,6 +14,51 @@ defmodule LightningWeb.API.Credentials.ReadingTest do
 
   describe "listing what the caller owns" do
     setup [:assign_bearer_for_api]
+
+    @tag api_version: "2026-12-01"
+    test "answers each credential the caller owns whole, never its secret values",
+         %{conn: conn, user: user} do
+      project =
+        insert(:project,
+          name: "clinic",
+          description: "Patient intake",
+          project_users: [%{user_id: user.id, role: :owner}]
+        )
+
+      credential =
+        insert(:credential,
+          user: user,
+          name: "Clinic DHIS2",
+          schema: "raw",
+          external_id: "dhis2-1",
+          project_credentials: [%{project_id: project.id}]
+        )
+        |> with_body(%{name: "main", body: %{"password" => secret()}})
+
+      insert(:credential, user: insert(:user), schema: "raw")
+
+      conn = get(conn, ~p"/api/credentials")
+
+      assert assert_spec_response(conn, 200) == %{
+               "credentials" => [credential_json(credential.id, [project])],
+               "errors" => %{},
+               "links" => single_page_links("/api/credentials")
+             }
+
+      refute conn.resp_body =~ secret()
+    end
+
+    @tag api_version: "2026-12-01"
+    test "is refused to the service account, which owns no credentials", %{
+      conn: conn
+    } do
+      {conn, _account} = with_service_account(conn, ["credentials:write"])
+
+      conn = get(conn, ~p"/api/credentials")
+
+      assert_problem(conn, 403, :forbidden, [])
+      assert_spec_response(conn, 403)
+    end
 
     test "lists all credentials owned by the user", %{conn: conn, user: user} do
       # Create some credentials for the user
@@ -149,6 +195,59 @@ defmodule LightningWeb.API.Credentials.ReadingTest do
 
   describe "listing a project's credentials" do
     setup [:assign_bearer_for_api]
+
+    @tag api_version: "2026-12-01"
+    test "answers each credential linked to the project whole, by the path or the query",
+         %{conn: conn, user: user} do
+      project =
+        insert(:project,
+          name: "clinic",
+          project_users: [%{user_id: user.id, role: :viewer}]
+        )
+
+      credential =
+        insert(:credential,
+          user: insert(:user),
+          name: "Clinic DHIS2",
+          schema: "raw",
+          project_credentials: [%{project_id: project.id}]
+        )
+        |> with_body(%{name: "main", body: %{"password" => secret()}})
+
+      for {path, links} <- [
+            {~p"/api/projects/#{project.id}/credentials",
+             single_page_links("/api/projects/#{project.id}/credentials")},
+            {~p"/api/credentials?#{%{project_id: project.id}}",
+             single_page_links("/api/credentials", %{"project_id" => project.id})}
+          ] do
+        conn = get(conn, path)
+
+        assert assert_spec_response(conn, 200) == %{
+                 "credentials" => [credential_json(credential.id, [project])],
+                 "errors" => %{},
+                 "links" => links
+               },
+               path
+
+        refute conn.resp_body =~ secret()
+      end
+    end
+
+    @tag api_version: "2026-12-01"
+    test "is refused to a caller who isn't a member, by the path or the query",
+         %{conn: conn} do
+      project = insert(:project)
+
+      for path <- [
+            ~p"/api/projects/#{project.id}/credentials",
+            ~p"/api/credentials?#{%{project_id: project.id}}"
+          ] do
+        conn = get(conn, path)
+
+        assert_problem(conn, 403, :forbidden, [])
+        assert_spec_response(conn, 403)
+      end
+    end
 
     test "lists all credentials in a project when user has access", %{
       conn: conn,
@@ -429,6 +528,35 @@ defmodule LightningWeb.API.Credentials.ReadingTest do
   end
 
   describe "showing one credential" do
+    @tag api_version: "2026-12-01"
+    test "a service account holding projects:write reads the credential whole, its projects named",
+         %{conn: conn} do
+      {conn, _account} =
+        with_service_account(conn, ["credentials:write", "projects:write"])
+
+      project = insert(:project, name: "clinic")
+      credential = existing_credential(insert(:user), project)
+
+      conn = get(conn, ~p"/api/credentials/#{credential.id}")
+
+      assert assert_spec_response(conn, 200) == %{
+               "credential" => credential_json(credential.id, [project]),
+               "errors" => %{}
+             }
+
+      refute conn.resp_body =~ "password"
+    end
+
+    @tag api_version: "2026-12-01"
+    test "tells the service account an id names no credential", %{conn: conn} do
+      {conn, _account} = with_service_account(conn, ["credentials:write"])
+
+      conn = get(conn, ~p"/api/credentials/#{Ecto.UUID.generate()}")
+
+      assert_problem(conn, 404, :not_found, [])
+      assert_spec_response(conn, 404)
+    end
+
     test "a service account with the scope reads any credential, never its body",
          %{conn: conn} do
       {conn, _account} = with_service_account(conn, ["credentials:write"])
