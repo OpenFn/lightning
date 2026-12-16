@@ -114,6 +114,17 @@ defmodule LightningWeb.API.SentinelSweepTest do
     {:delete, "/api/session"} => {204, nil, []}
   }
 
+  # A route a version adds answers 404 to a request for an earlier version,
+  # once the token is checked.
+  @added %{
+    {:post, "/api/projects"} => ~D[2026-12-01],
+    {:put, "/api/projects/:id"} => ~D[2026-12-01],
+    {:get, "/api/me"} => ~D[2026-12-01],
+    {:patch, "/api/me"} => ~D[2026-12-01],
+    {:get, "/api/me/memberships"} => ~D[2026-12-01],
+    {:get, "/api/me/tokens"} => ~D[2026-12-01]
+  }
+
   setup do
     user = insert(:user)
     project = insert(:project, project_users: [%{user: user, role: :owner}])
@@ -196,6 +207,7 @@ defmodule LightningWeb.API.SentinelSweepTest do
        %{stranger: stranger, real: real} do
     for route <- in_scope_routes(),
         planted_ids(route, :array) != [],
+        at_its_version?(route),
         refused_to_a_stranger?(route) do
       with_route(route, :stranger, fn ->
         stranger
@@ -205,6 +217,16 @@ defmodule LightningWeb.API.SentinelSweepTest do
     end
   end
 
+  # A route a later version adds is 404 at an earlier one, whoever asks.
+  defp at_its_version?(%{verb: verb, path: path, version: version}) do
+    case Map.fetch(@added, {verb, path}) do
+      {:ok, added} -> not Date.before?(version, added)
+      :error -> true
+    end
+  end
+
+  defp at_its_version?(_route), do: true
+
   # Anyone holding the grant may create a credential, so a malformed id there
   # is 400 to a stranger too.
   defp refused_to_a_stranger?(%{verb: :put, path: "/api/credentials/:id"}),
@@ -213,6 +235,8 @@ defmodule LightningWeb.API.SentinelSweepTest do
   defp refused_to_a_stranger?(%{pipeline: pipeline}),
     do: Map.has_key?(@pipelines, pipeline)
 
+  # Every route at every released version, since a version may read a
+  # request differently.
   defp in_scope_routes do
     routes =
       for %{verb: verb, path: path} <-
@@ -221,14 +245,16 @@ defmodule LightningWeb.API.SentinelSweepTest do
           do: %{verb: verb, path: path, pipeline: pipeline(verb, path)}
 
     # The channel proxy sits above the router.
-    [
-      %{
-        verb: :post,
-        path: "/channels/:channel_id/*path",
-        pipeline: :channel_proxy
-      }
-      | routes
-    ]
+    for route <- [
+          %{
+            verb: :post,
+            path: "/channels/:channel_id/*path",
+            pipeline: :channel_proxy
+          }
+          | routes
+        ],
+        version <- LightningWeb.API.Version.released(),
+        do: Map.put(route, :version, version)
   end
 
   defp in_scope?("/api/oauth/" <> _), do: false
@@ -272,10 +298,11 @@ defmodule LightningWeb.API.SentinelSweepTest do
 
   defp request(conn, route, ids, body \\ @body)
 
-  defp request(conn, %{verb: verb, path: path}, ids, body) do
+  defp request(conn, %{verb: verb, path: path, version: version}, ids, body) do
     conn =
       conn
       |> put_req_header("accept", "application/json")
+      |> put_req_header("lightning-api-version", Date.to_iso8601(version))
       |> put_req_header("x-timezone", @sentinel)
 
     query = Map.merge(@query, Map.take(ids, ["project_id"]))
@@ -297,6 +324,14 @@ defmodule LightningWeb.API.SentinelSweepTest do
   # which a member may not make.
   defp expected(%{verb: :post, path: "/api/provision"}, :array),
     do: {403, :forbidden, []}
+
+  defp expected(%{verb: verb, path: path, version: version} = route, attempt)
+       when attempt in [:planted, :array] and not is_nil(version) and
+              is_map_key(@added, {verb, path}) do
+    if Date.before?(version, Map.fetch!(@added, {verb, path})),
+      do: @not_found,
+      else: expected(%{route | version: nil}, attempt)
+  end
 
   # Only the service account may use the users routes, so a person is refused
   # before the action reads an id or a body.
@@ -342,12 +377,11 @@ defmodule LightningWeb.API.SentinelSweepTest do
   defp by_parent(answer, _route, _attempt), do: answer
 
   defp no_standing_on_parent?(%{path: path}, :array),
-    do: path in ["/api/projects/:id", "/api/v3/projects/:id", "/api/provision"]
+    do: path in ["/api/projects/:id", "/api/provision"]
 
   defp no_standing_on_parent?(%{path: path}, :planted) do
     path in [
       "/api/projects/:id",
-      "/api/v3/projects/:id",
       "/api/provision/:id",
       "/api/workflows/:id",
       "/api/jobs/:id",
@@ -423,6 +457,8 @@ defmodule LightningWeb.API.SentinelSweepTest do
               __STACKTRACE__
   end
 
-  defp describe(%{verb: verb, path: path}),
-    do: "#{verb |> to_string() |> String.upcase()} #{path}"
+  defp describe(%{verb: verb, path: path} = route),
+    do:
+      "#{verb |> to_string() |> String.upcase()} #{path}" <>
+        if(route[:version], do: " at #{route.version}", else: "")
 end

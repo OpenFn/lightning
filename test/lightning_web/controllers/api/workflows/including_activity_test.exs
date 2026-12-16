@@ -1,9 +1,11 @@
-defmodule LightningWeb.API.V3.Workflows.IncludingActivityTest do
+defmodule LightningWeb.API.Workflows.IncludingActivityTest do
   use LightningWeb.ConnCase, async: true
 
   import Lightning.Factories
 
   alias Lightning.DashboardStats
+
+  @moduletag api_version: "2026-12-01"
 
   setup %{conn: conn} do
     {:ok, conn: put_req_header(conn, "accept", "application/json")}
@@ -241,7 +243,7 @@ defmodule LightningWeb.API.V3.Workflows.IncludingActivityTest do
     query = if include, do: [include: include], else: []
 
     conn
-    |> get(~p"/api/v3/projects/#{project}/workflows?#{query}")
+    |> get(~p"/api/projects/#{project}/workflows?#{query}")
     |> json_response(200)
   end
 

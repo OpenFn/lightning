@@ -2,15 +2,17 @@ defmodule LightningWeb.API.MeController do
   @moduledoc """
   The signed-in person: their account, which they may change in part, their
   own project memberships with what each lets them do, and their personal
-  access tokens. Only `/api/v3` routes here.
+  access tokens. New in `2026-12-01`: an earlier version gets 404.
 
   A caller with no account of its own, the service account or a repo
   connection, gets 403 `forbidden`.
 
-  `GET /api/v3/me/memberships` and `GET /api/v3/me/tokens` are paginated. Each
+  `GET /api/me/memberships` and `GET /api/me/tokens` are paginated. Each
   takes `page` (default 1) and `page_size` (default 10, at most 100).
   """
   use LightningWeb, :controller
+
+  import LightningWeb.API.Version, only: [sigil_V: 2, require_since: 2]
 
   alias Lightning.Accounts
   alias Lightning.Projects
@@ -22,9 +24,7 @@ defmodule LightningWeb.API.MeController do
 
   action_fallback FallbackController
 
-  # First, so every answer from this controller, refusals too, has the
-  # version's view.
-  plug LightningWeb.API.Version, v3: LightningWeb.API.V3.MeJSON
+  plug :require_since, ~V[2026-12-01]
 
   plug AuthorizeAction,
        {:users, :read_own_account}
@@ -32,7 +32,7 @@ defmodule LightningWeb.API.MeController do
 
   plug AuthorizeAction, {:users, :update_own_account} when action == :update
 
-  # What `PATCH /api/v3/me` may change: the settings page's basic information.
+  # What `PATCH /api/me` may change: the settings page's basic information.
   # Email, password, MFA and deletion have flows of their own, so a key for
   # any of them is refused as unknown rather than ignored.
   @updatable [:first_name, :last_name, :contact_preference]
@@ -50,7 +50,8 @@ defmodule LightningWeb.API.MeController do
   Changes the caller's names and contact preference, the settings page's basic
   information, with the same rules, and answers the account as `show/2` does.
   Only the attributes sent change. A refused body answers one 422 with every
-  error in it, the document's own and the fields' together.
+  error in it, the document's own and the fields' together. The change is
+  audited with the caller as its actor.
   """
   @spec update(Plug.Conn.t(), map()) :: Plug.Conn.t() | {:error, term()}
   def update(conn, _params) do
@@ -58,15 +59,16 @@ defmodule LightningWeb.API.MeController do
 
     with {:ok, body} <-
            Request.document(conn, "users", id: user.id, attributes: @updatable),
-         changeset = Accounts.change_user_info(user, body.attributes),
          :ok <-
            Errors.refuse(
              body.entries ++
-               Errors.from_changeset(changeset, %{},
+               Errors.from_changeset(
+                 Accounts.change_user_info(user, body.attributes),
+                 %{},
                  under: body.attributes_under
                )
            ),
-         {:ok, user} <- Accounts.update_user_info(user, body.attributes) do
+         {:ok, user} <- Accounts.update_user_info(user, body.attributes, user) do
       render(conn, "show.json", user: user, conn: conn)
     else
       {:error, %Ecto.Changeset{} = changeset} ->
@@ -79,7 +81,7 @@ defmodule LightningWeb.API.MeController do
 
   @doc """
   A page of the caller's memberships, each with its role and the abilities the
-  project's policy gives it, in the projects `GET /api/v3/projects` lists, by
+  project's policy gives it, in the projects `GET /api/projects` lists, by
   project name.
   """
   @spec memberships(Plug.Conn.t(), map()) :: Plug.Conn.t()

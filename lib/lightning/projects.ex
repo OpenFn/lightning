@@ -105,27 +105,18 @@ defmodule Lightning.Projects do
 
   def get_projects_overview(%User{id: user_id, support_user: true}, opts) do
     support_projects =
-      from(p in Project,
-        left_join: w in assoc(p, :workflows),
-        left_join: pu_all in assoc(p, :project_users),
-        where:
-          p.allow_support_access and is_nil(w.deleted_at) and is_nil(p.parent_id),
-        group_by: [p.id],
-        select: %ProjectOverviewRow{
-          id: p.id,
-          name: p.name,
-          role: fragment("'support' as role"),
-          workflows_count: count(w.id, :distinct),
-          collaborators_count: count(pu_all.user_id, :distinct),
-          last_updated_at: max(w.updated_at)
-        }
+      from([p] in with_overview_stats(Project),
+        where: p.allow_support_access and is_nil(p.parent_id),
+        select_merge: %{id: p.id, name: p.name, role: fragment("'support'")}
       )
       |> Repo.all()
+      |> Enum.map(&struct(ProjectOverviewRow, &1))
 
     user_projects =
       user_id
       |> projects_overview_query()
       |> Repo.all()
+      |> Enum.map(&struct(ProjectOverviewRow, &1))
 
     {sort_key, sort_direction} = Keyword.get(opts, :order_by, {:name, :asc})
 
@@ -142,6 +133,7 @@ defmodule Lightning.Projects do
     |> projects_overview_query()
     |> order_by(^dynamic_order_by(order_by))
     |> Repo.all()
+    |> Enum.map(&struct(ProjectOverviewRow, &1))
   end
 
   # `Enum.sort_by/3` with `:asc`/`:desc` does structural term comparison, which
@@ -159,17 +151,26 @@ defmodule Lightning.Projects do
   end
 
   defp projects_overview_query(user_id) do
-    from(p in Project,
-      left_join: w in assoc(p, :workflows),
+    from([p] in with_overview_stats(Project),
       inner_join: pu in assoc(p, :project_users),
+      on: pu.user_id == ^user_id,
+      where: is_nil(p.parent_id),
+      group_by: pu.role,
+      select_merge: %{id: p.id, name: p.name, role: pu.role}
+    )
+  end
+
+  # The figures the dashboard's project table and the API's project stats
+  # share, one row per project of `query`: its workflows (the association
+  # leaves deleted ones out), its members, and the latest `updated_at` of those
+  # workflows.
+  defp with_overview_stats(query) do
+    from(p in query,
+      left_join: w in assoc(p, :workflows),
+      as: :live_workflows,
       left_join: pu_all in assoc(p, :project_users),
-      where:
-        pu.user_id == ^user_id and is_nil(w.deleted_at) and is_nil(p.parent_id),
-      group_by: [p.id, pu.role],
-      select: %ProjectOverviewRow{
-        id: p.id,
-        name: p.name,
-        role: pu.role,
+      group_by: p.id,
+      select: %{
         workflows_count: count(w.id, :distinct),
         collaborators_count: count(pu_all.user_id, :distinct),
         last_updated_at: max(w.updated_at)
@@ -184,10 +185,10 @@ defmodule Lightning.Projects do
     do: {:desc_nulls_last, dynamic([p], field(p, :name))}
 
   defp dynamic_order_by({:last_updated_at, :asc}),
-    do: {:asc_nulls_last, dynamic([_p, w, _pu, _pu_all], max(w.updated_at))}
+    do: {:asc_nulls_last, dynamic([live_workflows: w], max(w.updated_at))}
 
   defp dynamic_order_by({:last_updated_at, :desc}),
-    do: {:desc_nulls_last, dynamic([_p, w, _pu, _pu_all], max(w.updated_at))}
+    do: {:desc_nulls_last, dynamic([live_workflows: w], max(w.updated_at))}
 
   @doc """
   Perform, when called with %{"type" => "purge_deleted"}
@@ -1201,17 +1202,30 @@ defmodule Lightning.Projects do
 
   @doc """
   A page of the live, top-level projects the caller may list
-  (`visible_project_ids/1`), by name.
+  (`visible_project_ids/1`), by name, and what `include` asks for that is
+  kept beside the page rather than on its projects.
 
-  `include` names what to load on the projects of the page the caller may
-  open: `:workflows`, their live workflows by name, and `:members`, their
-  `project_users` with their users, by email. A project the caller may not
-  open, by the rule `:access_project` decides (today, one whose MFA requirement
-  they haven't met), is listed but keeps them not loaded. Any include costs one
-  query for that rule, and each one query more, whatever the page size.
+  `include` names what to load for the projects of the page the caller may
+  open, by the rule `:access_project` decides (today, a project whose MFA
+  requirement they haven't met is listed without any of it):
+
+    * `:workflows`, loaded on each project: its live workflows, by name.
+    * `:members`, loaded on each project: its `project_users` with their
+      users, by email.
+    * `:stats`, beside the page, under `:stats` and then the project's id:
+      what the dashboard's project table shows (`get_projects_overview/2`),
+      `workflows_count`, the workflows that aren't deleted;
+      `collaborators_count`, the members; and `last_updated_at`, the latest
+      `updated_at` of those workflows, `nil` when there are none.
+
+  Any include costs one query for the access rule, run once whatever is
+  asked for, and each name one query more, whatever the page size.
   """
-  @spec paginate_projects_for(Scope.t(), keyword(), [:workflows | :members]) ::
-          Scrivener.Page.t()
+  @spec paginate_projects_for(Scope.t(), keyword(), [
+          :workflows | :members | :stats
+        ]) ::
+          {Scrivener.Page.t(),
+           %{optional(:stats) => %{Ecto.UUID.t() => project_stats()}}}
   def paginate_projects_for(%Scope{} = scope, page, include \\ []) do
     page =
       scope
@@ -1219,19 +1233,51 @@ defmodule Lightning.Projects do
       |> live_top_level()
       |> Repo.paginate(page)
 
-    %{page | entries: preload_accessible(scope, page.entries, include)}
+    case include do
+      [] ->
+        {page, %{}}
+
+      include ->
+        accessible = accessible(scope, page.entries)
+
+        {%{page | entries: preload_includes(page.entries, accessible, include)},
+         for(:stats <- include, into: %{}, do: {:stats, stats(accessible)})}
+    end
   end
 
-  defp preload_accessible(_scope, projects, []), do: projects
+  @typedoc "A project's figures for its card. See `paginate_projects_for/3`."
+  @type project_stats :: %{
+          workflows_count: non_neg_integer(),
+          collaborators_count: non_neg_integer(),
+          last_updated_at: DateTime.t() | nil
+        }
 
-  defp preload_accessible(scope, projects, include) do
-    loaded =
-      scope
-      |> accessible(projects)
-      |> Repo.preload(Enum.map(include, &project_preload/1))
-      |> Map.new(&{&1.id, &1})
+  defp preload_includes(projects, accessible, include) do
+    case for name <- [:workflows, :members], name in include, do: name do
+      [] ->
+        projects
 
-    Enum.map(projects, &Map.get(loaded, &1.id, &1))
+      preloads ->
+        loaded =
+          accessible
+          |> Repo.preload(Enum.map(preloads, &project_preload/1))
+          |> Map.new(&{&1.id, &1})
+
+        Enum.map(projects, &Map.get(loaded, &1.id, &1))
+    end
+  end
+
+  defp stats([]), do: %{}
+
+  defp stats(projects) do
+    ids = Enum.map(projects, & &1.id)
+
+    from([p] in with_overview_stats(Project),
+      where: p.id in ^ids,
+      select_merge: %{id: p.id}
+    )
+    |> Repo.all()
+    |> Map.new(&{&1.id, Map.delete(&1, :id)})
   end
 
   defp accessible(scope, projects) do

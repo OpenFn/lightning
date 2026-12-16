@@ -1,6 +1,7 @@
-defmodule LightningWeb.API.Helpers do
+defmodule LightningWeb.API.JSONAPI do
   @moduledoc """
-  Helpers for the API views
+  Builders for the API's JSON:API documents: page links and `meta`, a
+  resource's `relationships`, and a compound document's `included`.
   """
   alias LightningWeb.Router.Helpers, as: Routes
 

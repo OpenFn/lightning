@@ -15,8 +15,16 @@ defmodule LightningWeb.API.ApiDocGrantsTest do
           cell in ["None", "Session only"]
         end)
 
+  # At the latest version, which reaches every route.
   setup %{conn: conn} do
-    %{conn: put_req_header(conn, "accept", "application/json")}
+    latest = List.last(LightningWeb.API.Version.released())
+
+    %{
+      conn:
+        conn
+        |> put_req_header("accept", "application/json")
+        |> put_req_header("lightning-api-version", Date.to_iso8601(latest))
+    }
   end
 
   for [verb, path, cell] <- @rows do

@@ -8,6 +8,8 @@ defmodule LightningWeb.API.Projects.RefusingABodyTest do
 
   alias Lightning.Projects.Project
 
+  @moduletag api_version: "2026-12-01"
+
   setup %{conn: conn} do
     {:ok, conn: put_req_header(conn, "accept", "application/json")}
   end
@@ -23,18 +25,18 @@ defmodule LightningWeb.API.Projects.RefusingABodyTest do
 
       blank_name = [
         %{
-          "pointer" => "#/name",
+          "pointer" => "#/data/attributes/name",
           "code" => "required",
           "detail" => "can't be blank"
         }
       ]
 
       conn
-      |> put_project(project.id, %{"name" => ""})
+      |> put_project_attributes(project.id, %{"name" => ""})
       |> assert_problem(422, :invalid, blank_name)
 
       conn
-      |> put_project(Ecto.UUID.generate(), %{
+      |> put_project_attributes(Ecto.UUID.generate(), %{
         "name" => "",
         "members" => four_members()
       })
@@ -49,7 +51,11 @@ defmodule LightningWeb.API.Projects.RefusingABodyTest do
       [owner, admin | _] = four_members()
 
       one_owner = fn detail ->
-        %{"pointer" => "#/members", "code" => "one_owner", "detail" => detail}
+        %{
+          "pointer" => "#/data/attributes/members",
+          "code" => "one_owner",
+          "detail" => detail
+        }
       end
 
       refused = [
@@ -57,7 +63,7 @@ defmodule LightningWeb.API.Projects.RefusingABodyTest do
           [owner, %{"email" => "nobody@example.com", "role" => "admin"}],
           [
             %{
-              "pointer" => "#/members/1/email",
+              "pointer" => "#/data/attributes/members/1/email",
               "code" => "not_found",
               "detail" => "names nothing you can see"
             }
@@ -67,12 +73,12 @@ defmodule LightningWeb.API.Projects.RefusingABodyTest do
           [owner, %{"role" => "admin"}, %{admin | "role" => "boss"}],
           [
             %{
-              "pointer" => "#/members/1/email",
+              "pointer" => "#/data/attributes/members/1/email",
               "code" => "required",
               "detail" => "can't be blank"
             },
             %{
-              "pointer" => "#/members/2/role",
+              "pointer" => "#/data/attributes/members/2/role",
               "code" => "not_allowed",
               "detail" => "is invalid"
             }
@@ -92,7 +98,7 @@ defmodule LightningWeb.API.Projects.RefusingABodyTest do
           [],
           [
             %{
-              "pointer" => "#/members",
+              "pointer" => "#/data/attributes/members",
               "code" => "required",
               "detail" => "can't be blank"
             },
@@ -103,7 +109,7 @@ defmodule LightningWeb.API.Projects.RefusingABodyTest do
           %{"email" => owner["email"], "role" => "owner"},
           [
             %{
-              "pointer" => "#/members",
+              "pointer" => "#/data/attributes/members",
               "code" => "type",
               "detail" => "is invalid"
             }
@@ -116,7 +122,7 @@ defmodule LightningWeb.API.Projects.RefusingABodyTest do
 
         response =
           conn
-          |> put_project(id, %{"name" => "acme", "members" => members})
+          |> put_project_attributes(id, %{"name" => "acme", "members" => members})
           |> assert_problem(422, :invalid, entries)
 
         refute Jason.encode!(response) =~ "@",
@@ -131,7 +137,7 @@ defmodule LightningWeb.API.Projects.RefusingABodyTest do
       [owner, admin, editor, _viewer] = four_members()
 
       conn
-      |> put_project(Ecto.UUID.generate(), %{
+      |> put_project_attributes(Ecto.UUID.generate(), %{
         "name" => "acme",
         "members" => [
           owner,
@@ -144,19 +150,19 @@ defmodule LightningWeb.API.Projects.RefusingABodyTest do
       })
       |> assert_problem(422, :invalid, [
         %{
-          "pointer" => "#/members/2/email",
+          "pointer" => "#/data/attributes/members/2/email",
           "code" => "not_found",
           "detail" => "names nothing you can see"
         },
         %{
-          "pointer" => "#/members/3/email",
+          "pointer" => "#/data/attributes/members/3/email",
           "code" => "duplicate",
-          "detail" => "names the same user as #/members/1"
+          "detail" => "names the same user as #/data/attributes/members/1"
         },
         %{
-          "pointer" => "#/members/5/email",
+          "pointer" => "#/data/attributes/members/5/email",
           "code" => "duplicate",
-          "detail" => "names the same user as #/members/1"
+          "detail" => "names the same user as #/data/attributes/members/1"
         }
       ])
     end
@@ -170,13 +176,13 @@ defmodule LightningWeb.API.Projects.RefusingABodyTest do
       )
 
       conn
-      |> put_project(Ecto.UUID.generate(), %{
+      |> put_project_attributes(Ecto.UUID.generate(), %{
         "name" => "acme",
         "members" => four_members()
       })
       |> assert_problem(402, :exceeds_limit, [
         %{
-          "pointer" => "#/members",
+          "pointer" => "#/data/attributes/members",
           "code" => "exceeds_limit",
           "detail" => "has no seat left"
         }
@@ -192,13 +198,13 @@ defmodule LightningWeb.API.Projects.RefusingABodyTest do
       )
 
       conn
-      |> put_project(Ecto.UUID.generate(), %{
+      |> put_project_attributes(Ecto.UUID.generate(), %{
         "name" => "",
         "members" => four_members()
       })
       |> assert_problem(422, :invalid, [
         %{
-          "pointer" => "#/name",
+          "pointer" => "#/data/attributes/name",
           "code" => "required",
           "detail" => "can't be blank"
         }
@@ -211,35 +217,44 @@ defmodule LightningWeb.API.Projects.RefusingABodyTest do
       id = Ecto.UUID.generate()
 
       conn
-      |> put_project(id, %{
-        "id" => Ecto.UUID.generate(),
-        "name" => "Not Allowed",
-        "requires_mfa" => true,
-        "notify" => "sometimes",
-        "members" => [
-          owner,
-          %{"email" => "nobody@example.com", "role" => "admin"}
-        ]
+      |> put_project_document(id, %{
+        "data" => %{
+          "type" => "projects",
+          "id" => Ecto.UUID.generate(),
+          "attributes" => %{
+            "name" => "Not Allowed",
+            "requires_mfa" => true,
+            "members" => [
+              owner,
+              %{"email" => "nobody@example.com", "role" => "admin"}
+            ]
+          }
+        },
+        "meta" => %{"notify" => "sometimes"}
       })
       |> assert_problem(422, :invalid, [
         %{
-          "pointer" => "#/requires_mfa",
+          "pointer" => "#/data/attributes/requires_mfa",
           "code" => "unknown_key",
           "detail" => "is not accepted"
         },
         %{
-          "pointer" => "#/id",
+          "pointer" => "#/data/id",
           "code" => "mismatch",
           "detail" => "does not match the id in the path"
         },
-        %{"pointer" => "#/notify", "code" => "type", "detail" => "is invalid"},
         %{
-          "pointer" => "#/members/1/email",
+          "pointer" => "#/meta/notify",
+          "code" => "type",
+          "detail" => "is invalid"
+        },
+        %{
+          "pointer" => "#/data/attributes/members/1/email",
           "code" => "not_found",
           "detail" => "names nothing you can see"
         },
         %{
-          "pointer" => "#/name",
+          "pointer" => "#/data/attributes/name",
           "code" => "format",
           "detail" => "has invalid format"
         }
@@ -252,14 +267,14 @@ defmodule LightningWeb.API.Projects.RefusingABodyTest do
       id = Ecto.UUID.generate()
 
       conn
-      |> put_project(id, %{
-        "name" => "acme",
-        "members" => four_members(),
-        "notify" => nil
-      })
+      |> put_project_attributes(
+        id,
+        %{"name" => "acme", "members" => four_members()},
+        %{"notify" => nil}
+      )
       |> assert_problem(422, :invalid, [
         %{
-          "pointer" => "#/notify",
+          "pointer" => "#/meta/notify",
           "code" => "required",
           "detail" => "can't be blank"
         }
@@ -269,28 +284,29 @@ defmodule LightningWeb.API.Projects.RefusingABodyTest do
     end
 
     test "refuses a body that is not a JSON object", %{conn: conn} do
-      conn = put_project(conn, Ecto.UUID.generate(), [%{"name" => "acme"}])
+      conn =
+        put_project_document(conn, Ecto.UUID.generate(), [%{"name" => "acme"}])
 
       assert_problem(conn, 400, :malformed, [])
     end
 
     test "refuses a name or description the project cannot hold", %{conn: conn} do
       conn_name =
-        put_project(conn, Ecto.UUID.generate(), %{
+        put_project_attributes(conn, Ecto.UUID.generate(), %{
           "name" => "Not Allowed",
           "members" => four_members()
         })
 
       assert_problem(conn_name, 422, :invalid, [
         %{
-          "pointer" => "#/name",
+          "pointer" => "#/data/attributes/name",
           "code" => "format",
           "detail" => "has invalid format"
         }
       ])
 
       conn_description =
-        put_project(conn, Ecto.UUID.generate(), %{
+        put_project_attributes(conn, Ecto.UUID.generate(), %{
           "name" => "acme",
           "description" => String.duplicate("a", 241),
           "members" => four_members()
@@ -298,21 +314,21 @@ defmodule LightningWeb.API.Projects.RefusingABodyTest do
 
       assert_problem(conn_description, 422, :invalid, [
         %{
-          "pointer" => "#/description",
+          "pointer" => "#/data/attributes/description",
           "code" => "too_long",
           "detail" => "should be at most 240 character(s)"
         }
       ])
 
       conn_long_name =
-        put_project(conn, Ecto.UUID.generate(), %{
+        put_project_attributes(conn, Ecto.UUID.generate(), %{
           "name" => String.duplicate("a", 256),
           "members" => four_members()
         })
 
       assert_problem(conn_long_name, 422, :invalid, [
         %{
-          "pointer" => "#/name",
+          "pointer" => "#/data/attributes/name",
           "code" => "too_long",
           "detail" => "should be at most 255 character(s)"
         }
@@ -328,12 +344,17 @@ defmodule LightningWeb.API.Projects.RefusingABodyTest do
         conn: conn,
         planted:
           plant_sentinel(%{
-            "id" => nil,
-            "name" => nil,
-            "description" => nil,
-            "notify" => nil,
-            "members" => [%{"email" => nil, "role" => nil}],
-            "colour" => nil
+            "data" => %{
+              "type" => nil,
+              "id" => nil,
+              "attributes" => %{
+                "name" => nil,
+                "description" => nil,
+                "members" => [%{"email" => nil, "role" => nil}],
+                "colour" => nil
+              }
+            },
+            "meta" => %{"notify" => nil}
           })
       }
     end
@@ -341,56 +362,74 @@ defmodule LightningWeb.API.Projects.RefusingABodyTest do
     test "never quote a value from the request, a member's email and role among them",
          %{conn: conn, planted: planted} do
       conn
-      |> get(~p"/api/projects/#{planted["name"]}")
+      |> get(~p"/api/projects/#{planted["data"]["id"]}")
       |> refute_sentinel()
       |> assert_problem(400, :invalid_parameter, [
         not_a_uuid_entry(%{"path" => "id"})
       ])
 
       conn
-      |> put_project(planted["name"], planted)
+      |> put_project_document(planted["data"]["id"], planted)
       |> refute_sentinel()
       |> assert_problem(400, :invalid_parameter, [
         not_a_uuid_entry(%{"path" => "id"})
       ])
 
       conn
-      |> put_project(Ecto.UUID.generate(), planted)
+      |> put_project_document(Ecto.UUID.generate(), planted)
       |> refute_sentinel()
       |> assert_problem(422, :invalid, [
         %{
-          "pointer" => "#/colour",
+          "pointer" => "#/data/type",
+          "code" => "not_allowed",
+          "detail" => ~s(must be "projects")
+        },
+        %{
+          "pointer" => "#/data/attributes/colour",
           "code" => "unknown_key",
           "detail" => "is not accepted"
         },
         %{
-          "pointer" => "#/id",
+          "pointer" => "#/data/id",
           "code" => "mismatch",
           "detail" => "does not match the id in the path"
         },
-        %{"pointer" => "#/notify", "code" => "type", "detail" => "is invalid"},
         %{
-          "pointer" => "#/members/0/role",
+          "pointer" => "#/meta/notify",
+          "code" => "type",
+          "detail" => "is invalid"
+        },
+        %{
+          "pointer" => "#/data/attributes/members/0/role",
           "code" => "not_allowed",
           "detail" => "is invalid"
         }
       ])
 
       conn
-      |> put_project(insert(:project).id, planted)
+      |> put_project_document(insert(:project).id, planted)
       |> refute_sentinel()
       |> assert_problem(422, :invalid, [
         %{
-          "pointer" => "#/colour",
+          "pointer" => "#/data/type",
+          "code" => "not_allowed",
+          "detail" => ~s(must be "projects")
+        },
+        %{
+          "pointer" => "#/data/attributes/colour",
           "code" => "unknown_key",
           "detail" => "is not accepted"
         },
         %{
-          "pointer" => "#/id",
+          "pointer" => "#/data/id",
           "code" => "mismatch",
           "detail" => "does not match the id in the path"
         },
-        %{"pointer" => "#/notify", "code" => "type", "detail" => "is invalid"}
+        %{
+          "pointer" => "#/meta/notify",
+          "code" => "type",
+          "detail" => "is invalid"
+        }
       ])
     end
   end

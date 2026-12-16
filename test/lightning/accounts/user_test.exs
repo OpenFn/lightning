@@ -496,6 +496,63 @@ defmodule Lightning.Accounts.UserTest do
     end
   end
 
+  describe "info_changeset/2" do
+    # Ecto's cast turns an empty or whitespace-only value into the field's
+    # default, so only an explicit nil, or a nil already stored, is missing.
+    test "requires a contact preference, taking a blank one as the default" do
+      for stored <- [:critical, :any] do
+        user = %User{
+          first_name: "Ada",
+          last_name: "L",
+          contact_preference: stored
+        }
+
+        assert User.info_changeset(user, %{"first_name" => "Augusta"}).valid?
+
+        assert %{contact_preference: ["can't be blank"]} =
+                 errors_on(
+                   User.info_changeset(user, %{"contact_preference" => nil})
+                 )
+
+        assert %{contact_preference: ["is invalid"]} =
+                 errors_on(
+                   User.info_changeset(user, %{"contact_preference" => "bogus"})
+                 )
+
+        for blank <- ["", "   "] do
+          changeset = User.info_changeset(user, %{"contact_preference" => blank})
+
+          assert changeset.valid?
+
+          assert Ecto.Changeset.get_field(changeset, :contact_preference) ==
+                   :critical
+        end
+      end
+
+      no_preference = %User{
+        first_name: "Ada",
+        last_name: "L",
+        contact_preference: nil
+      }
+
+      assert %{contact_preference: ["can't be blank"]} =
+               errors_on(User.info_changeset(no_preference, %{}))
+    end
+
+    test "leaves registration without a contact preference alone" do
+      changeset =
+        User.user_registration_changeset(%{
+          email: "ada@example.org",
+          password: "a sufficiently long password 1!",
+          first_name: "Ada",
+          last_name: "Lovelace",
+          terms_accepted: true
+        })
+
+      refute Map.has_key?(errors_on(changeset), :contact_preference)
+    end
+  end
+
   describe "password validation" do
     test "it allows passwords between 12 and 72 characters" do
       changeset =

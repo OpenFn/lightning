@@ -7,6 +7,8 @@ defmodule LightningWeb.API.Filters do
   `LightningWeb.API.Errors.refuse_parameters/1`.
   `page/1` never refuses.
   """
+  import LightningWeb.API.Version, only: [sigil_V: 2]
+
   alias Ecto.Changeset
   alias Lightning.Config
   alias Lightning.Invocation.LogLine
@@ -131,24 +133,40 @@ defmodule LightningWeb.API.Filters do
   def collection_item_parameters, do: @collection_item_parameters
 
   @doc """
-  The projects list's filters, read as its API version reads them, or a
-  changeset with an error on every bad parameter.
+  The projects list's filters, or a changeset with an error on every bad
+  parameter: `include`, a comma-separated list of `workflows`, `members` and
+  `stats`.
 
-  v3 reads `include`, a comma-separated list of `workflows` and `members`. v2
-  reads none, as it never has: `include` is ignored like any parameter it
-  doesn't read.
+  From `2026-12-01` any other `include` is a changeset error, as JSON:API has
+  it. `2022-03-01` drops what it doesn't know and reads the rest, since
+  `v2.20.1` ignored `include` and a client written for it may send anything.
   """
   @spec projects(Plug.Conn.t()) :: {:ok, map()} | {:error, Changeset.t()}
-  def projects(%Plug.Conn{} = conn),
-    do: read_projects(Version.of(conn), conn.params)
+  def projects(%Plug.Conn{params: params} = conn) do
+    allowed = [:workflows, :members, :stats]
 
-  defp read_projects(:v2, _params), do: {:ok, %{}}
+    params =
+      cond do
+        Version.since?(conn, ~V[2026-12-01]) -> split_list(params, "include")
+        Version.since?(conn, ~V[2022-03-01]) -> known_include(params, allowed)
+      end
 
-  defp read_projects(:v3, params) do
     {%{}, %{include: {:array, :string}}}
-    |> Changeset.cast(split_list(params, "include"), [:include])
-    |> validate_include([:workflows, :members])
+    |> Changeset.cast(params, [:include])
+    |> validate_include(allowed)
     |> Changeset.apply_action(:validate)
+  end
+
+  defp known_include(params, allowed) do
+    known = Enum.map(allowed, &Atom.to_string/1)
+
+    case split_list(params, "include") do
+      %{"include" => names} = params when is_list(names) ->
+        Map.put(params, "include", Enum.filter(names, &(&1 in known)))
+
+      params ->
+        Map.delete(params, "include")
+    end
   end
 
   @doc """
@@ -157,24 +175,29 @@ defmodule LightningWeb.API.Filters do
   its page links carry. This is the one place the list's versions differ in
   what they read.
 
-  v3 reads `page` and `page_size` as `page/1` does, and `include`, a
-  comma-separated list of `triggers`, `jobs`, `edges`,
+  From `2026-12-01` it reads `page` and `page_size` as `page/1` does, and
+  `include`, a comma-separated list of `triggers`, `jobs`, `edges`,
   `jobs.project_credential`, `jobs.keychain_credential`, `stats` and
   `last_work_order`; anything else in `include` is a changeset error. A
   `jobs.` path includes `jobs` too, as JSON:API has it, so each included
-  credential is named by a job. v2 reads nothing: every workflow, with its
-  jobs, triggers and edges.
+  credential is named by a job. `2022-03-01` reads nothing: every workflow,
+  with its jobs, triggers and edges. Each version is a branch of the `cond`,
+  newest first; a version that reads the list differently adds one above.
   """
   @spec workflows(Plug.Conn.t()) ::
           {:ok, %{page: keyword() | :all, include: [atom()], filters: map()}}
           | {:error, Changeset.t()}
-  def workflows(%Plug.Conn{} = conn),
-    do: read_workflows(Version.of(conn), conn.params)
+  def workflows(%Plug.Conn{params: params} = conn) do
+    cond do
+      Version.since?(conn, ~V[2026-12-01]) ->
+        paged_workflows(params)
 
-  defp read_workflows(:v2, _params),
-    do: {:ok, %{page: :all, include: [:edges, :jobs, :triggers], filters: %{}}}
+      Version.since?(conn, ~V[2022-03-01]) ->
+        {:ok, %{page: :all, include: [:edges, :jobs, :triggers], filters: %{}}}
+    end
+  end
 
-  defp read_workflows(:v3, params) do
+  defp paged_workflows(params) do
     with {:ok, filters} <-
            {%{}, %{include: {:array, :string}}}
            |> Changeset.cast(split_list(params, "include"), [:include])

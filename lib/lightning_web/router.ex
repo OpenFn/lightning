@@ -45,11 +45,13 @@ defmodule LightningWeb.Router do
 
   pipeline :api do
     plug :accepts, ["json"]
+    plug LightningWeb.API.Version
     plug :refuse_unparsed
   end
 
   pipeline :person_or_service_account_api do
     plug :accepts, ["json"]
+    plug LightningWeb.API.Version
     plug :refuse_unparsed
     plug LightningWeb.Plugs.PersonOrServiceAccountAuth
   end
@@ -59,6 +61,7 @@ defmodule LightningWeb.Router do
   # `LightningWeb.SessionToken`.
   pipeline :session_api do
     plug :accepts, ["json"]
+    plug LightningWeb.API.Version
     plug :refuse_unparsed
   end
 
@@ -141,7 +144,7 @@ defmodule LightningWeb.Router do
     get "/provision/yaml", API.ProvisioningController, :show_yaml
     resources "/provision", API.ProvisioningController, only: [:create, :show]
 
-    resources "/projects", API.ProjectController, only: [:index] do
+    resources "/projects", API.ProjectController, only: [:index, :create] do
       resources "/credentials", API.CredentialController, only: [:index]
 
       resources "/workflows", API.WorkflowsController,
@@ -170,6 +173,11 @@ defmodule LightningWeb.Router do
     resources "/work_orders", API.WorkOrdersController, only: [:index, :show]
     resources "/runs", API.RunController, only: [:index, :show]
     resources "/log_lines", API.LogLinesController, only: [:index]
+
+    get "/me", API.MeController, :show
+    patch "/me", API.MeController, :update
+    get "/me/memberships", API.MeController, :memberships
+    get "/me/tokens", API.MeController, :tokens
   end
 
   scope "/api", LightningWeb, as: :api do
@@ -204,24 +212,6 @@ defmodule LightningWeb.Router do
     get "/projects/:project_id/workflows/:workflow_id/health/runs",
         API.WorkflowHealthController,
         :runs
-  end
-
-  ## v3: the version for new request and response shapes. Everything above
-  ## under /api is v2, which doesn't change. A route here shares v2's
-  ## controller; the version picks how it reads the body and its view
-  ## (`LightningWeb.API.Version`).
-  scope "/api/v3", LightningWeb, as: :api_v3, private: %{api_version: :v3} do
-    pipe_through [:person_or_service_account_api]
-
-    resources "/projects", API.ProjectController, only: [:index, :show, :create]
-    put "/projects/:id", API.ProjectController, :update
-
-    get "/projects/:project_id/workflows", API.WorkflowsController, :index
-
-    get "/me", API.MeController, :show
-    patch "/me", API.MeController, :update
-    get "/me/memberships", API.MeController, :memberships
-    get "/me/tokens", API.MeController, :tokens
   end
 
   # An unmatched route is answered before authentication, so the catch-alls

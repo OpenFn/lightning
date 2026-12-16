@@ -82,6 +82,8 @@ defmodule LightningWeb.API.WorkflowsController do
   """
   use LightningWeb, :controller
 
+  import LightningWeb.API.Version, only: [sigil_V: 2, put_view_since: 2]
+
   alias Ecto.Changeset
   alias Lightning.Workflows
   alias Lightning.Workflows.GraphRules
@@ -93,15 +95,15 @@ defmodule LightningWeb.API.WorkflowsController do
   alias LightningWeb.API.Filters
   alias LightningWeb.API.Request
   alias LightningWeb.API.Target
-  alias LightningWeb.API.Version
   alias LightningWeb.API.WorkflowsJSON
 
   action_fallback FallbackController
 
   # First, so every answer from this controller, refusals too, has the
-  # version's view. Only the project's list renders through a view; v2's other
-  # actions answer with `json/2` and `WorkflowsJSON.workflow/1`.
-  plug Version, v3: LightningWeb.API.V3.WorkflowJSON
+  # version's view. Only the project's list renders through a view; the other
+  # actions answer with `json/2` and `WorkflowsJSON.workflow/1` at every
+  # version.
+  plug :put_view_since, %{~V[2026-12-01] => LightningWeb.API.WorkflowsJSONAPI}
 
   @access_project {:project_users, :access_project}
 
@@ -114,11 +116,11 @@ defmodule LightningWeb.API.WorkflowsController do
   With `project_id`, in the path or the query, lists that project's workflows,
   deleted ones left out, by name; a project the caller can't see answers 403
   `forbidden`. `LightningWeb.API.Filters.workflows/1` reads the request as its
-  version does: v2 lists every workflow with its jobs, triggers and edges; v3
-  lists a page (`page`, `page_size`) and includes only what `include` names
+  version does: `2022-03-01` lists every workflow with its jobs, triggers and
+  edges; `2026-12-01` lists a page (`page`, `page_size`) and includes only what `include` names
   (see `Filters.workflows/1`).
 
-  Without `project_id`, v2 only, lists the workflows of every project the
+  Without `project_id`, in `2022-03-01`'s shape at every version, lists the workflows of every project the
   caller can access.
 
   ## Examples
@@ -126,7 +128,8 @@ defmodule LightningWeb.API.WorkflowsController do
       GET /api/workflows
       GET /api/workflows?project_id=a1b2c3d4-5e6f-7a8b-9c0d-1e2f3a4b5c6d
       GET /api/projects/a1b2c3d4-5e6f-7a8b-9c0d-1e2f3a4b5c6d/workflows
-      GET /api/v3/projects/a1b2c3d4-.../workflows?include=triggers,jobs
+      GET /api/projects/a1b2c3d4-.../workflows?include=triggers,jobs
+      (with `Lightning-API-Version: 2026-12-01`)
   """
   @spec index(Plug.Conn.t(), map()) :: Plug.Conn.t() | {:error, term()}
   def index(conn, %{"project_id" => _}) do

@@ -145,10 +145,17 @@ defmodule LightningWeb.API.FiltersTest do
   end
 
   describe "projects/1" do
-    test "reads no include on v2, whatever it says, as v2 never has" do
-      for include <- ["members", "secrets", %{"a" => "b"}] do
-        assert Filters.projects(%Plug.Conn{params: %{"include" => include}}) ==
-                 {:ok, %{}}
+    test "at 2022-03-01, drops what it doesn't know and reads the rest" do
+      for {include, expected} <- [
+            {"workflows,secrets,members,stats",
+             %{include: [:workflows, :members, :stats]}},
+            {"secrets", %{}},
+            {["members", "Workflows"], %{include: [:members]}},
+            {%{"a" => "b"}, %{}}
+          ] do
+        assert Filters.projects(dated(%{"include" => include}, ~D[2022-03-01])) ==
+                 {:ok, expected},
+               inspect(include)
       end
     end
 
@@ -157,29 +164,32 @@ defmodule LightningWeb.API.FiltersTest do
             {%{}, %{}},
             {%{"include" => ""}, %{}},
             {%{"include" => "members"}, %{include: [:members]}},
+            {%{"include" => "stats"}, %{include: [:stats]}},
             {%{"include" => "workflows,members,workflows"},
              %{include: [:workflows, :members]}},
             {%{"include" => ["members", "workflows"]},
              %{include: [:members, :workflows]}}
           ] do
-        assert Filters.projects(v3(params)) == {:ok, expected},
+        assert Filters.projects(dated(params)) == {:ok, expected},
                inspect(params)
       end
     end
 
     test "refuses the whole list when any value isn't a relationship, naming each one" do
       for {include, detail} <- [
-            {"secrets", "can't include secrets; use workflows or members"},
-            {"workflows,secrets,stats",
-             "can't include secrets, stats; use workflows or members"},
-            {"Workflows", "can't include Workflows; use workflows or members"},
+            {"secrets",
+             "can't include secrets; use workflows or members or stats"},
+            {"workflows,secrets,stats,jobs",
+             "can't include secrets, jobs; use workflows or members or stats"},
+            {"Workflows",
+             "can't include Workflows; use workflows or members or stats"},
             {Enum.map_join(1..7, ",", &"bad#{&1}"),
-             "can't include bad1, bad2, bad3, bad4, bad5; use workflows or members"},
+             "can't include bad1, bad2, bad3, bad4, bad5; use workflows or members or stats"},
             {String.duplicate("x", 3000),
-             "can't include #{String.duplicate("x", 40)}; use workflows or members"}
+             "can't include #{String.duplicate("x", 40)}; use workflows or members or stats"}
           ] do
         assert {:error, changeset} =
-                 Filters.projects(v3(%{"include" => include}))
+                 Filters.projects(dated(%{"include" => include}))
 
         assert Errors.parameters(changeset).errors == [
                  %{parameter: "include", code: :invalid_include, detail: detail}
@@ -188,7 +198,7 @@ defmodule LightningWeb.API.FiltersTest do
       end
 
       assert {:error, changeset} =
-               Filters.projects(v3(%{"include" => %{"a" => "b"}}))
+               Filters.projects(dated(%{"include" => %{"a" => "b"}}))
 
       assert Errors.parameters(changeset).errors == [
                %{parameter: "include", code: :type, detail: "is invalid"}
@@ -233,6 +243,7 @@ defmodule LightningWeb.API.FiltersTest do
     {config.page_number, config.page_size}
   end
 
-  defp v3(params),
-    do: %Plug.Conn{params: params, private: %{api_version: :v3}}
+  # A request as the API pipelines leave it, for `version`.
+  defp dated(params, version \\ ~D[2026-12-01]),
+    do: %Plug.Conn{params: params, private: %{api_version: version}}
 end

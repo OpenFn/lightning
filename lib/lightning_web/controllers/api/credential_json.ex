@@ -3,7 +3,7 @@ defmodule LightningWeb.API.CredentialJSON do
   JSON views for the API credential endpoints
   """
 
-  import LightningWeb.API.Helpers
+  import LightningWeb.API.JSONAPI
 
   alias Lightning.Credentials.Credential
   alias Lightning.Projects.ProjectCredential

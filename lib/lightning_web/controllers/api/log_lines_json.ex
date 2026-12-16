@@ -1,7 +1,7 @@
 defmodule LightningWeb.API.LogLinesJSON do
   @moduledoc false
 
-  import LightningWeb.API.Helpers
+  import LightningWeb.API.JSONAPI
 
   @fields ~w(source level message timestamp step_id run_id)a
 

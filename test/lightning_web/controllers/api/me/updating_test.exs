@@ -1,6 +1,7 @@
-defmodule LightningWeb.API.V3.Me.UpdatingTest do
+defmodule LightningWeb.API.Me.UpdatingTest do
   use LightningWeb.ConnCase, async: true
 
+  import Ecto.Query, only: [from: 2]
   import LightningWeb.API.ProblemHelpers
   import LightningWeb.API.SessionHelpers
   import LightningWeb.ConnHelpers, only: [assign_bearer: 2]
@@ -11,6 +12,8 @@ defmodule LightningWeb.API.V3.Me.UpdatingTest do
   alias Lightning.Accounts.User
   alias Lightning.Repo
   alias Lightning.ServiceAccount.AccessToken
+
+  @moduletag api_version: "2026-12-01"
 
   setup %{conn: conn} do
     user =
@@ -29,7 +32,7 @@ defmodule LightningWeb.API.V3.Me.UpdatingTest do
     }
   end
 
-  defp patch_me(conn, body), do: patch(conn, ~p"/api/v3/me", Jason.encode!(body))
+  defp patch_me(conn, body), do: patch(conn, ~p"/api/me", Jason.encode!(body))
 
   defp with_token(conn, user) do
     conn
@@ -54,7 +57,7 @@ defmodule LightningWeb.API.V3.Me.UpdatingTest do
       read =
         conn
         |> session_conn(user)
-        |> get(~p"/api/v3/me")
+        |> get(~p"/api/me")
         |> json_response(200)
 
       assert response == read
@@ -142,13 +145,10 @@ defmodule LightningWeb.API.V3.Me.UpdatingTest do
       assert response["data"]["attributes"]["last_name"] == "King"
     end
 
-    test "changes a name for a person whose contact preference was never stored",
-         %{conn: conn} do
-      user = insert(:user, first_name: "Ada")
-
-      Repo.query!("UPDATE users SET contact_preference = NULL WHERE id = $1", [
-        Ecto.UUID.dump!(user.id)
-      ])
+    test "leaves a stored contact preference alone when none is sent", %{
+      conn: conn
+    } do
+      user = insert(:user, first_name: "Ada", contact_preference: :any)
 
       response =
         conn
@@ -156,9 +156,108 @@ defmodule LightningWeb.API.V3.Me.UpdatingTest do
         |> patch_me(document(%{"first_name" => "Augusta"}))
         |> json_response(200)
 
-      assert response["data"]["attributes"]["contact_preference"] == "critical"
+      assert response["data"]["attributes"]["contact_preference"] == "any"
 
-      assert %User{first_name: "Augusta", contact_preference: nil} =
+      assert %User{first_name: "Augusta", contact_preference: :any} =
+               Repo.reload!(user)
+    end
+
+    test "takes an empty or whitespace-only contact preference as the default, critical, whatever is stored",
+         %{conn: conn} do
+      for stored <- [nil, :critical, :any], preference <- ["", " ", "\t\n"] do
+        user = insert(:user, first_name: "Ada")
+
+        Repo.query!("UPDATE users SET contact_preference = $1 WHERE id = $2", [
+          stored && Atom.to_string(stored),
+          Ecto.UUID.dump!(user.id)
+        ])
+
+        response =
+          conn
+          |> with_token(user)
+          |> patch_me(
+            document(%{
+              "first_name" => "Augusta",
+              "contact_preference" => preference
+            })
+          )
+          |> json_response(200)
+
+        assert response["data"]["attributes"]["contact_preference"] ==
+                 "critical"
+
+        assert %User{first_name: "Augusta", contact_preference: :critical} =
+                 Repo.reload!(user)
+      end
+    end
+  end
+
+  describe "auditing" do
+    test "records a change to a name with the person as its actor", %{
+      conn: conn,
+      user: user
+    } do
+      conn
+      |> with_token(user)
+      |> patch_me(document(%{"first_name" => "Augusta"}))
+      |> json_response(200)
+
+      assert [audit] =
+               Repo.all(
+                 from a in Lightning.Auditing.Audit,
+                   where: a.item_type == "user" and a.item_id == ^user.id
+               )
+
+      assert %{event: "updated", actor_id: actor_id, actor_type: :user} = audit
+      assert actor_id == user.id
+      assert audit.changes.before == %{"first_name" => "Ada"}
+      assert audit.changes.after == %{"first_name" => "Augusta"}
+    end
+
+    test "records nothing when no audited field changes", %{
+      conn: conn,
+      user: user
+    } do
+      for attributes <- [
+            %{"contact_preference" => "any"},
+            %{"first_name" => "Ada"},
+            %{}
+          ] do
+        conn
+        |> with_token(user)
+        |> patch_me(document(attributes))
+        |> json_response(200)
+      end
+
+      assert Repo.all(
+               from a in Lightning.Auditing.Audit,
+                 where: a.item_type == "user" and a.item_id == ^user.id
+             ) == []
+
+      # The preference itself is saved; `Accounts.Audit` just doesn't record
+      # it, as `update_user/3` never has.
+      assert Repo.reload!(user).contact_preference == :any
+    end
+
+    test "records only the name when a name and the contact preference change together",
+         %{conn: conn, user: user} do
+      conn
+      |> with_token(user)
+      |> patch_me(
+        document(%{"last_name" => "King", "contact_preference" => "any"})
+      )
+      |> json_response(200)
+
+      assert [audit] =
+               Repo.all(
+                 from a in Lightning.Auditing.Audit,
+                   where: a.item_type == "user" and a.item_id == ^user.id
+               )
+
+      assert audit.changes.before == %{"last_name" => "Lovelace"}
+      assert audit.changes.after == %{"last_name" => "King"}
+
+      assert %User{last_name: "King", contact_preference: :any} =
                Repo.reload!(user)
     end
   end
@@ -191,37 +290,69 @@ defmodule LightningWeb.API.V3.Me.UpdatingTest do
       assert unchanged?(user)
     end
 
-    test "refuses a null, blank or whitespace-only contact preference whatever is stored, changing nothing sent with it",
+    test "refuses a null contact preference whatever is stored, changing nothing sent with it",
          %{conn: conn} do
       for stored <- [nil, :critical, :any] do
-        user = insert(:user, first_name: "Ada", contact_preference: :critical)
+        user = insert(:user, first_name: "Ada")
 
         Repo.query!("UPDATE users SET contact_preference = $1 WHERE id = $2", [
           stored && Atom.to_string(stored),
           Ecto.UUID.dump!(user.id)
         ])
 
-        for preference <- [nil, "", " ", "   ", "\t\n"] do
-          conn
-          |> with_token(user)
-          |> patch_me(
-            document(%{
-              "first_name" => "Augusta",
-              "contact_preference" => preference
-            })
-          )
-          |> assert_problem(422, :invalid, [
-            %{
-              "pointer" => "#/data/attributes/contact_preference",
-              "code" => "required",
-              "detail" => "can't be blank"
-            }
-          ])
-        end
+        conn
+        |> with_token(user)
+        |> patch_me(
+          document(%{"first_name" => "Augusta", "contact_preference" => nil})
+        )
+        |> assert_problem(422, :invalid, [
+          %{
+            "pointer" => "#/data/attributes/contact_preference",
+            "code" => "required",
+            "detail" => "can't be blank"
+          }
+        ])
 
         assert %User{first_name: "Ada", contact_preference: ^stored} =
                  Repo.reload!(user)
       end
+    end
+
+    # No code path stores a NULL preference, but the column allows one
+    # (`20240530115147` gives it a default, not NOT NULL). Such an account must
+    # send a preference along with any other change, as `validate_required`
+    # reads the stored value too.
+    test "asks a person with no stored contact preference to send one",
+         %{conn: conn} do
+      user = insert(:user, first_name: "Ada")
+
+      Repo.query!("UPDATE users SET contact_preference = NULL WHERE id = $1", [
+        Ecto.UUID.dump!(user.id)
+      ])
+
+      conn
+      |> with_token(user)
+      |> patch_me(document(%{"first_name" => "Augusta"}))
+      |> assert_problem(422, :invalid, [
+        %{
+          "pointer" => "#/data/attributes/contact_preference",
+          "code" => "required",
+          "detail" => "can't be blank"
+        }
+      ])
+
+      assert %User{first_name: "Ada", contact_preference: nil} =
+               Repo.reload!(user)
+
+      conn
+      |> with_token(user)
+      |> patch_me(
+        document(%{"first_name" => "Augusta", "contact_preference" => "any"})
+      )
+      |> json_response(200)
+
+      assert %User{first_name: "Augusta", contact_preference: :any} =
+               Repo.reload!(user)
     end
 
     test "refuses an unknown contact preference, a name too long or with control characters, and the wrong types",

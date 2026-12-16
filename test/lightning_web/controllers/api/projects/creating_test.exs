@@ -1,4 +1,4 @@
-defmodule LightningWeb.API.V3.Projects.CreatingTest do
+defmodule LightningWeb.API.Projects.CreatingTest do
   use LightningWeb.ConnCase, async: true
 
   import LightningWeb.API.ProblemHelpers
@@ -11,6 +11,8 @@ defmodule LightningWeb.API.V3.Projects.CreatingTest do
 
   alias Lightning.Projects.Project
 
+  @moduletag api_version: "2026-12-01"
+
   describe "creating, signed in to Lightning's own app" do
     setup %{conn: conn} do
       user = insert(:user)
@@ -20,16 +22,16 @@ defmodule LightningWeb.API.V3.Projects.CreatingTest do
     test "creates a project the caller owns, in main, under the URL-safe form of the name typed",
          %{conn: conn, user: user} do
       conn =
-        post_v3_project(conn, %{
+        post_project(conn, %{
           "name" => "Clinic Intake",
           "description" => "Patient intake to DHIS2"
         })
 
       %{"data" => %{"id" => id}} = response = json_response(conn, 201)
       project = Lightning.Repo.get!(Project, id)
-      self_link = "#{LightningWeb.Endpoint.url()}/api/v3/projects/#{id}"
+      self_link = "#{LightningWeb.Endpoint.url()}/api/projects/#{id}"
 
-      assert get_resp_header(conn, "location") == ["/api/v3/projects/#{id}"]
+      assert get_resp_header(conn, "location") == ["/api/projects/#{id}"]
 
       assert response == %{
                "data" => %{
@@ -44,8 +46,7 @@ defmodule LightningWeb.API.V3.Projects.CreatingTest do
                    "requires_mfa" => false,
                    "retention_policy" => "retain_all",
                    "inserted_at" => DateTime.to_iso8601(project.inserted_at),
-                   "updated_at" => DateTime.to_iso8601(project.updated_at),
-                   "members" => [%{"email" => user.email, "role" => "owner"}]
+                   "updated_at" => DateTime.to_iso8601(project.updated_at)
                  }
                },
                "included" => [],
@@ -76,7 +77,7 @@ defmodule LightningWeb.API.V3.Projects.CreatingTest do
           ] do
         response =
           conn
-          |> post_v3_project(%{"name" => typed})
+          |> post_project(%{"name" => typed})
           |> json_response(201)
 
         assert response["data"]["attributes"]["name"] == name,
@@ -92,7 +93,7 @@ defmodule LightningWeb.API.V3.Projects.CreatingTest do
       insert(:project, name: "clinic-intake")
 
       conn
-      |> post_v3_project(%{"name" => "Clinic Intake"})
+      |> post_project(%{"name" => "Clinic Intake"})
       |> json_response(201)
 
       assert Lightning.Repo.aggregate(
@@ -134,7 +135,7 @@ defmodule LightningWeb.API.V3.Projects.CreatingTest do
              ]}
           ] do
         conn
-        |> post_v3_project(attributes)
+        |> post_project(attributes)
         |> assert_problem(422, :invalid, entries)
       end
 
@@ -146,7 +147,7 @@ defmodule LightningWeb.API.V3.Projects.CreatingTest do
       parent = insert(:project)
 
       conn
-      |> post_v3_document(%{
+      |> post_project_document(%{
         "data" => %{
           "type" => "projects",
           "id" => Ecto.UUID.generate(),
@@ -208,12 +209,12 @@ defmodule LightningWeb.API.V3.Projects.CreatingTest do
              ]}
           ] do
         conn
-        |> post_v3_document(body)
+        |> post_project_document(body)
         |> assert_problem(422, :invalid, entries)
       end
 
       conn
-      |> post_v3_document([document(%{"name" => "acme"})])
+      |> post_project_document([document(%{"name" => "acme"})])
       |> assert_problem(400, :malformed, [])
 
       assert Lightning.Repo.aggregate(Project, :count) == 0
@@ -231,7 +232,7 @@ defmodule LightningWeb.API.V3.Projects.CreatingTest do
 
       conn
       |> with_pat(user)
-      |> post_v3_project(%{"name" => "acme"})
+      |> post_project(%{"name" => "acme"})
       |> json_response(201)
 
       assert [%Project{id: id}] = Lightning.Repo.all(Project)
@@ -254,7 +255,7 @@ defmodule LightningWeb.API.V3.Projects.CreatingTest do
             [1]
           ] do
         conn
-        |> post_v3_document(body)
+        |> post_project_document(body)
         |> assert_problem(403, :forbidden, [])
       end
 
@@ -271,7 +272,7 @@ defmodule LightningWeb.API.V3.Projects.CreatingTest do
 
       for caller <- [short_account, repo_connection] do
         caller
-        |> post_v3_document([1])
+        |> post_project_document([1])
         |> assert_refused_for_scope("projects:write")
       end
 

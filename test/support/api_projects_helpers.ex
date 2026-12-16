@@ -10,35 +10,34 @@ defmodule LightningWeb.ApiProjectsHelpers do
 
   @endpoint LightningWeb.Endpoint
 
-  def put_project(conn, id, body) do
+  @doc """
+  `POST /api/projects` with `attributes` in a resource document, for the
+  `2026-12-01` version.
+  """
+  def post_project(conn, attributes),
+    do: post_project_document(conn, document(attributes))
+
+  @doc "`POST /api/projects` with `body` as it is, for `2026-12-01`."
+  def post_project_document(conn, body) do
     conn
     |> put_req_header("content-type", "application/json")
-    |> put(~p"/api/projects/#{id}", Jason.encode!(body))
-  end
-
-  @doc "`POST /api/v3/projects` with `attributes` in a resource document."
-  def post_v3_project(conn, attributes),
-    do: post_v3_document(conn, document(attributes))
-
-  @doc "`POST /api/v3/projects` with `body` as it is."
-  def post_v3_document(conn, body) do
-    conn
-    |> put_req_header("content-type", "application/json")
-    |> post(~p"/api/v3/projects", Jason.encode!(body))
+    |> put_req_header("lightning-api-version", "2026-12-01")
+    |> post(~p"/api/projects", Jason.encode!(body))
   end
 
   @doc """
-  `PUT /api/v3/projects/:id` with `attributes` in a resource document, and
-  `meta` when given.
+  `PUT /api/projects/:id` with `attributes` in a resource document, and
+  `meta` when given, for `2026-12-01`.
   """
-  def put_v3_project(conn, id, attributes, meta \\ nil),
-    do: put_v3_document(conn, id, document(attributes, meta))
+  def put_project_attributes(conn, id, attributes, meta \\ nil),
+    do: put_project_document(conn, id, document(attributes, meta))
 
-  @doc "`PUT /api/v3/projects/:id` with `body` as it is."
-  def put_v3_document(conn, id, body) do
+  @doc "`PUT /api/projects/:id` with `body` as it is, for `2026-12-01`."
+  def put_project_document(conn, id, body) do
     conn
     |> put_req_header("content-type", "application/json")
-    |> put(~p"/api/v3/projects/#{id}", Jason.encode!(body))
+    |> put_req_header("lightning-api-version", "2026-12-01")
+    |> put(~p"/api/projects/#{id}", Jason.encode!(body))
   end
 
   @doc "A projects resource document."
@@ -59,11 +58,6 @@ defmodule LightningWeb.ApiProjectsHelpers do
     )
     |> Lightning.Repo.all()
     |> Enum.sort()
-  end
-
-  def sorted_members(response) do
-    response["data"]["attributes"]["members"]
-    |> Enum.sort_by(& &1["email"])
   end
 
   def four_members do

@@ -7,19 +7,15 @@ defmodule LightningWeb.API.Request do
   alias Ecto.Changeset
   alias LightningWeb.API.Errors
   alias LightningWeb.API.Problem
-  alias LightningWeb.API.Version
 
   @mismatch {"does not match the id in the path", code: :mismatch}
 
   @doc """
-  Checks a v2 request's flat body against the keys the route accepts and the
-  id in its path.
+  Checks a flat body, one object of the record's keys, against the keys the
+  route accepts and the id in its path. A route whose body differs by version
+  reads it with `document/3` instead.
 
   `id` is the id the URL names, already known to be a UUID.
-
-  Raises `ArgumentError` on a v3 request (`LightningWeb.API.Version`), whose
-  body is a resource document: a v3 route reads it with `document/3` or
-  `resource/3`.
 
   Returns `{:error, problem}` with a 400 `malformed` problem when the body is
   not a JSON object. Otherwise returns `{:ok, entries}`, empty when the body
@@ -29,12 +25,6 @@ defmodule LightningWeb.API.Request do
   @spec check(Plug.Conn.t(), Ecto.UUID.t() | nil, [atom()]) ::
           {:ok, [Errors.entry()]} | {:error, Problem.t()}
   def check(conn, id, accepted) do
-    if Version.of(conn) != :v2 do
-      raise ArgumentError,
-            "Request.check/3 reads a v2 body, and this is a " <>
-              "#{Version.of(conn)} request. Read it with Request.document/3."
-    end
-
     body = conn.body_params
 
     with :ok <- check_object(body) do
@@ -65,47 +55,18 @@ defmodule LightningWeb.API.Request do
   end
 
   @doc """
-  Reads the body of a route that writes one record of `type`, in the shape the
-  request's API version (`LightningWeb.API.Version`) gives it:
-
-    * v2: one flat object, the attributes, the `meta` keys and the optional
-      `id` side by side, checked by `check/3`.
-    * v3: a resource document, read by `resource/3`.
+  Reads the body of a route that writes one record of `type`: a resource
+  document, read by `resource/3`, whose attributes and `meta` it returns with
+  where they sit in the body.
 
   Takes `resource/3`'s options. Returns `{:error, problem}` when `resource/3`
-  or `check/3` does, otherwise `{:ok, %Body{}}`.
+  does, otherwise `{:ok, %Body{}}`.
   """
   @spec document(Plug.Conn.t(), String.t(), keyword()) ::
           {:ok, Body.t()} | {:error, Problem.t()}
   def document(conn, type, opts) do
-    case Version.of(conn) do
-      :v2 -> v2_body(conn, opts)
-      :v3 -> v3_body(conn.body_params, type, opts)
-    end
-  end
-
-  defp v2_body(conn, opts) do
-    body = conn.body_params
-    attributes = Keyword.fetch!(opts, :attributes)
-    meta = Keyword.get(opts, :meta, [])
-    id = Keyword.get(opts, :id)
-    accepted = attributes ++ meta ++ if(id, do: [:id], else: [])
-
-    with {:ok, entries} <- check(conn, id, accepted) do
-      {:ok,
-       %Body{
-         attributes: take(body, attributes),
-         meta: take(body, meta),
-         attributes_under: [],
-         meta_under: [],
-         entries: entries
-       }}
-    end
-  end
-
-  defp v3_body(body, type, opts) do
     with {:ok, %{attributes: attributes, meta: meta}, entries} <-
-           resource(body, type, opts) do
+           resource(conn.body_params, type, opts) do
       {:ok,
        %Body{
          attributes: attributes,
@@ -116,8 +77,6 @@ defmodule LightningWeb.API.Request do
        }}
     end
   end
-
-  defp take(body, keys), do: Map.take(body, Enum.map(keys, &Atom.to_string/1))
 
   @doc """
   Reads a JSON:API resource document, `{"data": {"type", "attributes"}}`, the

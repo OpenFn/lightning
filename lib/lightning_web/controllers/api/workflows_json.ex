@@ -1,8 +1,9 @@
 defmodule LightningWeb.API.WorkflowsJSON do
   @moduledoc """
-  The v2 workflows view: a list is `{"workflows": [...]}` and one workflow
+  The workflows view: a list is `{"workflows": [...]}` and one workflow
   `{"workflow": {...}}`, each with its jobs, triggers and edges as stored.
-  `LightningWeb.API.V3.WorkflowJSON` is v3's.
+  From `2026-12-01` the list answers with `LightningWeb.API.WorkflowsJSONAPI`
+  instead.
   """
   alias Lightning.Workflows.Workflow
 
@@ -10,7 +11,7 @@ defmodule LightningWeb.API.WorkflowsJSON do
     do: %{workflows: Enum.map(page.entries, &workflow/1)}
 
   @doc """
-  A workflow as v2 shows it: its JSON fields but `state`.
+  A workflow in this shape: its JSON fields but `state`.
   """
   def workflow(workflow),
     do: Map.take(workflow, Workflow.json_fields() -- [:state])

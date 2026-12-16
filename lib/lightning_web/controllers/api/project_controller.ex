@@ -4,25 +4,14 @@ defmodule LightningWeb.API.ProjectController do
   projects.
 
   `GET /api/projects` is paginated. It takes `page` (default 1) and `page_size`
-  (default 10, at most 100). On `/api/v3` it also takes `include`, a
-  comma-separated list of `workflows` and `members`; v2 ignores it.
+  (default 10, at most 100), and `include`, a comma-separated list of
+  `workflows` and `members`. `2022-03-01` ignores any other value.
 
-  Each route is in two versions (`LightningWeb.API.Version`), which share
-  these actions and differ only in the body they read and the view that
-  answers:
-
-    * `/api` (v2): `PUT /api/projects/:id` takes a flat object of `name`,
-      which is required, `description`, `members` and `notify`, plus an
-      optional `id` that must match the path, and points errors at those keys,
-      such as `#/name`.
-    * `/api/v3`: `POST` and `PUT` take a resource document,
-      `{"data": {"type": "projects", "attributes": {...}}}`, with `notify` in
-      the top-level `meta`, and point errors where the document sent the key,
-      such as `#/data/attributes/name`. Links name `/api/v3` URLs. `POST` is
-      v3's alone.
-
-  Either way, any key a route doesn't accept is a 422 `unknown_key` entry at
-  that key.
+  `POST` and `PUT` are new in `2026-12-01`; an earlier version gets 404. They
+  take a resource document, `{"data": {"type": "projects", "attributes":
+  {...}}}`, with `notify` in the top-level `meta`, and point errors where the
+  document sent the key, such as `#/data/attributes/name`. Any key a route
+  doesn't accept is a 422 `unknown_key` entry at that key.
 
   `members` is a list of `{"email", "role"}` objects, where `role` is `viewer`,
   `editor`, `admin` or `owner`. Exactly one member is the `owner`, and each
@@ -37,6 +26,7 @@ defmodule LightningWeb.API.ProjectController do
   use LightningWeb, :controller
 
   import Ecto.Changeset
+  import LightningWeb.API.Version, only: [sigil_V: 2, require_since: 2]
 
   alias Lightning.Accounts
   alias Lightning.Policies.Permissions
@@ -48,14 +38,11 @@ defmodule LightningWeb.API.ProjectController do
   alias LightningWeb.API.Filters
   alias LightningWeb.API.Request
   alias LightningWeb.API.Target
-  alias LightningWeb.API.Version
   alias LightningWeb.Plugs.AuthorizeAction
 
   action_fallback FallbackController
 
-  # First, so every answer from this controller, refusals too, has the
-  # version's view.
-  plug Version, v3: LightningWeb.API.V3.ProjectJSON
+  plug :require_since, ~V[2026-12-01] when action in [:create, :update]
 
   plug AuthorizeAction,
        {:project_users, :access_project}
@@ -85,18 +72,19 @@ defmodule LightningWeb.API.ProjectController do
   ## Parameters
 
   - `conn` - The Plug connection struct with the current resource assigned
-  - `params` - Map of query parameters for pagination, and on v3 `include`
+  - `params` - Map of query parameters for pagination, and `include`
 
-  `LightningWeb.API.Filters.projects/1` reads the request as its version does.
-  v2 takes no `include`. On v3, `include` is a comma-separated list of
-  `workflows` and `members`. Each one
-  asked for puts that relationship on every project, as resource identifiers,
-  and the records once each in the top-level `included`. A relationship not
+  `include` is a comma-separated list of `workflows`, `members` and `stats`, read by
+  `LightningWeb.API.Filters.projects/1`. Each one asked for puts that
+  relationship on every project, as resource identifiers, and the records once
+  each in the top-level `included`. A relationship not
   asked for is absent; one asked for and empty is `{"data": []}`. `members`
   are `project-memberships` records, each with its `role` and its `project`
   and `user`; the users come in `included` too, with only their names and
-  email. An unknown value is 400 `invalid_parameter` with an `invalid_include`
-  entry.
+  email. `stats` is a `project-stats` record per project, with the same id,
+  holding the figures its card shows (`Lightning.Projects.paginate_projects_for/3`).
+  From `2026-12-01` an unknown value is 400 `invalid_parameter` with
+  an `invalid_include` entry; `2022-03-01` ignores it.
 
   ## Returns
 
@@ -106,7 +94,8 @@ defmodule LightningWeb.API.ProjectController do
 
       GET /api/projects
       GET /api/projects?page=2&page_size=50
-      GET /api/v3/projects?include=workflows,members
+      GET /api/projects?include=workflows,members
+      GET /api/projects?include=stats
   """
   @spec index(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def index(conn, params) do
@@ -116,7 +105,7 @@ defmodule LightningWeb.API.ProjectController do
            |> Errors.refuse_parameters() do
       include = Map.get(filters, :include, [])
 
-      page =
+      {page, computed} =
         Projects.paginate_projects_for(
           conn.assigns.scope,
           Filters.page(params),
@@ -126,6 +115,7 @@ defmodule LightningWeb.API.ProjectController do
       render(conn, "index.json",
         page: page,
         include: include,
+        computed: computed,
         filters: filters,
         conn: conn
       )
@@ -159,7 +149,7 @@ defmodule LightningWeb.API.ProjectController do
 
   @doc """
   Creates a project the caller owns, as the dashboard does: any person may.
-  Only `/api/v3` routes to it.
+  New in `2026-12-01`.
 
   The body's attributes are `name`, as the person typed it, and
   `description`. `Lightning.Projects.create_own_project/2` holds what the
@@ -191,7 +181,7 @@ defmodule LightningWeb.API.ProjectController do
         {:ok, project} ->
           conn
           |> put_status(:created)
-          |> put_resp_header("location", ~p"/api/v3/projects/#{project}")
+          |> put_resp_header("location", ~p"/api/projects/#{project}")
           |> render_project(project)
 
         {:error, changeset} ->
@@ -387,10 +377,6 @@ defmodule LightningWeb.API.ProjectController do
     end
   end
 
-  defp render_project(conn, project) do
-    render(conn, "show.json",
-      project: Projects.get_project_with_users!(project.id),
-      conn: conn
-    )
-  end
+  defp render_project(conn, project),
+    do: render(conn, "show.json", project: project, conn: conn)
 end

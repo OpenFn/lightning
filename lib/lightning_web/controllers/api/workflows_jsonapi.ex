@@ -1,9 +1,12 @@
-defmodule LightningWeb.API.V3.WorkflowJSON do
+defmodule LightningWeb.API.WorkflowsJSONAPI do
   @moduledoc """
-  The v3 workflows view. `LightningWeb.API.WorkflowsJSON` is v2's.
+  The workflows list as a JSON:API document, which
+  `LightningWeb.API.WorkflowsController` answers from `2026-12-01`.
+  `LightningWeb.API.WorkflowsJSON` is the list before it, and every
+  single-workflow route at every version.
 
-  A workflow, and each included trigger, job and edge, carries every field v2's
-  list does, so a client can build a whole workflow from it. Ids that name
+  A workflow, and each included trigger, job and edge, carries every field the
+  `WorkflowsJSON` list does, so a client can build a whole workflow from it. Ids that name
   another record are relationships: a workflow's `project`, a job's
   `project_credential` and `keychain_credential`, a trigger's
   `cron_cursor_job`, an edge's `source` and `target`. Those always carry their
@@ -28,7 +31,7 @@ defmodule LightningWeb.API.V3.WorkflowJSON do
   schema, OAuth client name), never its body, tokens or owner. A trigger never
   carries its webhook auth methods.
   """
-  import LightningWeb.API.Helpers
+  import LightningWeb.API.JSONAPI
 
   # Included through the workflow's jobs; the workflow has no relationship of
   # these names.
