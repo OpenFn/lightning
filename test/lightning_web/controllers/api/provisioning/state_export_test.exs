@@ -2,6 +2,7 @@ defmodule LightningWeb.API.ProvisioningStateExportTest do
   use LightningWeb.ConnCase, async: true
 
   import Lightning.Factories
+  import LightningWeb.API.SpecHelpers
 
   alias Lightning.Workflows.Workflow
   alias LightningWeb.API.ProvisioningJSON
@@ -123,6 +124,209 @@ defmodule LightningWeb.API.ProvisioningStateExportTest do
                  "destination_credential_id" => nil
                }
              ] = Enum.sort_by(channels_resp, & &1["name"])
+    end
+
+    @tag api_version: "2026-12-01"
+    test "answers every record of the project, each with its id", %{
+      conn: conn,
+      user: user
+    } do
+      project =
+        insert(:project,
+          name: "patients",
+          description: "Moves patients",
+          project_users: [%{user_id: user.id}]
+        )
+
+      credential =
+        insert(:project_credential,
+          credential: %{name: "dest-cred", body: %{}, user_id: user.id},
+          project: project
+        )
+
+      workflow = insert(:workflow, project: project, name: "Intake")
+
+      fetch =
+        insert(:job,
+          workflow: workflow,
+          name: "Fetch",
+          adaptor: "@openfn/language-http@latest",
+          body: "get('/patients')",
+          project_credential: credential
+        )
+
+      store = insert(:job, workflow: workflow, name: "Store", body: "fn(s => s)")
+
+      later =
+        DateTime.utc_now() |> DateTime.add(60) |> DateTime.truncate(:second)
+
+      webhook =
+        insert(:trigger,
+          workflow: workflow,
+          type: :webhook,
+          custom_path: "patients-in",
+          webhook_reply: :after_completion,
+          webhook_response_config:
+            build(:webhook_response_config, success_code: 200, error_code: 500)
+        )
+
+      cron =
+        insert(:trigger,
+          workflow: workflow,
+          type: :cron,
+          enabled: false,
+          cron_expression: "0 * * * *",
+          cron_cursor_job_id: fetch.id,
+          inserted_at: later
+        )
+
+      from_webhook =
+        insert(:edge,
+          workflow: workflow,
+          source_trigger: webhook,
+          target_job: fetch,
+          condition_type: :always
+        )
+
+      from_fetch =
+        insert(:edge,
+          workflow: workflow,
+          source_job: fetch,
+          target_job: store,
+          condition_type: :js_expression,
+          condition_label: "found",
+          condition_expression: "state.data.length > 0",
+          enabled: false,
+          inserted_at: later
+        )
+
+      collection = insert(:collection, project: project, name: "seen")
+
+      channel =
+        insert(:channel,
+          project: project,
+          name: "outbound",
+          destination_url: "https://example.com/in",
+          enabled: true
+        )
+
+      insert(:channel_auth_method,
+        channel: channel,
+        role: :destination,
+        webhook_auth_method: nil,
+        project_credential: credential
+      )
+
+      body =
+        conn
+        |> get(~p"/api/provision/#{project.id}")
+        |> assert_spec_response(200)
+
+      as_sent = &(&1 |> Jason.encode!() |> Jason.decode!())
+
+      assert body == %{
+               "data" => %{
+                 "id" => project.id,
+                 "name" => "patients",
+                 "description" => "Moves patients",
+                 "allow_support_access" => false,
+                 "color" => nil,
+                 "concurrency" => nil,
+                 "dataclip_retention_period" => nil,
+                 "env" => nil,
+                 "history_retention_period" => nil,
+                 "parent_id" => nil,
+                 "requires_mfa" => false,
+                 "retention_policy" => "retain_all",
+                 "scheduled_deletion" => nil,
+                 "inserted_at" => as_sent.(project.inserted_at),
+                 "updated_at" => as_sent.(project.updated_at),
+                 "workflows" => [
+                   %{
+                     "id" => workflow.id,
+                     "name" => "Intake",
+                     "inserted_at" => as_sent.(workflow.inserted_at),
+                     "updated_at" => as_sent.(workflow.updated_at),
+                     "deleted_at" => nil,
+                     "lock_version" => workflow.lock_version,
+                     "concurrency" => nil,
+                     "version_history" =>
+                       Lightning.WorkflowVersions.history_for(workflow),
+                     "jobs" => [
+                       %{
+                         "id" => fetch.id,
+                         "name" => "Fetch",
+                         "adaptor" => "@openfn/language-http@latest",
+                         "body" => "get('/patients')",
+                         "project_credential_id" => credential.id
+                       },
+                       %{
+                         "id" => store.id,
+                         "name" => "Store",
+                         "adaptor" => "@openfn/language-common@latest",
+                         "body" => "fn(s => s)",
+                         "project_credential_id" => nil
+                       }
+                     ],
+                     "triggers" => [
+                       %{
+                         "id" => webhook.id,
+                         "type" => "webhook",
+                         "enabled" => true,
+                         "custom_path" => "patients-in",
+                         "webhook_reply" => "after_completion",
+                         "webhook_response_config" => %{
+                           "success_code" => 200,
+                           "error_code" => 500
+                         }
+                       },
+                       %{
+                         "id" => cron.id,
+                         "type" => "cron",
+                         "enabled" => false,
+                         "cron_expression" => "0 * * * *",
+                         "cron_cursor_job_id" => fetch.id
+                       }
+                     ],
+                     "edges" => [
+                       %{
+                         "id" => from_webhook.id,
+                         "source_trigger_id" => webhook.id,
+                         "target_job_id" => fetch.id,
+                         "condition_type" => "always",
+                         "enabled" => true
+                       },
+                       %{
+                         "id" => from_fetch.id,
+                         "source_job_id" => fetch.id,
+                         "target_job_id" => store.id,
+                         "condition_type" => "js_expression",
+                         "condition_label" => "found",
+                         "condition_expression" => "state.data.length > 0",
+                         "enabled" => false
+                       }
+                     ]
+                   }
+                 ],
+                 "project_credentials" => [
+                   %{
+                     "id" => credential.id,
+                     "name" => "dest-cred",
+                     "owner" => user.email
+                   }
+                 ],
+                 "collections" => [%{"id" => collection.id, "name" => "seen"}],
+                 "channels" => [
+                   %{
+                     "id" => channel.id,
+                     "name" => "outbound",
+                     "destination_url" => "https://example.com/in",
+                     "enabled" => true,
+                     "destination_credential_id" => credential.id
+                   }
+                 ]
+               }
+             }
     end
 
     test "returns a non empty project without credentials", %{
@@ -500,6 +704,26 @@ defmodule LightningWeb.API.ProvisioningStateExportTest do
         |> response(200)
 
       assert response =~ workflow.name
+    end
+
+    @tag api_version: "2026-12-01"
+    test "answers the project as the YAML Export to YAML writes", %{
+      conn: conn,
+      user: user
+    } do
+      project = insert(:project, project_users: [%{user_id: user.id}])
+      insert(:simple_workflow, project: project)
+
+      conn = get(conn, ~p"/api/provision/yaml?#{%{id: project.id}}")
+
+      assert get_resp_header(conn, "content-type") == [
+               "text/yaml; charset=utf-8"
+             ]
+
+      assert {:ok, yaml} =
+               Lightning.Projects.export_project(:yaml, project.id, nil, :v1)
+
+      assert assert_spec_response(conn, 200) == yaml
     end
   end
 end

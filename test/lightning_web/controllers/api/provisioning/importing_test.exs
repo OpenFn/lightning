@@ -5,6 +5,7 @@ defmodule LightningWeb.API.ProvisioningImportingTest do
   import LightningWeb.API.ProblemHelpers
   import Ecto.Query
   import Lightning.Factories
+  import LightningWeb.API.SpecHelpers
 
   alias Lightning.Workflows.Workflow
 
@@ -98,6 +99,34 @@ defmodule LightningWeb.API.ProvisioningImportingTest do
           "detail" => "has already been taken"
         }
       ])
+    end
+
+    @tag api_version: "2026-12-01"
+    test "answers 201 with the project as written, as reading it answers, and where to read it",
+         %{conn: conn, user: user} do
+      project =
+        insert(:project, project_users: [%{user_id: user.id, role: :owner}])
+
+      %{body: document, first_job_id: first, second_job_id: second} =
+        valid_payload(project.id)
+
+      written = post(conn, ~p"/api/provision", document)
+      body = assert_spec_response(written, 201)
+
+      assert get_resp_header(written, "location") == [
+               "/api/provision/#{project.id}"
+             ]
+
+      assert body ==
+               conn
+               |> get(~p"/api/provision/#{project.id}")
+               |> assert_spec_response(200)
+
+      assert %{"name" => "test-project", "workflows" => [%{"jobs" => jobs}]} =
+               body["data"]
+
+      assert jobs |> Enum.map(& &1["id"]) |> Enum.sort() ==
+               Enum.sort([first, second])
     end
 
     test "an owner replaces a project's name and jobs by posting a changed document",

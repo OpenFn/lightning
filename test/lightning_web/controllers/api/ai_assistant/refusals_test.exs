@@ -2,6 +2,7 @@ defmodule LightningWeb.API.AiAssistantRefusalsTest do
   use LightningWeb.ConnCase, async: true
 
   import Lightning.Factories
+  import LightningWeb.API.SpecHelpers
   import LightningWeb.API.ProblemHelpers
 
   @moduletag :capture_log
@@ -171,10 +172,13 @@ defmodule LightningWeb.API.AiAssistantRefusalsTest do
              "session_type=workflow_template&project_id=#{not_theirs}", 403,
              :forbidden, []}
           ] do
-        caller
-        |> put_req_header("accept", "application/json")
-        |> get("/api/ai_assistant/sessions?" <> query)
-        |> assert_problem(status, code, entries)
+        conn =
+          caller
+          |> put_req_header("accept", "application/json")
+          |> get("/api/ai_assistant/sessions?" <> query)
+
+        assert_problem(conn, status, code, entries)
+        assert_spec_response(conn, status)
       end
     end
 
@@ -219,7 +223,7 @@ defmodule LightningWeb.API.AiAssistantRefusalsTest do
         assert caller
                |> put_req_header("accept", "application/json")
                |> get(sessions_of(job_id))
-               |> json_response(200) == @empty
+               |> assert_spec_response(200) == @empty
       end
 
       for caller <- [stranger, member] do
@@ -230,7 +234,7 @@ defmodule LightningWeb.API.AiAssistantRefusalsTest do
       end
 
       assert %{"sessions" => [%{"id" => id}]} =
-               member |> get(sessions_of(job.id)) |> json_response(200)
+               member |> get(sessions_of(job.id)) |> assert_spec_response(200)
 
       assert id == session.id
     end
@@ -293,7 +297,7 @@ defmodule LightningWeb.API.AiAssistantRefusalsTest do
              |> get(
                ~p"/api/ai_assistant/sessions?session_type=job_code&job_id=#{job.id}"
              )
-             |> json_response(200) == @empty
+             |> assert_spec_response(200) == @empty
     end
 
     test "a project scheduled for deletion answers 409 to a member", %{
@@ -306,11 +310,14 @@ defmodule LightningWeb.API.AiAssistantRefusalsTest do
           project_users: [%{user_id: user.id, role: :owner}]
         )
 
-      conn
-      |> get(
-        ~p"/api/ai_assistant/sessions?session_type=workflow_template&project_id=#{project.id}"
-      )
-      |> assert_problem(409, :scheduled_for_deletion, [])
+      conn =
+        get(
+          conn,
+          ~p"/api/ai_assistant/sessions?session_type=workflow_template&project_id=#{project.id}"
+        )
+
+      assert_problem(conn, 409, :scheduled_for_deletion, [])
+      assert_spec_response(conn, 409)
     end
   end
 

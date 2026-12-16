@@ -4,6 +4,7 @@ defmodule LightningWeb.API.ProvisioningInvalidDocumentsTest do
   import LightningWeb.API.ProvisioningHelpers
   import LightningWeb.API.ProblemHelpers
   import Lightning.Factories
+  import LightningWeb.API.SpecHelpers
 
   setup %{conn: conn} do
     {:ok, conn: put_req_header(conn, "accept", "application/json")}
@@ -164,20 +165,27 @@ defmodule LightningWeb.API.ProvisioningInvalidDocumentsTest do
           "anything"
         )
 
-      conn
-      |> post(~p"/api/provision", body)
-      |> assert_problem(422, :invalid, [
-        %{
-          "pointer" => "#/foo",
-          "code" => "unknown_key",
-          "detail" => "is not accepted"
-        },
-        %{
-          "pointer" => "#/workflows/0/triggers/0/project_id",
-          "code" => "unknown_key",
-          "detail" => "is not accepted"
-        }
-      ])
+      for version <- ["2022-03-01", "2026-12-01"] do
+        conn =
+          conn
+          |> put_req_header("lightning-api-version", version)
+          |> post(~p"/api/provision", body)
+
+        assert_problem(conn, 422, :invalid, [
+          %{
+            "pointer" => "#/foo",
+            "code" => "unknown_key",
+            "detail" => "is not accepted"
+          },
+          %{
+            "pointer" => "#/workflows/0/triggers/0/project_id",
+            "code" => "unknown_key",
+            "detail" => "is not accepted"
+          }
+        ])
+
+        if version == "2026-12-01", do: assert_spec_response(conn, 422)
+      end
     end
 
     test "a credential name the caller can't see answers 422 not_found at that link's name",

@@ -6,6 +6,7 @@ defmodule LightningWeb.API.CollectionControllerTest do
   import Ecto.Query
   import Lightning.Factories
   import Lightning.ServiceAccountHelpers
+  import LightningWeb.API.SpecHelpers
 
   alias Lightning.Collections
   alias Lightning.Collections.Collection
@@ -81,6 +82,25 @@ defmodule LightningWeb.API.CollectionControllerTest do
       assert audit.actor_id == account.uuid
     end
 
+    @tag api_version: "2026-12-01"
+    test "creates the collection at 2026-12-01, answering the same document", %{
+      conn: conn,
+      project: project
+    } do
+      id = Ecto.UUID.generate()
+
+      conn =
+        put_collection(conn, project.id, id, %{"name" => "patients", "id" => id})
+
+      assert assert_spec_response(conn, 201) == %{
+               "data" => %{
+                 "id" => id,
+                 "project_id" => project.id,
+                 "name" => "patients"
+               }
+             }
+    end
+
     test "re-sending what is stored answers 200 and records nothing", %{
       conn: conn,
       project: project
@@ -114,6 +134,25 @@ defmodule LightningWeb.API.CollectionControllerTest do
 
       assert [%{event: "updated"} = audit] = audits(collection.id)
       assert audit.changes.after == %{"name" => "people"}
+    end
+
+    @tag api_version: "2026-12-01"
+    test "renames the collection at 2026-12-01, answering the same document", %{
+      conn: conn,
+      project: project
+    } do
+      collection = insert(:collection, project: project, name: "patients")
+
+      conn =
+        put_collection(conn, project.id, collection.id, %{"name" => "people"})
+
+      assert assert_spec_response(conn, 200) == %{
+               "data" => %{
+                 "id" => collection.id,
+                 "project_id" => project.id,
+                 "name" => "people"
+               }
+             }
     end
 
     test "an owner or admin creates and renames, recorded as the actor", %{
@@ -195,16 +234,22 @@ defmodule LightningWeb.API.CollectionControllerTest do
     } do
       collection = insert(:collection, project: project, name: "patients")
 
-      conn =
-        put_collection(conn, project.id, collection.id, %{
-          "name" => "Not Safe",
-          "id" => Ecto.UUID.generate()
-        })
+      for version <- ["2022-03-01", "2026-12-01"] do
+        conn =
+          conn
+          |> put_req_header("lightning-api-version", version)
+          |> put_collection(project.id, collection.id, %{
+            "name" => "Not Safe",
+            "id" => Ecto.UUID.generate()
+          })
 
-      assert_problem(conn, 422, :invalid, [
-        entry("#/id", "mismatch", "does not match the id in the path"),
-        entry("#/name", "format", "Collection name must be URL safe")
-      ])
+        assert_problem(conn, 422, :invalid, [
+          entry("#/id", "mismatch", "does not match the id in the path"),
+          entry("#/name", "format", "Collection name must be URL safe")
+        ])
+
+        if version == "2026-12-01", do: assert_spec_response(conn, 422)
+      end
 
       assert Repo.reload!(collection).name == "patients"
     end
@@ -366,6 +411,26 @@ defmodule LightningWeb.API.CollectionControllerTest do
                "data" => %{
                  "id" => collection.id,
                  "project_id" => collection.project_id,
+                 "name" => "patients"
+               }
+             }
+    end
+
+    @tag api_version: "2026-12-01"
+    test "an owner reads a project's collection at 2026-12-01", %{conn: conn} do
+      user = insert(:user)
+      project = insert(:project, project_users: [%{user: user, role: :owner}])
+      collection = insert(:collection, project: project, name: "patients")
+
+      conn =
+        conn
+        |> with_pat(user)
+        |> get(~p"/api/projects/#{project.id}/collections/#{collection.id}")
+
+      assert assert_spec_response(conn, 200) == %{
+               "data" => %{
+                 "id" => collection.id,
+                 "project_id" => project.id,
                  "name" => "patients"
                }
              }
@@ -547,10 +612,16 @@ defmodule LightningWeb.API.CollectionControllerTest do
       assert_problem(written, 409, :scheduled_for_deletion, [])
       refute Repo.get(Collection, id)
 
-      read =
-        get(conn, ~p"/api/projects/#{project.id}/collections/#{collection.id}")
+      for version <- ["2022-03-01", "2026-12-01"] do
+        read =
+          conn
+          |> put_req_header("lightning-api-version", version)
+          |> get(~p"/api/projects/#{project.id}/collections/#{collection.id}")
 
-      assert_problem(read, 409, :scheduled_for_deletion, [])
+        assert_problem(read, 409, :scheduled_for_deletion, [])
+
+        if version == "2026-12-01", do: assert_spec_response(read, 409)
+      end
     end
   end
 

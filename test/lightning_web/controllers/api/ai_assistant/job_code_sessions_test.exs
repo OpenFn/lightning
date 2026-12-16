@@ -1,10 +1,11 @@
 defmodule LightningWeb.API.AiAssistantJobCodeSessionsTest do
   use LightningWeb.ConnCase, async: true
 
-  @moduletag :capture_log
-
   import Lightning.Factories
+  import LightningWeb.API.SpecHelpers
   import LightningWeb.ApiAiAssistantHelpers
+
+  @moduletag :capture_log
 
   setup %{conn: conn} do
     {:ok, conn: put_req_header(conn, "accept", "application/json")}
@@ -38,7 +39,7 @@ defmodule LightningWeb.API.AiAssistantJobCodeSessionsTest do
             ~p"/api/ai_assistant/sessions?session_type=job_code&job_id=#{job.id}"
           )
 
-        assert json_response(conn, 200) == %{
+        assert assert_spec_response(conn, 200) == %{
                  "sessions" => [
                    %{
                      "id" => session.id,
@@ -85,7 +86,9 @@ defmodule LightningWeb.API.AiAssistantJobCodeSessionsTest do
           ~p"/api/ai_assistant/sessions?session_type=job_code&job_id=#{job.id}"
         )
 
-      assert %{"sessions" => [returned_session]} = json_response(conn, 200)
+      assert %{"sessions" => [returned_session]} =
+               assert_spec_response(conn, 200)
+
       assert returned_session["id"] == session.id
       assert returned_session["message_count"] == 5
     end
@@ -124,7 +127,7 @@ defmodule LightningWeb.API.AiAssistantJobCodeSessionsTest do
           ~p"/api/ai_assistant/sessions?session_type=job_code&job_id=#{job.id}"
         )
 
-      assert json_response(conn, 200) == %{
+      assert assert_spec_response(conn, 200) == %{
                "sessions" => [],
                "pagination" => pagination(0)
              }
@@ -146,7 +149,7 @@ defmodule LightningWeb.API.AiAssistantJobCodeSessionsTest do
         )
 
       assert %{"sessions" => returned_sessions, "pagination" => page} =
-               json_response(conn, 200)
+               assert_spec_response(conn, 200)
 
       assert MapSet.new(returned_sessions, & &1["id"]) ==
                MapSet.new(sessions, & &1.id)
@@ -162,7 +165,7 @@ defmodule LightningWeb.API.AiAssistantJobCodeSessionsTest do
         )
 
       assert %{"sessions" => [_one], "pagination" => page} =
-               json_response(conn, 200)
+               assert_spec_response(conn, 200)
 
       assert page == pagination(3, next: true, prev: true)
     end
@@ -177,7 +180,7 @@ defmodule LightningWeb.API.AiAssistantJobCodeSessionsTest do
           ~p"/api/ai_assistant/sessions?session_type=job_code&job_id=#{job.id}&offset=100"
         )
 
-      assert json_response(conn, 200) == %{
+      assert assert_spec_response(conn, 200) == %{
                "sessions" => [],
                "pagination" => pagination(3, prev: true)
              }
@@ -192,7 +195,7 @@ defmodule LightningWeb.API.AiAssistantJobCodeSessionsTest do
           ~p"/api/ai_assistant/sessions?session_type=job_code&job_id=#{job.id}"
         )
 
-      assert json_response(conn, 200) == %{
+      assert assert_spec_response(conn, 200) == %{
                "sessions" => [],
                "pagination" => pagination(0)
              }
@@ -209,7 +212,7 @@ defmodule LightningWeb.API.AiAssistantJobCodeSessionsTest do
           ~p"/api/ai_assistant/sessions?session_type=job_code&job_id=#{Ecto.UUID.generate()}"
         )
 
-      assert json_response(conn, 200) == %{
+      assert assert_spec_response(conn, 200) == %{
                "sessions" => [],
                "pagination" => pagination(0)
              }
@@ -244,7 +247,7 @@ defmodule LightningWeb.API.AiAssistantJobCodeSessionsTest do
           ~p"/api/ai_assistant/sessions?session_type=job_code&job_id=#{unsaved_job_id}"
         )
 
-      assert json_response(conn, 200) == %{
+      assert assert_spec_response(conn, 200) == %{
                "sessions" => [
                  %{
                    "id" => session.id,
@@ -282,7 +285,7 @@ defmodule LightningWeb.API.AiAssistantJobCodeSessionsTest do
           ~p"/api/ai_assistant/sessions?session_type=job_code&job_id=#{unsaved_job_id}"
         )
 
-      assert json_response(conn, 200) == %{
+      assert assert_spec_response(conn, 200) == %{
                "sessions" => [
                  %{
                    "id" => session.id,
@@ -330,7 +333,7 @@ defmodule LightningWeb.API.AiAssistantJobCodeSessionsTest do
           ~p"/api/ai_assistant/sessions?session_type=job_code&job_id=#{unsaved_job_id}"
         )
 
-      assert json_response(conn, 200) == %{
+      assert assert_spec_response(conn, 200) == %{
                "sessions" => [],
                "pagination" => pagination(0)
              }
@@ -357,7 +360,7 @@ defmodule LightningWeb.API.AiAssistantJobCodeSessionsTest do
           ~p"/api/ai_assistant/sessions?session_type=job_code&job_id=#{unsaved_job_id}"
         )
 
-      assert json_response(conn, 200) == %{
+      assert assert_spec_response(conn, 200) == %{
                "sessions" => [],
                "pagination" => pagination(0)
              }
@@ -392,7 +395,7 @@ defmodule LightningWeb.API.AiAssistantJobCodeSessionsTest do
           ~p"/api/ai_assistant/sessions?session_type=job_code&job_id=#{job_id}"
         )
 
-      assert json_response(conn, 200) == %{
+      assert assert_spec_response(conn, 200) == %{
                "sessions" => [],
                "pagination" => pagination(0)
              }
