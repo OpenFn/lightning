@@ -5279,7 +5279,7 @@ defmodule Lightning.ProjectsTest do
       do: scope |> Projects.visible_project_ids() |> Repo.all() |> MapSet.new()
   end
 
-  describe "paginate_projects_for/2" do
+  describe "paginate_projects_for/3" do
     test "pages the live, top-level projects a person is a member of, by name" do
       user = insert(:user)
 
@@ -5293,8 +5293,10 @@ defmodule Lightning.ProjectsTest do
         project_users: [%{user_id: user.id}]
       )
 
-      page =
+      {page, computed} =
         Projects.paginate_projects_for(Scope.new(user), page: 2, page_size: 1)
+
+      assert computed == %{}
 
       assert %Scrivener.Page{
                page_number: 2,

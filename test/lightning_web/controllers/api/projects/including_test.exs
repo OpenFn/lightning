@@ -333,6 +333,37 @@ defmodule LightningWeb.API.Projects.IncludingTest do
       assert {%{"data" => [_, _, _, _]}, ^one_project} = count_queries(list)
     end
 
+    test "checks access once whatever it includes, and costs one query more per name",
+         %{conn: conn, user: user} do
+      project =
+        insert(:project, project_users: [%{user: user}, %{user: insert(:user)}])
+
+      insert(:workflow, project: project)
+
+      queries = fn include ->
+        {_response, count} =
+          count_queries(fn ->
+            conn
+            |> get(~p"/api/projects?include=#{include}")
+            |> json_response(200)
+          end)
+
+        count
+      end
+
+      plain = queries.("")
+
+      # One query for the access rule, then one per name.
+      for {include, extra} <- [
+            {"stats", 2},
+            {"workflows", 2},
+            {"workflows,members", 3},
+            {"workflows,members,stats", 4}
+          ] do
+        assert queries.(include) == plain + extra, include
+      end
+    end
+
     test "refuses a list with any value that isn't workflows, members or stats, the workflow list's own includes among them",
          %{conn: conn, user: user} do
       insert(:project, project_users: [%{user: user}])

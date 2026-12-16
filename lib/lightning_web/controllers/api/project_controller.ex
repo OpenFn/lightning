@@ -82,7 +82,7 @@ defmodule LightningWeb.API.ProjectController do
   are `project-memberships` records, each with its `role` and its `project`
   and `user`; the users come in `included` too, with only their names and
   email. `stats` is a `project-stats` record per project, with the same id,
-  holding the figures its card shows (`Lightning.Projects.project_stats/2`).
+  holding the figures its card shows (`Lightning.Projects.paginate_projects_for/3`).
   From `2026-12-01` an unknown value is 400 `invalid_parameter` with
   an `invalid_include` entry; `2022-03-01` ignores it.
 
@@ -105,20 +105,17 @@ defmodule LightningWeb.API.ProjectController do
            |> Errors.refuse_parameters() do
       include = Map.get(filters, :include, [])
 
-      page =
+      {page, computed} =
         Projects.paginate_projects_for(
           conn.assigns.scope,
           Filters.page(params),
-          include -- [:stats]
+          include
         )
 
       render(conn, "index.json",
         page: page,
         include: include,
-        stats:
-          if(:stats in include,
-            do: Projects.project_stats(conn.assigns.scope, page.entries)
-          ),
+        computed: computed,
         filters: filters,
         conn: conn
       )
