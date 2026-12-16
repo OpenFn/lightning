@@ -4,7 +4,11 @@ defmodule LightningWeb.ApiReadHelpers do
   orders, log lines and jobs.
   """
   import Lightning.Factories
-  import LightningWeb.API.ProblemHelpers, only: [not_a_uuid_entry: 1]
+
+  import LightningWeb.API.ProblemHelpers,
+    only: [assert_problem: 4, not_a_uuid_entry: 1]
+
+  import LightningWeb.API.SpecHelpers, only: [assert_spec_response: 2]
   import LightningWeb.ConnHelpers, only: [assign_bearer: 2]
   import Lightning.ServiceAccountHelpers, only: [with_service_account: 2]
 
@@ -98,6 +102,17 @@ defmodule LightningWeb.ApiReadHelpers do
     short_of_mfa = assign_bearer(member, short_of_mfa)
     guarded_one = insert.(guarded)
     elsewhere = insert.(insert(:project))
+
+    doomed_owner = insert(:user)
+
+    doomed =
+      insert(:project,
+        scheduled_deletion: DateTime.utc_now(),
+        project_users: [%{user: doomed_owner, role: :owner}]
+      )
+
+    doomed_one = insert.(doomed)
+    doomed_owner = assign_bearer(member, doomed_owner)
     unknown = Ecto.UUID.generate()
     top = "/api/#{kind}"
     nested = fn project_id -> "/api/projects/#{project_id}/#{kind}" end
@@ -145,6 +160,15 @@ defmodule LightningWeb.ApiReadHelpers do
       {member, nested.(unknown), 403, :forbidden, []},
       {member, "#{top}?project_id=#{unknown}", 403, :forbidden, []},
       {member, nested.("not-a-uuid"), 403, :forbidden, []},
+      {doomed_owner, "#{top}/#{doomed_one.id}", 409, :scheduled_for_deletion,
+       []},
+      {doomed_owner, "#{nested.(doomed.id)}/#{doomed_one.id}", 409,
+       :scheduled_for_deletion, []},
+      {doomed_owner, "#{nested.(doomed.id)}/#{unknown}", 409,
+       :scheduled_for_deletion, []},
+      {doomed_owner, nested.(doomed.id), 409, :scheduled_for_deletion, []},
+      {doomed_owner, "#{top}?project_id=#{doomed.id}", 409,
+       :scheduled_for_deletion, []},
       {superuser, "#{top}/#{own.id}", 403, :forbidden, []},
       {superuser, "#{top}/#{unknown}", 403, :forbidden, []},
       {superuser, "#{top}/not-a-uuid", 403, :forbidden, []},
@@ -177,4 +201,26 @@ defmodule LightningWeb.ApiReadHelpers do
        query_project_id}
     ]
   end
+
+  @doc """
+  Sends each row's request, `{caller, path, status, code, entries}`, at both
+  released versions and asserts the same refusal, which at `2026-12-01` must
+  match the OpenAPI spec.
+  """
+  def assert_refusals(rows) do
+    for {caller, path, status, code, entries} <- rows do
+      caller |> get(path) |> assert_problem(status, code, entries)
+
+      conn =
+        caller
+        |> Plug.Conn.put_req_header("lightning-api-version", "2026-12-01")
+        |> get(path)
+
+      assert_problem(conn, status, code, entries)
+      assert_spec_response(conn, status)
+    end
+  end
+
+  defp get(conn, path),
+    do: Phoenix.ConnTest.dispatch(conn, LightningWeb.Endpoint, :get, path, nil)
 end

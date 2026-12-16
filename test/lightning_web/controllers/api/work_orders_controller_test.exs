@@ -2,6 +2,7 @@ defmodule LightningWeb.API.WorkOrdersControllerTest do
   use LightningWeb.ConnCase, async: true
 
   import LightningWeb.API.ProblemHelpers
+  import LightningWeb.API.SpecHelpers
   import LightningWeb.ApiReadHelpers
   import Lightning.Factories
 
@@ -392,15 +393,105 @@ defmodule LightningWeb.API.WorkOrdersControllerTest do
     end
   end
 
+  describe "at 2026-12-01" do
+    @describetag api_version: "2026-12-01"
+    setup [:assign_bearer_for_api, :create_project_for_current_user]
+
+    setup %{project: project} do
+      work_order =
+        insert_work_order(project,
+          state: :rejected,
+          last_activity: ~U[2024-01-01 11:00:00.000000Z],
+          inserted_at: ~U[2024-01-01 10:00:00.000000Z],
+          updated_at: ~U[2024-01-01 12:00:00.000000Z]
+        )
+
+      url = LightningWeb.Endpoint.url()
+
+      %{
+        work_order: work_order,
+        url: url,
+        record: %{
+          "type" => "work_orders",
+          "id" => work_order.id,
+          "relationships" => %{},
+          "links" => %{"self" => "#{url}/api/work_orders/#{work_order.id}"},
+          "attributes" => %{
+            "state" => "rejected",
+            "last_activity" => "2024-01-01T11:00:00.000000Z",
+            "inserted_at" => "2024-01-01T10:00:00.000000Z",
+            "updated_at" => "2024-01-01T12:00:00.000000Z"
+          }
+        }
+      }
+    end
+
+    test "lists the work orders across projects and in the project, with the filters in the page links",
+         %{conn: conn, project: project, url: url, record: record} do
+      insert_work_order(project, state: :success)
+
+      for path <- [
+            "/api/work_orders?state=rejected",
+            "/api/projects/#{project.id}/work_orders?state=rejected"
+          ] do
+        page = "#{url}#{URI.parse(path).path}?page=1&page_size=10&state=rejected"
+        conn = get(conn, path)
+
+        assert json_response(conn, 200) == %{
+                 "data" => [record],
+                 "included" => [],
+                 "meta" => %{
+                   "total_entries" => 1,
+                   "total_pages" => 1,
+                   "page_number" => 1,
+                   "page_size" => 10
+                 },
+                 "links" => %{
+                   "self" => page,
+                   "first" => page,
+                   "last" => page,
+                   "next" => nil,
+                   "prev" => nil
+                 }
+               },
+               path
+
+        assert_spec_response(conn, 200)
+      end
+    end
+
+    test "answers the work order on its own route and the project's", %{
+      conn: conn,
+      project: project,
+      work_order: work_order,
+      url: url,
+      record: record
+    } do
+      for path <- [
+            ~p"/api/work_orders/#{work_order}",
+            ~p"/api/projects/#{project.id}/work_orders/#{work_order}"
+          ] do
+        conn = get(conn, path)
+
+        assert json_response(conn, 200) == %{
+                 "data" => record,
+                 "included" => [],
+                 "links" => %{"self" => url <> path}
+               }
+
+        assert_spec_response(conn, 200)
+      end
+    end
+  end
+
   describe "who may reach it" do
     setup [:assign_bearer_for_api, :create_project_for_current_user]
 
-    test "a caller without permission gets the same 403 whether or not the work order exists, and a permitted one 404 or 400",
+    test "a caller without permission gets the same 403 whether or not the work order exists, a permitted one 404 or 400, and a member of a project scheduled for deletion 409",
          %{conn: member, project: project} do
-      for {caller, path, status, code, entries} <-
-            who_may_read(member, project, "work_orders", &insert_work_order/1) do
-        caller |> get(path) |> assert_problem(status, code, entries)
-      end
+      member
+      |> who_may_read(project, "work_orders", &insert_work_order/1)
+      |> assert_refusals()
     end
   end
 end
