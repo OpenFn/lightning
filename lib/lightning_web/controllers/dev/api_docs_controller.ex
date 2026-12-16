@@ -14,7 +14,11 @@ defmodule LightningWeb.Dev.ApiDocsController do
     </head>
     <body>
       <div id="app"></div>
-      <script src="https://cdn.jsdelivr.net/npm/@scalar/api-reference@1.88.1"></script>
+      <script
+        src="https://cdn.jsdelivr.net/npm/@scalar/api-reference@1.88.1/dist/browser/standalone.js"
+        integrity="sha384-/+P8jAh6vXrxoFm7hw4aezGHEyd1vRk5Q6zlQPwIkx+pM359uX7HyU9Js/ZnaqQb"
+        crossorigin="anonymous"
+      ></script>
       <script>
         Scalar.createApiReference("#app", {
           url: "/api/openapi.yaml",
