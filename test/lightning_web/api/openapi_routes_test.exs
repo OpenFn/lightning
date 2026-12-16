@@ -1,6 +1,8 @@
 defmodule LightningWeb.API.OpenApiRoutesTest do
   use ExUnit.Case, async: true
 
+  import LightningWeb.API.SpecHelpers, only: [path_shape: 1]
+
   @methods ~w(get put post delete patch head options trace)
 
   defp spec_operations do
@@ -11,14 +13,16 @@ defmodule LightningWeb.API.OpenApiRoutesTest do
         {method, _operation} <- item,
         method in @methods,
         into: MapSet.new() do
-      {String.upcase(method), String.replace(path, ~r/\{(\w+)\}/, ":\\1")}
+      {String.upcase(method), path_shape(path)}
     end
   end
 
   defp router_routes do
     LightningWeb.Router
     |> Phoenix.Router.routes()
-    |> MapSet.new(&{&1.verb |> Atom.to_string() |> String.upcase(), &1.path})
+    |> MapSet.new(
+      &{&1.verb |> Atom.to_string() |> String.upcase(), path_shape(&1.path)}
+    )
   end
 
   # One way only: the router keeps routes the spec doesn't describe.
