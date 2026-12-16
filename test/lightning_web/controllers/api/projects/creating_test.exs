@@ -30,7 +30,7 @@ defmodule LightningWeb.API.Projects.CreatingTest do
 
       %{"data" => %{"id" => id}} =
         response =
-        conn |> json_response(201) |> assert_matches_spec("ProjectDocument")
+        conn |> assert_spec_response(201)
 
       project = Lightning.Repo.get!(Project, id)
       self_link = "#{LightningWeb.Endpoint.url()}/api/projects/#{id}"

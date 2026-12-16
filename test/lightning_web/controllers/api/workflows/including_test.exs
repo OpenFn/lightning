@@ -416,8 +416,7 @@ defmodule LightningWeb.API.Workflows.IncludingTest do
 
     conn
     |> get(~p"/api/projects/#{project}/workflows?#{query}")
-    |> json_response(200)
-    |> assert_matches_spec("WorkflowList")
+    |> assert_spec_response(200)
   end
 
   defp record(workflow, state, positions, relationships) do

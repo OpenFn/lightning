@@ -29,7 +29,7 @@ defmodule LightningWeb.API.Me.TokensTest do
     conn
     |> session_conn(user)
     |> get(~p"/api/me/tokens", params)
-    |> json_response(200)
+    |> assert_spec_response(200)
   end
 
   defp ids(response), do: get_in(response, ["data", Access.all(), "id"])
@@ -60,8 +60,7 @@ defmodule LightningWeb.API.Me.TokensTest do
         conn
         |> session_conn(user)
         |> get(~p"/api/me/tokens")
-        |> json_response(200)
-        |> assert_matches_spec("PersonalAccessTokenList")
+        |> assert_spec_response(200)
 
       assert response == %{
                "data" => [
@@ -103,7 +102,7 @@ defmodule LightningWeb.API.Me.TokensTest do
         conn
         |> assign_bearer(token)
         |> get(~p"/api/me/tokens")
-        |> json_response(200)
+        |> assert_spec_response(200)
 
       assert [
                %{
@@ -121,7 +120,7 @@ defmodule LightningWeb.API.Me.TokensTest do
         conn
         |> session_conn(insert(:user))
         |> get(~p"/api/me/tokens")
-        |> json_response(200)
+        |> assert_spec_response(200)
 
       assert response == %{
                "data" => [],
@@ -147,7 +146,9 @@ defmodule LightningWeb.API.Me.TokensTest do
         |> session_conn(user)
         |> get(~p"/api/me/tokens")
 
-      assert conn |> json_response(200) |> get_in(["data", Access.all(), "id"]) ==
+      assert conn
+             |> assert_spec_response(200)
+             |> get_in(["data", Access.all(), "id"]) ==
                [own.id]
 
       refute conn.resp_body =~ other.id
@@ -174,7 +175,7 @@ defmodule LightningWeb.API.Me.TokensTest do
         conn
         |> session_conn(user)
         |> get(~p"/api/me/tokens")
-        |> json_response(200)
+        |> assert_spec_response(200)
         |> get_in(["data", Access.all(), "id"])
 
       assert ids == [own.id]
@@ -192,7 +193,7 @@ defmodule LightningWeb.API.Me.TokensTest do
         |> session_conn(user)
         |> get(~p"/api/me/tokens")
 
-      assert json_response(conn, 200)["data"] == [
+      assert assert_spec_response(conn, 200)["data"] == [
                %{
                  "type" => "personal-access-tokens",
                  "id" => chosen.id,
@@ -235,7 +236,7 @@ defmodule LightningWeb.API.Me.TokensTest do
 
       masks =
         conn
-        |> json_response(200)
+        |> assert_spec_response(200)
         |> get_in(["data", Access.all(), "attributes", "token"])
 
       assert masks ==

@@ -212,8 +212,7 @@ defmodule LightningWeb.API.Workflows.ListingTest do
   defp list(conn, project, query \\ []) do
     conn
     |> get(~p"/api/projects/#{project}/workflows?#{query}")
-    |> json_response(200)
-    |> assert_matches_spec("WorkflowList")
+    |> assert_spec_response(200)
   end
 
   defp record(workflow, relationships \\ %{}) do

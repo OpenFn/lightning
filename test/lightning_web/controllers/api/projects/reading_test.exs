@@ -234,8 +234,7 @@ defmodule LightningWeb.API.Projects.ReadingTest do
       response =
         conn
         |> get(~p"/api/projects/#{project.id}")
-        |> json_response(200)
-        |> assert_matches_spec("ProjectDocument")
+        |> assert_spec_response(200)
 
       assert response == %{
                "data" => %{
@@ -278,8 +277,7 @@ defmodule LightningWeb.API.Projects.ReadingTest do
       response =
         conn
         |> get(~p"/api/projects?include=members")
-        |> json_response(200)
-        |> assert_matches_spec("ProjectList")
+        |> assert_spec_response(200)
 
       assert response == %{
                "data" => [

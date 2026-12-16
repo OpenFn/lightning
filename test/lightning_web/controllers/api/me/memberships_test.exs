@@ -19,7 +19,8 @@ defmodule LightningWeb.API.Me.MembershipsTest do
   end
 
   defp memberships(conn, query \\ %{}),
-    do: conn |> get(~p"/api/me/memberships?#{query}") |> json_response(200)
+    do:
+      conn |> get(~p"/api/me/memberships?#{query}") |> assert_spec_response(200)
 
   describe "listing" do
     test "answers the caller's membership with its role, abilities, project and user",
@@ -32,46 +33,43 @@ defmodule LightningWeb.API.Me.MembershipsTest do
       page_url =
         "#{LightningWeb.Endpoint.url()}/api/me/memberships?page=1&page_size=10"
 
-      assert conn |> memberships() |> assert_matches_spec("MyMembershipList") ==
-               %{
-                 "data" => [
-                   %{
-                     "type" => "project-memberships",
-                     "id" => membership.id,
-                     "attributes" => %{
-                       "role" => "owner",
-                       "abilities" => %{
-                         "can_edit_project" => true,
-                         "can_edit_workflows" => true,
-                         "can_run" => true,
-                         "can_manage_members" => true
-                       }
-                     },
-                     "relationships" => %{
-                       "project" => %{
-                         "data" => %{"type" => "projects", "id" => project.id}
-                       },
-                       "user" => %{
-                         "data" => %{"type" => "users", "id" => user.id}
-                       }
+      assert memberships(conn) == %{
+               "data" => [
+                 %{
+                   "type" => "project-memberships",
+                   "id" => membership.id,
+                   "attributes" => %{
+                     "role" => "owner",
+                     "abilities" => %{
+                       "can_edit_project" => true,
+                       "can_edit_workflows" => true,
+                       "can_run" => true,
+                       "can_manage_members" => true
                      }
+                   },
+                   "relationships" => %{
+                     "project" => %{
+                       "data" => %{"type" => "projects", "id" => project.id}
+                     },
+                     "user" => %{"data" => %{"type" => "users", "id" => user.id}}
                    }
-                 ],
-                 "included" => [],
-                 "meta" => %{
-                   "total_entries" => 1,
-                   "total_pages" => 1,
-                   "page_number" => 1,
-                   "page_size" => 10
-                 },
-                 "links" => %{
-                   "self" => page_url,
-                   "first" => page_url,
-                   "last" => page_url,
-                   "next" => nil,
-                   "prev" => nil
                  }
+               ],
+               "included" => [],
+               "meta" => %{
+                 "total_entries" => 1,
+                 "total_pages" => 1,
+                 "page_number" => 1,
+                 "page_size" => 10
+               },
+               "links" => %{
+                 "self" => page_url,
+                 "first" => page_url,
+                 "last" => page_url,
+                 "next" => nil,
+                 "prev" => nil
                }
+             }
     end
 
     test "lists only the caller's own rows, never another member's", %{
@@ -191,8 +189,7 @@ defmodule LightningWeb.API.Me.MembershipsTest do
 
       {:ok, scope} = Scope.fetch(support, project)
 
-      assert %{"data" => [membership]} =
-               conn |> memberships() |> assert_matches_spec("MyMembershipList")
+      assert %{"data" => [membership]} = memberships(conn)
 
       assert membership == %{
                "type" => "project-memberships",

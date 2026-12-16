@@ -47,7 +47,7 @@ defmodule LightningWeb.API.Projects.ReplacingTest do
         )
 
       response =
-        conn |> json_response(201) |> assert_matches_spec("ProjectDocument")
+        conn |> assert_spec_response(201)
 
       self_link = "#{LightningWeb.Endpoint.url()}/api/projects/#{id}"
 
@@ -174,7 +174,7 @@ defmodule LightningWeb.API.Projects.ReplacingTest do
         })
 
       response =
-        conn |> json_response(200) |> assert_matches_spec("ProjectDocument")
+        conn |> assert_spec_response(200)
 
       project = Lightning.Repo.reload!(project)
 

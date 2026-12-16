@@ -34,8 +34,7 @@ defmodule LightningWeb.API.Me.ReadingTest do
         conn
         |> session_conn(user)
         |> get(~p"/api/me")
-        |> json_response(200)
-        |> assert_matches_spec("MeDocument")
+        |> assert_spec_response(200)
 
       assert response == %{
                "data" => %{
@@ -77,8 +76,7 @@ defmodule LightningWeb.API.Me.ReadingTest do
         conn
         |> assign_bearer(Lightning.Accounts.generate_api_token(user))
         |> get(~p"/api/me")
-        |> json_response(200)
-        |> assert_matches_spec("MeDocument")
+        |> assert_spec_response(200)
 
       assert response["data"]["id"] == user.id
 
