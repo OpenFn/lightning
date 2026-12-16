@@ -9,6 +9,7 @@ defmodule LightningWeb.API.OpenApiController do
   """
   def path, do: Application.app_dir(:lightning, "priv/openapi/lightning.yaml")
 
+  # sobelow_skip ["Traversal.SendFile"]
   def show(conn, _params) do
     conn
     |> put_resp_content_type("application/yaml")
