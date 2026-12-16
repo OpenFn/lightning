@@ -216,6 +216,49 @@ defmodule LightningWeb.API.Projects.ReadingTest do
     end
   end
 
+  describe "showing, at 2026-12-01" do
+    @describetag api_version: "2026-12-01"
+    setup [:assign_bearer_for_api]
+
+    test "shows the project with every attribute set", %{conn: conn, user: user} do
+      project =
+        insert(:project,
+          description: "Patient intake to DHIS2",
+          env: "production",
+          retention_policy: :retain_with_errors,
+          project_users: [%{user: user, role: :owner}]
+        )
+
+      url = "#{LightningWeb.Endpoint.url()}/api/projects/#{project.id}"
+
+      response =
+        conn
+        |> get(~p"/api/projects/#{project.id}")
+        |> json_response(200)
+        |> assert_matches_spec("ProjectDocument")
+
+      assert response == %{
+               "data" => %{
+                 "type" => "projects",
+                 "id" => project.id,
+                 "attributes" => %{
+                   "name" => project.name,
+                   "description" => "Patient intake to DHIS2",
+                   "env" => "production",
+                   "requires_mfa" => false,
+                   "retention_policy" => "retain_with_errors",
+                   "inserted_at" => DateTime.to_iso8601(project.inserted_at),
+                   "updated_at" => DateTime.to_iso8601(project.updated_at)
+                 },
+                 "relationships" => %{},
+                 "links" => %{"self" => url}
+               },
+               "included" => [],
+               "links" => %{"self" => url}
+             }
+    end
+  end
+
   describe "listing, at 2026-12-01" do
     @describetag api_version: "2026-12-01"
     setup [:assign_bearer_for_api]

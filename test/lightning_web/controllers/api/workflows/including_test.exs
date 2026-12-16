@@ -2,6 +2,7 @@ defmodule LightningWeb.API.Workflows.IncludingTest do
   use LightningWeb.ConnCase, async: true
 
   import Lightning.Factories
+  import LightningWeb.API.SpecHelpers
   import LightningWeb.API.ProblemHelpers
 
   @moduletag api_version: "2026-12-01"
@@ -416,6 +417,7 @@ defmodule LightningWeb.API.Workflows.IncludingTest do
     conn
     |> get(~p"/api/projects/#{project}/workflows?#{query}")
     |> json_response(200)
+    |> assert_matches_spec("WorkflowList")
   end
 
   defp record(workflow, state, positions, relationships) do

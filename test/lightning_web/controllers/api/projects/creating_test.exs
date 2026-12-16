@@ -8,6 +8,7 @@ defmodule LightningWeb.API.Projects.CreatingTest do
   import Ecto.Query
   import Lightning.Factories
   import Lightning.ServiceAccountHelpers
+  import LightningWeb.API.SpecHelpers
 
   alias Lightning.Projects.Project
 
@@ -27,7 +28,10 @@ defmodule LightningWeb.API.Projects.CreatingTest do
           "description" => "Patient intake to DHIS2"
         })
 
-      %{"data" => %{"id" => id}} = response = json_response(conn, 201)
+      %{"data" => %{"id" => id}} =
+        response =
+        conn |> json_response(201) |> assert_matches_spec("ProjectDocument")
+
       project = Lightning.Repo.get!(Project, id)
       self_link = "#{LightningWeb.Endpoint.url()}/api/projects/#{id}"
 

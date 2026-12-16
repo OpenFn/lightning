@@ -7,6 +7,7 @@ defmodule LightningWeb.API.Projects.ReplacingTest do
   import Lightning.Factories
   import Ecto.Query
   import Lightning.ServiceAccountHelpers
+  import LightningWeb.API.SpecHelpers
 
   @moduletag api_version: "2026-12-01"
 
@@ -45,7 +46,9 @@ defmodule LightningWeb.API.Projects.ReplacingTest do
           )
         )
 
-      response = json_response(conn, 201)
+      response =
+        conn |> json_response(201) |> assert_matches_spec("ProjectDocument")
+
       self_link = "#{LightningWeb.Endpoint.url()}/api/projects/#{id}"
 
       # The URL it was put to already names it.
@@ -170,7 +173,9 @@ defmodule LightningWeb.API.Projects.ReplacingTest do
           "members" => [%{"email" => insert(:user).email, "role" => "owner"}]
         })
 
-      response = json_response(conn, 200)
+      response =
+        conn |> json_response(200) |> assert_matches_spec("ProjectDocument")
+
       project = Lightning.Repo.reload!(project)
 
       assert response["data"]["attributes"] == %{

@@ -2,6 +2,7 @@ defmodule LightningWeb.API.Workflows.IncludingActivityTest do
   use LightningWeb.ConnCase, async: true
 
   import Lightning.Factories
+  import LightningWeb.API.SpecHelpers
 
   alias Lightning.DashboardStats
 
@@ -245,6 +246,7 @@ defmodule LightningWeb.API.Workflows.IncludingActivityTest do
     conn
     |> get(~p"/api/projects/#{project}/workflows?#{query}")
     |> json_response(200)
+    |> assert_matches_spec("WorkflowList")
   end
 
   defp included(response),
