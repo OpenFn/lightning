@@ -8,7 +8,12 @@ defmodule LightningWeb.API.ProjectJSON do
   `include=workflows` puts each project's workflows in `included`, whole, as
   `LightningWeb.API.WorkflowsJSONAPI.workflow/2` builds every workflow.
   `include=members` puts its `project-memberships` there, with the `users`
-  they join.
+  they join. `include=stats` puts a `project-stats` record there per project,
+  with the project's id.
+
+  `workflows` and `members` are loaded on the projects. What an include
+  computes beside the page, today `stats`, comes in `computed`, keyed by include
+  name and then project id (`Lightning.Projects.paginate_projects_for/3`).
   """
   use LightningWeb, :verified_routes
 
@@ -20,12 +25,16 @@ defmodule LightningWeb.API.ProjectJSON do
 
   @fields ~w(name description requires_mfa retention_policy inserted_at updated_at)a
 
-  def render("index.json", %{
-        page: page,
-        include: include,
-        filters: filters,
-        conn: conn
-      }) do
+  def render(
+        "index.json",
+        %{
+          page: page,
+          include: include,
+          computed: computed,
+          filters: filters,
+          conn: conn
+        }
+      ) do
     %{
       data:
         Enum.map(page.entries, fn project ->
@@ -33,14 +42,14 @@ defmodule LightningWeb.API.ProjectJSON do
           |> resource(conn)
           |> Map.put(
             :relationships,
-            relationships(include, &related(project, &1))
+            relationships(include, &related(project, &1, computed))
           )
         end),
       included:
         included(
           for project <- page.entries,
               name <- include,
-              do: included_for(project, name)
+              do: included_for(project, name, computed)
         ),
       meta: page_meta(page),
       links: pagination_links(conn, page, filters)
@@ -85,12 +94,36 @@ defmodule LightningWeb.API.ProjectJSON do
 
   defp related(_project, _name), do: :not_loaded
 
-  defp included_for(project, name) do
-    case {related(project, name), name} do
+  defp related(project, name, computed) when is_map_key(computed, name),
+    do: computed_related(name, project.id, computed[name][project.id])
+
+  defp related(project, name, _computed), do: related(project, name)
+
+  # A project the caller may not open has no entry.
+  defp computed_related(_name, _project_id, nil), do: :not_loaded
+
+  defp computed_related(:stats, project_id, stats),
+    do: project_stats(project_id, stats)
+
+  defp included_for(project, name, computed) do
+    case {related(project, name, computed), name} do
       {:not_loaded, _name} -> []
       {memberships, :members} -> memberships ++ member_users(project)
-      {records, _name} -> records
+      {records, _name} -> List.wrap(records)
     end
+  end
+
+  defp project_stats(project_id, stats) do
+    %{
+      type: "project-stats",
+      id: project_id,
+      attributes:
+        Map.take(stats, [
+          :workflows_count,
+          :collaborators_count,
+          :last_updated_at
+        ])
+    }
   end
 
   defp member_users(project),

@@ -72,6 +72,10 @@ and this project adheres to
   days and how many failed, as the workflow dashboard counts them, with the
   window's start (`workflow-stats`), and its latest work order (`work-orders`).
   Each costs one query per page.
+- `GET /api/projects` also takes `include=stats`: what each project's card shows
+  (`project-stats`), its workflow and collaborator counts and when its workflows
+  were last changed, as the dashboard's project table counts them. Projects
+  whose MFA requirement the caller hasn't met come without it.
 - `GET /api/me`, from `2026-12-01`, reads the signed-in person's account, and
   `GET /api/me/memberships` pages through their project memberships, each with
   `abilities` the project policy gives them there: `can_edit_project`,

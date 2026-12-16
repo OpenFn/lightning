@@ -33,8 +33,8 @@ paths:
       description: >
         A page of the live, top-level projects the caller belongs to, by name,
         and to support staff every live, top-level project that allows support
-        access too. include adds each project's workflows or memberships as
-        JSON:API relationships with the records in included.
+        access too. include adds each project's workflows, memberships or stats
+        as JSON:API relationships with the records in included.
       parameters:
         - $ref: '#/components/parameters/ApiVersion'
         - $ref: '#/components/parameters/ProjectsInclude'
@@ -49,9 +49,9 @@ paths:
                 $ref: '#/components/schemas/ProjectList'
         '400':
           description: >
-            invalid_parameter for an include other than workflows and members,
-            with one invalid_include entry at parameter include; invalid_request
-            for a malformed Authorization header.
+            invalid_parameter for an include other than workflows, members and
+            stats, with one invalid_include entry at parameter include;
+            invalid_request for a malformed Authorization header.
           headers:
             WWW-Authenticate:
               description: Sent with invalid_request only.
@@ -548,8 +548,8 @@ components:
         type: array
         items:
           type: string
-          enum: [workflows, members]
-      example: [workflows, members]
+          enum: [workflows, members, stats]
+      example: [workflows, members, stats]
 
   securitySchemes:
     bearer:
@@ -725,10 +725,63 @@ components:
               - $ref: '#/components/schemas/Workflow'
               - $ref: '#/components/schemas/ProjectMembership'
               - $ref: '#/components/schemas/User'
+              - $ref: '#/components/schemas/ProjectStats'
         links:
           $ref: '#/components/schemas/PageLinks'
         meta:
           $ref: '#/components/schemas/PageMeta'
+
+    ProjectStats:
+      type: object
+      description: >
+        The figures a project's card shows. Its id is the project's.
+      additionalProperties: false
+      required: [type, id, attributes]
+      properties:
+        type:
+          type: string
+          enum: [project-stats]
+        id:
+          type: string
+          format: uuid
+        attributes:
+          type: object
+          additionalProperties: false
+          required:
+            - workflows_count
+            - collaborators_count
+            - last_updated_at
+          properties:
+            workflows_count:
+              type: integer
+              minimum: 0
+              description: The project's workflows that aren't deleted.
+            collaborators_count:
+              type: integer
+              minimum: 0
+              description: >
+                The project's members. Support access isn't a membership, so it
+                isn't counted.
+            last_updated_at:
+              type: string
+              format: date-time
+              nullable: true
+              description: >
+                The latest updated_at of those workflows; null when there are
+                none. Saving a workflow changes it; runs don't.
+
+    ProjectStatsIdentifier:
+      type: object
+      additionalProperties: false
+      required: [type, id]
+      properties:
+        type:
+          type: string
+          enum: [project-stats]
+        id:
+          type: string
+          format: uuid
+          description: The project's id.
 
     Project:
       type: object
@@ -803,6 +856,14 @@ components:
                   type: array
                   items:
                     $ref: '#/components/schemas/ProjectMembershipIdentifier'
+            stats:
+              type: object
+              description: The project's figures for its card.
+              additionalProperties: false
+              required: [data]
+              properties:
+                data:
+                  $ref: '#/components/schemas/ProjectStatsIdentifier'
         links:
           type: object
           additionalProperties: false
