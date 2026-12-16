@@ -101,7 +101,7 @@ defmodule LightningWeb.API.Projects.ReplacingTest do
           %{"name" => "quiet", "members" => four_members()},
           %{"notify" => false}
         )
-        |> json_response(201)
+        |> assert_spec_response(201)
 
         assert all_enqueued(worker: Lightning.Accounts.UserNotifier) == []
 
@@ -109,7 +109,7 @@ defmodule LightningWeb.API.Projects.ReplacingTest do
           "name" => "loud",
           "members" => four_members()
         })
-        |> json_response(201)
+        |> assert_spec_response(201)
 
         assert length(all_enqueued(worker: Lightning.Accounts.UserNotifier)) ==
                  4
@@ -128,7 +128,7 @@ defmodule LightningWeb.API.Projects.ReplacingTest do
           ]
         })
 
-      assert json_response(conn, 201)
+      assert_spec_response(conn, 201)
       assert members_of(id) == [{owner.email, :owner}]
     end
 
@@ -205,7 +205,7 @@ defmodule LightningWeb.API.Projects.ReplacingTest do
           "members" => four_members()
         })
 
-      assert %{"id" => ^id} = json_response(conn, 201)["data"]
+      assert %{"id" => ^id} = assert_spec_response(conn, 201)["data"]
     end
   end
 end

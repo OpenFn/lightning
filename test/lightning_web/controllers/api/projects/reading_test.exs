@@ -365,7 +365,7 @@ defmodule LightningWeb.API.Projects.ReadingTest do
       response =
         conn
         |> get(~p"/api/projects?include=workflows")
-        |> json_response(200)
+        |> assert_spec_response(200)
 
       assert response["included"] == [
                %{
@@ -392,7 +392,7 @@ defmodule LightningWeb.API.Projects.ReadingTest do
       assert response["included"] ==
                conn
                |> get(~p"/api/projects/#{project}/workflows")
-               |> json_response(200)
+               |> assert_spec_response(200)
                |> Map.fetch!("data")
     end
   end
@@ -440,7 +440,7 @@ defmodule LightningWeb.API.Projects.ReadingTest do
         conn
         |> assign_bearer(support)
         |> get(~p"/api/projects?include=members,stats")
-        |> json_response(200)
+        |> assert_spec_response(200)
 
       assert Enum.map(data, & &1["id"]) == [own.id, supported.id]
 
@@ -468,7 +468,7 @@ defmodule LightningWeb.API.Projects.ReadingTest do
       insert(:project, allow_support_access: true)
 
       assert %{"data" => []} =
-               conn |> get(~p"/api/projects") |> json_response(200)
+               conn |> get(~p"/api/projects") |> assert_spec_response(200)
     end
   end
 end

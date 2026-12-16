@@ -130,7 +130,9 @@ defmodule LightningWeb.API.Me.MembershipsTest do
       [%{"id" => id}] = memberships(conn)["data"]
 
       %{"included" => included} =
-        conn |> get(~p"/api/projects?include=members") |> json_response(200)
+        conn
+        |> get(~p"/api/projects?include=members")
+        |> assert_spec_response(200)
 
       assert [^id] =
                for(
@@ -159,7 +161,7 @@ defmodule LightningWeb.API.Me.MembershipsTest do
         for %{"id" => id} <-
               conn
               |> get(~p"/api/projects")
-              |> json_response(200)
+              |> assert_spec_response(200)
               |> Map.fetch!("data"),
             do: id
 
@@ -259,7 +261,7 @@ defmodule LightningWeb.API.Me.MembershipsTest do
         for %{"id" => id} <-
               conn
               |> get(~p"/api/projects")
-              |> json_response(200)
+              |> assert_spec_response(200)
               |> Map.fetch!("data"),
             do: id
 
