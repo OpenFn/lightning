@@ -6,6 +6,7 @@ paths:
   - "lib/lightning_web/plugs/authorize_action.ex"
   - "lib/lightning_web/auth.ex"
   - "lib/lightning_web/router.ex"
+  - "priv/openapi/**"
 ---
 
 # API controllers and errors
@@ -80,16 +81,18 @@ Tests for these files follow `.claude/rules/api-tests.md`. Policies and `Lightni
 
 ## A new endpoint
 
-- Five steps:
+- Six steps:
   1. Choose the pipeline; for people and the service account, `person_or_service_account_api`.
   2. Give the action a token grant and a rule in a policy (see `policies.md`). A new resource API brings its own write grant, added to `Lightning.ServiceAccount.AccessToken`'s list; a write grant also covers reads of that resource, unless the resource has its own read grant, as users have `users:read`.
   3. Add `plug AuthorizeAction, {policy, action}` per action.
   4. Name the route's parent, the instance or a project. On `conn.assigns.scope`, use `Target.project/3` for a project, `Target.in_project/5` for a record in the path's project, `Target.in_project_of/5` for a top-level record whose project comes from the record, and `Target.record/4` for a top-level record with no project, such as a credential. Delete hand-written not-found branches. A lookup outside `Target` asks the policy before it answers `:not_found`.
   5. Leave every status to `FallbackController`.
+  6. Describe it in the OpenAPI spec and give it its `API.md` row (see Docs).
 
 ## Docs
 
 - Adding, removing or changing a route, or the token grant it needs, updates its row in `API.md`'s route table in the same commit. `test/lightning_web/api/api_doc_routes_test.exs` fails when the table's methods and paths differ from the router's `/api` routes; it doesn't check the grant column.
 - `API.md` holds only what every route shares and the route table. Request and response bodies, field lists and per-route errors stay out of it.
+- `priv/openapi/lightning.yaml` is the OpenAPI spec for `2026-12-01`, written by hand and served at `GET /api/openapi.yaml`. It is the source of truth for that version's requests and responses, where the route table only says which routes exist and what grant each needs, so a route keeps both. Adding a route, or changing what one takes or answers at `2026-12-01`, updates the spec in the same commit. No test catches a route the spec leaves out: `test/lightning_web/api/openapi_routes_test.exs` fails only when the spec names a route the router lacks. Route tests hold success responses to the spec (see `api-tests.md`), so an out-of-date schema fails them.
 - `SERVICE_ACCOUNTS.md` is not API documentation. It covers the service account, its token endpoint and its token grants, and the two requests that set up a new instance (the first superuser and a first project). It links to `API.md` for everything else.
 - `test/lightning_web/api/service_accounts_doc_test.exs` runs the Node scripts in `SERVICE_ACCOUNTS.md` and holds its token grants and refusal tables to the code. Keep each script's first-line `// <file>.mjs:` comment.
