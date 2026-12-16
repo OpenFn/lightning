@@ -4,6 +4,7 @@ defmodule LightningWeb.API.UsersListingTest do
   import LightningWeb.API.ProblemHelpers
   import Lightning.Factories
   import LightningWeb.ApiUsersHelpers
+  import LightningWeb.API.SpecHelpers
   import Lightning.ServiceAccountHelpers, only: [with_scopes: 3]
 
   setup :json_conn_with_service_account
@@ -39,6 +40,47 @@ defmodule LightningWeb.API.UsersListingTest do
                conn
                |> get(~p"/api/users?email=nobody@example.com")
                |> json_response(200)
+    end
+
+    @tag api_version: "2026-12-01"
+    test "answers a page of users as the spec describes it", %{conn: conn} do
+      user =
+        insert(:user,
+          email: "listed@example.com",
+          first_name: "Listed",
+          last_name: "Person"
+        )
+
+      body =
+        conn
+        |> get(~p"/api/users?email=listed@example.com")
+        |> assert_spec_response(200)
+
+      url =
+        "#{LightningWeb.Endpoint.url()}/api/users?email=listed%40example.com&page=1&page_size=10"
+
+      assert body == %{
+               "data" => [
+                 %{
+                   "type" => "users",
+                   "id" => user.id,
+                   "attributes" => %{
+                     "email" => "listed@example.com",
+                     "first_name" => "Listed",
+                     "last_name" => "Person",
+                     "role" => "user"
+                   },
+                   "links" => %{"self" => user_url(user.id)}
+                 }
+               ],
+               "links" => %{
+                 "self" => url,
+                 "first" => url,
+                 "last" => url,
+                 "next" => nil,
+                 "prev" => nil
+               }
+             }
     end
 
     test "never includes a password or its hash", %{conn: conn} do
@@ -155,6 +197,18 @@ defmodule LightningWeb.API.UsersListingTest do
         %{"parameter" => "email", "code" => "type", "detail" => "is invalid"}
       ])
     end
+
+    @tag api_version: "2026-12-01"
+    test "refuses an email filter that isn't a string as the spec describes it",
+         %{conn: conn} do
+      conn = get(conn, ~p"/api/users?email[]=x@example.com")
+
+      assert_problem(conn, 400, :invalid_parameter, [
+        %{"parameter" => "email", "code" => "type", "detail" => "is invalid"}
+      ])
+
+      assert_spec_response(conn, 400)
+    end
   end
 
   describe "GET /api/users/:id" do
@@ -170,6 +224,41 @@ defmodule LightningWeb.API.UsersListingTest do
 
       assert id == user.id
       assert self == user_url(user.id)
+    end
+
+    @tag api_version: "2026-12-01"
+    test "shows a user as the spec describes it, and a missing one", %{
+      conn: conn,
+      account: account
+    } do
+      user =
+        insert(:user,
+          email: "shown@example.com",
+          first_name: "Shown",
+          last_name: "Person",
+          role: :superuser
+        )
+
+      conn = with_scopes(conn, account, ["users:read"])
+
+      assert conn |> get(~p"/api/users/#{user.id}") |> assert_spec_response(200) ==
+               %{
+                 "data" => %{
+                   "type" => "users",
+                   "id" => user.id,
+                   "attributes" => %{
+                     "email" => "shown@example.com",
+                     "first_name" => "Shown",
+                     "last_name" => "Person",
+                     "role" => "superuser"
+                   },
+                   "links" => %{"self" => user_url(user.id)}
+                 }
+               }
+
+      missing = get(conn, ~p"/api/users/#{Ecto.UUID.generate()}")
+      assert_problem(missing, 404, :not_found, [])
+      assert_spec_response(missing, 404)
     end
 
     test "answers 404 for a user that doesn't exist and 400 for an id that isn't a UUID",
