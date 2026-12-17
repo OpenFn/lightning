@@ -116,6 +116,14 @@ and this project adheres to
 
 ### Security
 
+- Phoenix moves from 1.7.25 to 1.7.26 for CVE-2026-121807, where decoding a
+  large socket message could use up the server's memory. Phoenix now caps the
+  memory used to decode a message and closes the socket when it needs more. Its
+  default of 32 MB refused worker outputs of a few MB, so the worker socket
+  allows 512 MB, enough for every realistic output we measured up to its 11 MB
+  message limit; other sockets keep the default. A refused message closes the
+  worker socket with code 1009 so the worker reconnects, and its run is marked
+  lost when it times out. [#5320](https://github.com/OpenFn/lightning/pull/5320)
 - Phoenix LiveView moves from 1.0.20 to 1.0.22, for CVE-2026-134907 (many upload
   entries could use up CPU and memory), CVE-2026-147458 (a join with the session
   and static tokens swapped skipped `live_session` `on_mount` hooks),
