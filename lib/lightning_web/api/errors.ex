@@ -197,6 +197,12 @@ defmodule LightningWeb.API.Errors do
   def not_visible, do: {"names nothing you can see", code: :not_found}
 
   @doc """
+  The error for an id the request sent that isn't a UUID.
+  """
+  @spec not_a_uuid() :: {String.t(), keyword()}
+  def not_a_uuid, do: {"is not a UUID", validation: :cast, type: :binary_id}
+
+  @doc """
   An RFC 6901 JSON Pointer in URI-fragment form: each key has `~` written
   `~0` and `/` written `~1`, then the whole is percent-encoded wherever a
   character isn't allowed in a fragment.

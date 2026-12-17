@@ -61,6 +61,19 @@ defmodule LightningWeb.API.WorkflowsJSONAPI do
     }
   end
 
+  # One workflow a write answers with, and the records `include` names.
+  def render("show.json", %{workflow: workflow, include: include}),
+    do: %{
+      data: workflow(workflow, include),
+      included:
+        included(
+          for name <- include,
+              records = related(workflow, name),
+              records != :not_loaded,
+              do: records
+        )
+    }
+
   @doc """
   A `workflows` resource object, the one shape every response gives a
   workflow, the projects routes' `include=workflows` too. It always carries its

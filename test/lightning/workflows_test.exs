@@ -2444,9 +2444,27 @@ defmodule Lightning.WorkflowsTest do
       # Should still get _del suffix since the existing _del workflow is not deleted
       assert {:ok, %{workflow: deleted}} = Workflows.mark_for_deletion(w1, user)
       assert deleted.name == "water_gap_analysis_del1"
+    end
 
-      assert {:ok, %{workflow: deleted}} = Workflows.mark_for_deletion(w1, user)
-      assert deleted.name == "water_gap_analysis_del2"
+    test "mark_for_deletion/3 refuses a workflow changed since it was read" do
+      user = insert(:user)
+      workflow = insert(:workflow, name: "read once")
+
+      assert {:ok, %{workflow: deleted}} =
+               Workflows.mark_for_deletion(workflow, user)
+
+      assert Workflows.mark_for_deletion(workflow, user) ==
+               {:error, :concurrent_edit}
+
+      assert Repo.reload!(deleted).name == "read once_del"
+
+      assert [_one] =
+               Repo.all(
+                 from a in Audit,
+                   where:
+                     a.item_id == ^workflow.id and
+                       a.event == "marked_for_deletion"
+               )
     end
 
     test "allows reusing workflow name after marking for deletion, then validates error when using deleted workflow name" do

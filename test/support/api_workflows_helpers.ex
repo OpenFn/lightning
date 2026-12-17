@@ -103,4 +103,49 @@ defmodule LightningWeb.ApiWorkflowsHelpers do
         end)
     }
   end
+
+  @doc """
+  A whole create document for `2026-12-01`: a webhook trigger, a job and the
+  edge between them, each with a fresh id of the client's choosing.
+  `attributes` are merged over the workflow's.
+  """
+  def workflow_document(attributes \\ %{}) do
+    [trigger_id, job_id, edge_id] = for _n <- 1..3, do: Ecto.UUID.generate()
+
+    %{
+      "data" => %{
+        "type" => "workflows",
+        "id" => Ecto.UUID.generate(),
+        "attributes" =>
+          Map.merge(
+            %{
+              "name" => "new workflow",
+              "concurrency" => nil,
+              "enable_job_logs" => true,
+              "positions" => %{},
+              "triggers" => [
+                %{"id" => trigger_id, "type" => "webhook", "enabled" => true}
+              ],
+              "jobs" => [
+                %{
+                  "id" => job_id,
+                  "name" => "Job 1",
+                  "adaptor" => "@openfn/language-common@latest",
+                  "body" => "fn(state => state);"
+                }
+              ],
+              "edges" => [
+                %{
+                  "id" => edge_id,
+                  "source_trigger_id" => trigger_id,
+                  "target_job_id" => job_id,
+                  "condition_type" => "always"
+                }
+              ]
+            },
+            attributes
+          )
+      }
+    }
+  end
 end

@@ -27,6 +27,7 @@ defmodule Lightning.Workflows do
   alias Lightning.Workflows.Workflow
   alias Lightning.Workflows.WorkflowRelease
   alias Lightning.Workflows.WorkflowReleases
+  alias Lightning.Workflows.WorkflowUsageLimiter
   alias Lightning.WorkflowVersions
   alias Lightning.WorkOrder
 
@@ -1066,14 +1067,16 @@ defmodule Lightning.Workflows do
   end
 
   @doc """
-  Returns an `%Ecto.Changeset{}` for changing the workflow request_deletion.
+  Marks a workflow deleted (a soft delete): renames it to free its name,
+  disables its triggers and clears their paths, and records an audit event, in
+  one transaction.
 
-  ## Examples
-
-      iex> change_request_deletion(workflow)
-      %Ecto.Changeset{data: %Workflow{}}
-
+  Answers `{:error, :concurrent_edit}` when the workflow changed since it was
+  read, by a save or another delete, and changes nothing.
   """
+  @spec mark_for_deletion(Workflow.t(), struct(), map()) ::
+          {:ok, %{workflow: Workflow.t()}}
+          | {:error, :concurrent_edit | Ecto.Changeset.t(Workflow.t())}
   def mark_for_deletion(workflow, actor, _attrs \\ %{}) do
     workflow_triggers_query =
       from(t in Lightning.Workflows.Trigger,
@@ -1083,7 +1086,11 @@ defmodule Lightning.Workflows do
     Multi.new()
     |> Multi.update(
       :workflow,
-      soft_delete_changeset(Ecto.Changeset.change(workflow))
+      workflow
+      |> Ecto.Changeset.change()
+      |> soft_delete_changeset()
+      |> Ecto.Changeset.optimistic_lock(:lock_version),
+      stale_error_field: :lock_version
     )
     |> Multi.insert(:audit, Audit.marked_for_deletion(workflow.id, actor))
     |> Multi.update_all(
@@ -1105,6 +1112,16 @@ defmodule Lightning.Workflows do
         Lightning.Projects.Events.workflow_deleted(preloaded)
       end
     end)
+    |> case do
+      {:ok, _changes} = ok ->
+        ok
+
+      {:error, :workflow, %{errors: [lock_version: {_, stale: true}]}, _} ->
+        {:error, :concurrent_edit}
+
+      {:error, _step, reason, _changes} ->
+        {:error, reason}
+    end
   end
 
   @doc """
@@ -1617,6 +1634,35 @@ defmodule Lightning.Workflows do
     |> Ecto.Changeset.put_change(:state, :live)
     |> save_workflow(actor, record_release: :go_live)
   end
+
+  @doc """
+  Turns a workflow on (`:live`) or off (`:draft`), as the workflow list's
+  toggle does: its `state` and its triggers' `enabled` change together.
+
+  Turning it on asks the usage limiter first when any trigger would be enabled
+  by it, and answers the limiter's refusal. Turning on a workflow that is
+  already live with every trigger enabled, or off one already a draft with
+  every trigger disabled, changes nothing and records no release.
+  """
+  @spec transition_state(Workflow.t(), :live | :draft, struct()) ::
+          {:ok, Workflow.t()}
+          | {:error, Ecto.Changeset.t(Workflow.t()) | :concurrent_edit}
+          | {:error, atom(), Lightning.Extensions.Message.t()}
+  def transition_state(%Workflow{} = workflow, :live, actor) do
+    workflow = Repo.preload(workflow, :triggers)
+    activating? = Enum.any?(workflow.triggers, &(!&1.enabled))
+
+    with :ok <-
+           WorkflowUsageLimiter.limit_workflow_activation(
+             activating?,
+             workflow.project_id
+           ) do
+      go_live(workflow, actor)
+    end
+  end
+
+  def transition_state(%Workflow{} = workflow, :draft, actor),
+    do: switch_to_draft(workflow, actor)
 
   @doc """
   Puts an earlier version's content back, without taking the workflow offline.

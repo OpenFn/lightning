@@ -10,6 +10,9 @@ defmodule LightningWeb.API.WorkflowsJSON do
   def render("index.json", %{page: page}),
     do: %{workflows: Enum.map(page.entries, &workflow/1)}
 
+  def render("show.json", %{workflow: workflow}),
+    do: %{workflow: workflow(workflow)}
+
   @doc """
   A workflow in this shape: its JSON fields but `state`.
   """

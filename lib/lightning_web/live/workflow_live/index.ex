@@ -7,7 +7,6 @@ defmodule LightningWeb.WorkflowLive.Index do
   alias Lightning.Policies.Permissions
   alias Lightning.Policies.ProjectUsers
   alias Lightning.Workflows
-  alias Lightning.Workflows.WorkflowUsageLimiter
   alias LightningWeb.Live.Helpers.TableHelpers
   alias LightningWeb.WorkflowLive.DashboardComponents
 
@@ -232,13 +231,17 @@ defmodule LightningWeb.WorkflowLive.Index do
     query_params = build_query_params(search_term, sort_key, sort_direction)
     redirect = ~p"/projects/#{project}/w?#{query_params}"
 
-    with true <- Permissions.can?(ProjectUsers, :edit_workflow, actor, project),
+    with true <-
+           Permissions.can?(ProjectUsers, :toggle_workflow_state, actor, project),
          {:ok, workflow} <-
            Workflows.get_workflow_for_project(project.id, workflow_id,
              include: [:triggers]
            ) do
       workflow
-      |> transition_workflow_state(state, actor)
+      |> Workflows.transition_state(
+        if(state in [true, "true"], do: :live, else: :draft),
+        actor
+      )
       |> case do
         {:ok, _workflow} ->
           {:noreply,
@@ -246,13 +249,13 @@ defmodule LightningWeb.WorkflowLive.Index do
            |> put_flash(:info, "Workflow updated")
            |> push_patch(to: redirect)}
 
-        {:error, %Message{text: text}} when is_binary(text) ->
+        {:error, _reason, %Message{text: text}} when is_binary(text) ->
           {:noreply,
            socket
            |> put_flash(:error, text)
            |> push_patch(to: redirect)}
 
-        {:error, _reason} ->
+        _error ->
           {:noreply,
            socket
            |> put_flash(:error, "Failed to update workflow. Please try again.")
@@ -311,24 +314,6 @@ defmodule LightningWeb.WorkflowLive.Index do
       {:error, :not_found} ->
         {:noreply, socket |> put_flash(:error, "Workflow not found.")}
     end
-  end
-
-  defp transition_workflow_state(workflow, enable?, actor)
-       when enable? in [true, "true"] do
-    activating? =
-      Enum.any?(workflow.triggers, fn trigger -> !trigger.enabled end)
-
-    case WorkflowUsageLimiter.limit_workflow_activation(
-           activating?,
-           workflow.project_id
-         ) do
-      :ok -> Workflows.go_live(workflow, actor)
-      {:error, _reason, message} -> {:error, message}
-    end
-  end
-
-  defp transition_workflow_state(workflow, _disable?, actor) do
-    Workflows.switch_to_draft(workflow, actor)
   end
 
   defp build_query_params(search_term, sort_key, sort_direction) do

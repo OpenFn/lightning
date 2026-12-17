@@ -38,6 +38,9 @@ defmodule Lightning.Policies.ProjectUsers do
   @editor_actions [
     :create_workflow,
     :edit_workflow,
+    # Turning a workflow on or off, its own action so it can move to admins
+    # alone without touching other edits.
+    :toggle_workflow_state,
     :delete_workflow,
     :run_workflow,
     :create_project_credential,
@@ -67,6 +70,7 @@ defmodule Lightning.Policies.ProjectUsers do
           | :publish_template
           | :run_workflow
           | :edit_workflow
+          | :toggle_workflow_state
           | :delete_workflow
           | :create_workflow
           | :create_project_credential

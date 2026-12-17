@@ -331,6 +331,41 @@ defmodule LightningWeb.ProjectMFAEnforcementControllerTest do
       end
     end
 
+    test "refuses the workflow writes new in 2026-12-01, which an enrolled member may make",
+         %{
+           conn: conn,
+           project: project,
+           enrolled_user: user,
+           enrolled_project: enrolled
+         } do
+      writes = fn conn, project ->
+        workflow = insert(:simple_workflow, project: project)
+        path = ~p"/api/projects/#{project.id}/workflows/#{workflow.id}"
+
+        conn =
+          Plug.Conn.put_req_header(conn, "lightning-api-version", "2026-12-01")
+
+        [
+          post(conn, path <> "/disable"),
+          post(conn, path <> "/enable"),
+          delete(conn, path),
+          conn
+          |> Plug.Conn.put_req_header("content-type", "application/json")
+          |> post(
+            ~p"/api/projects/#{project.id}/workflows",
+            Jason.encode!(LightningWeb.ApiWorkflowsHelpers.workflow_document())
+          )
+        ]
+      end
+
+      for refused <- writes.(conn, project) do
+        assert_problem(refused, 403, :forbidden, [])
+      end
+
+      assert Enum.map(writes.(bearer_conn(user), enrolled), & &1.status) ==
+               [200, 200, 204, 201]
+    end
+
     # The unfiltered lists don't apply a project's MFA requirement yet (SEC-440).
     test "does not yet filter the un-nested list endpoints", %{
       conn: conn,

@@ -537,6 +537,48 @@ defmodule LightningWeb.WorkflowLive.IndexTest do
              |> Enum.any?(& &1.enabled)
     end
 
+    @tag role: :editor
+    test "the toggle is decided by the toggle_workflow_state action", %{
+      conn: conn,
+      project: project
+    } do
+      trigger = build(:trigger, type: :webhook, enabled: false)
+      job = build(:job)
+
+      workflow =
+        build(:workflow, project: project)
+        |> with_job(job)
+        |> with_trigger(trigger)
+        |> with_edge({trigger, job})
+        |> insert()
+
+      # Refuse only this action, so an editor allowed every other one is
+      # refused the toggle only if the toggle asks it.
+      Mimic.stub(Lightning.Policies.ProjectUsers, :authorize, fn
+        :toggle_workflow_state, _actor, _subject ->
+          false
+
+        action, actor, subject ->
+          Mimic.call_original(Lightning.Policies.ProjectUsers, :authorize, [
+            action,
+            actor,
+            subject
+          ])
+      end)
+
+      {:ok, view, _html} = live(conn, ~p"/projects/#{project.id}/w")
+      Mimic.allow(Lightning.Policies.ProjectUsers, self(), view.pid)
+
+      assert view
+             |> render_click("toggle_workflow_state", %{
+               "workflow_state" => "true",
+               "value_key" => workflow.id
+             }) =~ "You are not authorized to perform this action."
+
+      refute Lightning.Workflows.get_workflow!(workflow.id, include: [:triggers]).triggers
+             |> Enum.any?(& &1.enabled)
+    end
+
     test "each workflow row links to its health page", %{
       conn: conn,
       project: project,

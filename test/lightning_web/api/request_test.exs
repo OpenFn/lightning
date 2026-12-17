@@ -176,14 +176,18 @@ defmodule LightningWeb.API.RequestTest do
 
     test "reads a document's attributes and meta" do
       assert Request.resource(@document, "projects", @at_most) ==
-               {:ok, %{attributes: %{"name" => "n"}, meta: %{"notify" => false}},
-                []}
+               {:ok,
+                %{
+                  id: nil,
+                  attributes: %{"name" => "n"},
+                  meta: %{"notify" => false}
+                }, []}
 
       assert Request.resource(
                %{"data" => %{"type" => "projects"}},
                "projects",
                attributes: [:name]
-             ) == {:ok, %{attributes: %{}, meta: %{}}, []}
+             ) == {:ok, %{id: nil, attributes: %{}, meta: %{}}, []}
     end
 
     test "answers 400 malformed for a body that is not a JSON object" do
@@ -251,6 +255,27 @@ defmodule LightningWeb.API.RequestTest do
                Request.resource(@document, "projects", attributes: [:name])
 
       assert entries == [unknown("#/meta"), unknown("#/data/id")]
+    end
+
+    test "reads a create's id of the client's choosing, left out or a UUID" do
+      client_id = Ecto.UUID.generate()
+
+      for {data, id, entries} <- [
+            {%{"type" => "workflows"}, nil, []},
+            {%{"type" => "workflows", "id" => client_id}, client_id, []},
+            {%{"type" => "workflows", "id" => String.upcase(client_id)},
+             client_id, []},
+            {%{"type" => "workflows", "id" => "wf-1"}, nil,
+             [entry("#/data/id", :type, "is not a UUID")]},
+            {%{"type" => "workflows", "id" => 1}, nil,
+             [entry("#/data/id", :type, "is not a UUID")]}
+          ] do
+        assert Request.resource(%{"data" => data}, "workflows",
+                 client_id: true,
+                 attributes: []
+               ) == {:ok, %{id: id, attributes: %{}, meta: %{}}, entries},
+               inspect(data)
+      end
     end
 
     test "gives a mismatch at data/id for an id other than the path's" do

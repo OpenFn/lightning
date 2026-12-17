@@ -75,6 +75,19 @@ and this project adheres to
   days and how many failed, as the workflow dashboard counts them, with the
   window's start (`workflow-stats`), and its latest work order (`work-orders`).
   Each costs one query per page.
+- `POST /api/projects/:project_id/workflows/:id/enable` and `/disable`, from
+  `2026-12-01`, turn a workflow on and off as the workflow list's toggle does:
+  its state and its triggers change together, enabling asks the plan limit
+  first, and the answer is the workflow as the list gives it. Editors and above
+  may, under their own permission, which the list's toggle now asks too.
+- `DELETE /api/projects/:project_id/workflows/:id`, from `2026-12-01`, deletes a
+  workflow as the workflow list does, for editors and above, and answers 204.
+- `POST /api/projects/:project_id/workflows` at `2026-12-01` takes a JSON:API
+  resource document whose attributes carry the workflow's fields and its
+  `triggers`, `jobs` and `edges`. Every id in it, the workflow's included, is
+  the client's own UUID and is stored as sent; a workflow id already in use is
+  409 `id_taken`. It answers 201 with the workflow as the list gives it and a
+  `Location` header. `2022-03-01` reads the flat body as before.
 - `GET /api/projects` also takes `include=stats`: what each project's card shows
   (`project-stats`), its workflow and collaborator counts and when its workflows
   were last changed, as the dashboard's project table counts them. Projects

@@ -36,16 +36,26 @@ defmodule LightningWeb.API.Request do
     @moduledoc """
     A write route's body as `LightningWeb.API.Request.document/3` read it.
 
-    `attributes` and `meta` are what the route accepts of each.
+    `id` is the id of the client's choosing a create's `data` carried, when
+    the route takes one and it is a UUID, otherwise `nil`. `attributes` and
+    `meta` are what the route accepts of each.
     `attributes_under` and `meta_under` are where in the body they sit, for
     the `under:` option of `LightningWeb.API.Errors.from_changeset/3`, so an
     error on one points where the request sent it. `entries` are the body's
     own errors, empty when it passes.
     """
-    @enforce_keys [:attributes, :meta, :attributes_under, :meta_under, :entries]
+    @enforce_keys [
+      :id,
+      :attributes,
+      :meta,
+      :attributes_under,
+      :meta_under,
+      :entries
+    ]
     defstruct @enforce_keys
 
     @type t :: %__MODULE__{
+            id: Ecto.UUID.t() | nil,
             attributes: map(),
             meta: map(),
             attributes_under: [atom()],
@@ -65,10 +75,11 @@ defmodule LightningWeb.API.Request do
   @spec document(Plug.Conn.t(), String.t(), keyword()) ::
           {:ok, Body.t()} | {:error, Problem.t()}
   def document(conn, type, opts) do
-    with {:ok, %{attributes: attributes, meta: meta}, entries} <-
+    with {:ok, %{id: id, attributes: attributes, meta: meta}, entries} <-
            resource(conn.body_params, type, opts) do
       {:ok,
        %Body{
+         id: id,
          attributes: attributes,
          meta: meta,
          attributes_under: [:data, :attributes],
@@ -85,8 +96,12 @@ defmodule LightningWeb.API.Request do
   Options:
 
     * `:attributes` - the attribute keys the route accepts.
-    * `:id` - the id the URL names, already known to be a UUID. Without it,
-      `data` takes no `id`.
+    * `:id` - the id the URL names, already known to be a UUID.
+    * `:client_id` - `true` when a create takes the new record's id from
+      `data`, of the client's choosing. It may be left out; one that isn't a
+      UUID is an entry.
+
+    Without `:id` or `:client_id`, `data` takes no `id`.
     * `:meta` - the keys the route accepts in the top-level `meta`, for what
       the request asks of the write rather than of the record. Without it, the
       document takes no `meta`.
@@ -96,10 +111,12 @@ defmodule LightningWeb.API.Request do
   entry at `#/data`). Otherwise `{:ok, %{attributes: map, meta: map}, entries}`,
   with an entry for each key the route doesn't accept, a missing or wrong
   `type`, an `id` other than the URL's, and an `attributes` or `meta` that
-  isn't an object, read as empty.
+  isn't an object, read as empty. `id` is the `:client_id` the document
+  carried, when it is a UUID.
   """
   @spec resource(map(), String.t(), keyword()) ::
-          {:ok, %{attributes: map(), meta: map()}, [Errors.entry()]}
+          {:ok, %{id: Ecto.UUID.t() | nil, attributes: map(), meta: map()},
+           [Errors.entry()]}
           | {:error, Problem.t()}
   def resource(body, type, opts) do
     id = opts[:id]
@@ -109,16 +126,21 @@ defmodule LightningWeb.API.Request do
          {:ok, data} <- data(body) do
       {attributes, attributes_entries} = object(data, [:data, :attributes])
       {meta, meta_entries} = meta(body, meta_keys)
+      {client_id, client_id_entries} = client_id(data, opts[:client_id])
 
       entries =
         unknown_keys(body, [], if(meta_keys, do: [:data, :meta], else: [:data])) ++
           unknown_keys(
             data,
             [:data],
-            if(id, do: [:type, :id, :attributes], else: [:type, :attributes])
+            if(id || opts[:client_id],
+              do: [:type, :id, :attributes],
+              else: [:type, :attributes]
+            )
           ) ++
           type_entries(data, type) ++
           id_mismatch(data, [:data], id) ++
+          client_id_entries ++
           attributes_entries ++
           unknown_keys(
             attributes,
@@ -127,9 +149,21 @@ defmodule LightningWeb.API.Request do
           ) ++
           meta_entries
 
-      {:ok, %{attributes: attributes, meta: meta}, entries}
+      {:ok, %{id: client_id, attributes: attributes, meta: meta}, entries}
     end
   end
+
+  defp client_id(%{"id" => value}, true) do
+    case id({[:data, :id], value}) do
+      {:ok, id} ->
+        {id, []}
+
+      {:error, _invalid} ->
+        {nil, [Errors.entry([:data, :id], Errors.not_a_uuid())]}
+    end
+  end
+
+  defp client_id(_data, _client_id), do: {nil, []}
 
   # A route that takes no `meta` refuses it as an unknown key, not key by key.
   defp meta(_body, nil), do: {%{}, []}
