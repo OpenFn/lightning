@@ -140,7 +140,7 @@ defmodule Lightning.MixProject do
       {:libcluster_postgres, "~> 0.2.0"},
       {:live_debugger, "~> 0.3.0", only: :dev},
       {:mimic, "~> 1.12.0", only: :test},
-      {:mint, "~> 1.11"},
+      {:mint, "~> 1.12 and >= 1.12.1"},
       {:mix_test_watch, "~> 1.3", only: [:test, :dev], runtime: false},
       {:mix_audit, "~> 2.1", only: [:dev, :test], runtime: false},
       {:mock, "~> 0.3.8", only: :test},
@@ -153,7 +153,7 @@ defmodule Lightning.MixProject do
       {:phoenix_html_helpers, "~> 1.0"},
       {:phoenix_live_dashboard, "~> 0.8"},
       {:phoenix_live_reload, "~> 1.5", only: :dev},
-      {:phoenix_live_view, "~> 1.0.20"},
+      {:phoenix_live_view, "~> 1.0.22"},
       {:cors_plug, "~> 3.0"},
       {:plug_cowboy, "~> 2.5"},
       # highlander_pg declares a narrower postgrex range than the rest of the
