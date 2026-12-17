@@ -151,4 +151,19 @@ defmodule Lightning.Policies.UserPermissionsTest do
                {:error, {:insufficient_scope, "users:write"}}
     end
   end
+
+  describe "revoking a token through the API" do
+    test "lets a person revoke their own token, and no one else's" do
+      user = insert(:user)
+      scope = Lightning.Scope.new(user)
+
+      own = insert(:user_token, user: user, context: "api")
+      someone_elses = insert(:user_token, user: insert(:user), context: "api")
+
+      assert Users.authorize(:delete_api_token, scope, :before_target)
+      assert Users.authorize(:delete_api_token, scope, own)
+      refute Users.authorize(:delete_api_token, scope, someone_elses)
+      refute Users.authorize(:delete_api_token, scope, nil)
+    end
+  end
 end

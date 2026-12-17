@@ -6,6 +6,7 @@ defmodule Lightning.Policies.Users do
 
   alias Lightning.Accounts
   alias Lightning.Accounts.User
+  alias Lightning.Accounts.UserToken
   alias Lightning.Credentials.OauthClient
   alias Lightning.Policies.Decision
   alias Lightning.Scope
@@ -18,6 +19,7 @@ defmodule Lightning.Policies.Users do
           | :read_users
           | :write_users
           | :read_own_account
+          | :delete_api_token
 
   @spec authorize(actions(), User.t() | Scope.t(), any()) ::
           boolean() | {:error, Decision.insufficient_scope()}
@@ -34,6 +36,21 @@ defmodule Lightning.Policies.Users do
   # at a grant that couldn't help it.
   def authorize(:read_own_account, %Scope{actor: actor}, _subject),
     do: match?(%User{}, actor)
+
+  # A person may revoke their own tokens. Before the lookup only the person
+  # part can be decided; a token is theirs when it names them. Anything else,
+  # nil (every token on the instance) included, is refused.
+  def authorize(:delete_api_token, %Scope{actor: %User{}}, :before_target),
+    do: true
+
+  def authorize(
+        :delete_api_token,
+        %Scope{actor: %User{id: id}},
+        %UserToken{user_id: owner_id}
+      ),
+      do: owner_id == id
+
+  def authorize(:delete_api_token, %Scope{}, _subject), do: false
 
   def authorize(:access_admin_space, %User{role: role}, _params) do
     role in [:superuser]
