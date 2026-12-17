@@ -122,7 +122,8 @@ defmodule LightningWeb.API.SentinelSweepTest do
     {:get, "/api/me"} => ~D[2026-12-01],
     {:patch, "/api/me"} => ~D[2026-12-01],
     {:get, "/api/me/memberships"} => ~D[2026-12-01],
-    {:get, "/api/me/tokens"} => ~D[2026-12-01]
+    {:get, "/api/me/tokens"} => ~D[2026-12-01],
+    {:delete, "/api/me/tokens/:id"} => ~D[2026-12-01]
   }
 
   setup do
@@ -230,6 +231,11 @@ defmodule LightningWeb.API.SentinelSweepTest do
   # Anyone holding the grant may create a credential, so a malformed id there
   # is 400 to a stranger too.
   defp refused_to_a_stranger?(%{verb: :put, path: "/api/credentials/:id"}),
+    do: false
+
+  # Every person may revoke their own tokens, so a malformed id there is 400 to
+  # a stranger too.
+  defp refused_to_a_stranger?(%{verb: :delete, path: "/api/me/tokens/:id"}),
     do: false
 
   defp refused_to_a_stranger?(%{pipeline: pipeline}),

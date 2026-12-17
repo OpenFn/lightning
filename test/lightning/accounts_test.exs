@@ -1662,6 +1662,40 @@ defmodule Lightning.AccountsTest do
     end
   end
 
+  describe "delete_api_token/2" do
+    test "deletes only the user's own personal access token" do
+      user = insert(:user)
+      token = Accounts.generate_api_token(user)
+      %{id: id} = Repo.get_by(UserToken, token: token)
+
+      assert Accounts.delete_api_token(user, id) == :ok
+      refute Repo.get(UserToken, id)
+      refute Accounts.get_user_by_api_token(token)
+      assert Accounts.delete_api_token(user, id) == {:error, :not_found}
+    end
+
+    test "finds no other user's token, and no token of another kind" do
+      user = insert(:user)
+      someone = insert(:user)
+
+      %{id: someone_elses} =
+        Repo.get_by(UserToken, token: Accounts.generate_api_token(someone))
+
+      %{id: session} =
+        Repo.get_by(UserToken,
+          token: Accounts.generate_user_session_token(user),
+          context: "session"
+        )
+
+      for id <- [someone_elses, session, Ecto.UUID.generate()] do
+        assert Accounts.delete_api_token(user, id) == {:error, :not_found}
+      end
+
+      assert Repo.get(UserToken, someone_elses)
+      assert Repo.get(UserToken, session)
+    end
+  end
+
   describe "get_user_by_auth_token/1" do
     setup do
       user = insert(:user)

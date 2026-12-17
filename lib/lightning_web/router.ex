@@ -178,6 +178,7 @@ defmodule LightningWeb.Router do
     patch "/me", API.MeController, :update
     get "/me/memberships", API.MeController, :memberships
     get "/me/tokens", API.MeController, :tokens
+    delete "/me/tokens/:id", API.MeController, :delete_token
   end
 
   scope "/api", LightningWeb, as: :api do

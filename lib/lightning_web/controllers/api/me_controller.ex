@@ -2,7 +2,8 @@ defmodule LightningWeb.API.MeController do
   @moduledoc """
   The signed-in person: their account, which they may change in part, their
   own project memberships with what each lets them do, and their personal
-  access tokens. New in `2026-12-01`: an earlier version gets 404.
+  access tokens, which they may revoke. New in `2026-12-01`: an earlier
+  version gets 404.
 
   A caller with no account of its own, the service account or a repo
   connection, gets 403 `forbidden`.
@@ -31,6 +32,8 @@ defmodule LightningWeb.API.MeController do
        when action in [:show, :memberships, :tokens]
 
   plug AuthorizeAction, {:users, :update_own_account} when action == :update
+
+  plug AuthorizeAction, {:users, :delete_api_token} when action == :delete_token
 
   # What `PATCH /api/me` may change: the settings page's basic information.
   # Email, password, MFA and deletion have flows of their own, so a key for
@@ -108,5 +111,19 @@ defmodule LightningWeb.API.MeController do
       )
 
     render(conn, "tokens.json", page: page, conn: conn)
+  end
+
+  @doc """
+  Revokes one of the caller's own personal access tokens, the one making the
+  request included, and answers 204. The token is looked up only among the
+  caller's own, so another person's token, or one already revoked, is 404
+  like an id no token has.
+  """
+  @spec delete_token(Plug.Conn.t(), map()) :: Plug.Conn.t() | {:error, term()}
+  def delete_token(conn, _params) do
+    with {:ok, id} <- Request.id(Request.param(conn, "id")),
+         :ok <- Accounts.delete_api_token(conn.assigns.scope.actor, id) do
+      send_resp(conn, :no_content, "")
+    end
   end
 end

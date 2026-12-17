@@ -178,6 +178,7 @@ with 403 `forbidden`.
 | `PATCH`  | `/api/me`             | Changes their names and contact preference, from `2026-12-01`  | Not open to the service account |
 | `GET`    | `/api/me/memberships` | Lists the signed-in person's memberships, from `2026-12-01`    | Not open to the service account |
 | `GET`    | `/api/me/tokens`      | Lists the signed-in person's tokens, masked, from `2026-12-01` | Not open to the service account |
+| `DELETE` | `/api/me/tokens/:id`  | Revokes the signed-in person's token, from `2026-12-01`        | Not open to the service account |
 | `GET`    | `/api/users`          | Lists users, or finds one by `email`                           | `users:read`                    |
 | `GET`    | `/api/users/:id`      | Reads a user                                                   | `users:read`                    |
 | `POST`   | `/api/users`          | Creates a user                                                 | `users:write`                   |
