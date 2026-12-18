@@ -101,6 +101,7 @@ import type {
   AwarenessUser,
   LocalUserData,
 } from '../types/awareness';
+import { toRemoteUser } from '../utils/remoteUser';
 
 import { createWithSelector } from './common';
 import { wrapStoreWithDevTools } from './devtools';
@@ -224,8 +225,10 @@ export const createAwarenessStore = (): AwarenessStore => {
       awarenessStates.forEach((awarenessState, clientId) => {
         seenClientIds.add(clientId);
 
-        // Validate user data exists
-        if (!awarenessState['user']) {
+        // Skip states without a usable user. The color is derived from the
+        // user ID so each user looks the same on every client.
+        const userData = toRemoteUser(awarenessState['user']);
+        if (!userData) {
           return;
         }
 
@@ -234,7 +237,6 @@ export const createAwarenessStore = (): AwarenessStore => {
           const existingUser = draft.cursorsMap.get(clientId);
 
           // Extract new data
-          const userData = awarenessState['user'] as AwarenessUser['user'];
           const cursor = awarenessState['cursor'] as AwarenessUser['cursor'];
           const selection = awarenessState[
             'selection'
