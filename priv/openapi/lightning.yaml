@@ -828,9 +828,9 @@ paths:
           description: >
             invalid, with an entry for each thing wrong with the document:
             required or type at #/data/attributes/enabled for an enabled that is
-            missing, null or not a JSON boolean ("true" included); unknown_key
-            for a key the route doesn't take; not_allowed at #/data/type;
-            mismatch at #/data/id for an id other than the path's.
+            missing, null, or neither a boolean nor "true" or "false";
+            unknown_key for a key the route doesn't take; not_allowed at
+            #/data/type; mismatch at #/data/id for an id other than the path's.
           content:
             application/json:
               schema:
@@ -5426,8 +5426,8 @@ components:
                 enabled:
                   type: boolean
                   description: >
-                    true to turn the workflow on, false to turn it off. A JSON
-                    boolean only: a string such as "true" is refused.
+                    true to turn the workflow on, false to turn it off. The
+                    strings "true" and "false" read as the booleans they name.
 
     NewTrigger:
       type: object

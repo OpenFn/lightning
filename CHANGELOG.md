@@ -80,8 +80,7 @@ and this project adheres to
   `{"data": {"type": "workflows", "attributes": {"enabled": true}}}`: its state
   and its triggers change together, turning it on asks the plan limit first, and
   sending the value it already has changes nothing. The answer is the workflow
-  as the list gives it. Editors and above may, under their own permission, which
-  the list's toggle now asks too.
+  with its triggers. Editors and above may, as on the workflow list.
   [#5321](https://github.com/OpenFn/lightning/pull/5321)
 - `DELETE /api/projects/:project_id/workflows/:id`, from `2026-12-01`, deletes a
   workflow as the workflow list does, for editors and above, and answers 204.
