@@ -91,6 +91,13 @@ and this project adheres to
   bytes shows `...` and its last four characters, and any other shows only
   `...`. People only: the service account and a repo connection get 403.
   [#5306](https://github.com/OpenFn/lightning/pull/5306)
+- `DELETE /api/me/tokens/:id`, from `2026-12-01`, revokes one of the signed-in
+  person's personal access tokens, the one making the request included, and
+  answers 204; the token is refused from its next request. Only the caller's own
+  tokens are looked up, so another person's token, or one already revoked, is
+  404, like an id no token has. People only: the service account and a repo
+  connection get 403, and Lightning's own app must send its session's CSRF
+  token. [#5314](https://github.com/OpenFn/lightning/pull/5314)
 - Support staff see every project that allows support access in the API's lists
   across projects, as the dashboard lists them: `GET /api/projects` (live,
   top-level ones), and the workflows, jobs, runs, work orders and log lines
@@ -182,6 +189,10 @@ and this project adheres to
 - Logging out now revokes the session's sudo token. It was looked up in its
   Base64 form, which never matched, so it stayed valid until it expired five
   minutes after it was made.
+- Collaborator cursor labels in the job editor show names with quotes or
+  backslashes as written, and each collaborator's cursor color now comes from
+  their user ID, so it is the same on every screen.
+  [#5300](https://github.com/OpenFn/lightning/pull/5300)
 - A form that loses a save race with another user, or saves a record someone
   else deleted, shows a message instead of crashing.
   [#5272](https://github.com/OpenFn/lightning/pull/5272)
@@ -193,9 +204,41 @@ and this project adheres to
   smaller laptops, and the workflow editor's header and job editor toolbar no
   longer overlap when the panel is open.
   [#5285](https://github.com/OpenFn/lightning/pull/5285)
+- `.env.example` now names the CORS setting `CORS_ORIGIN`, the variable the app
+  reads. It said `CORS_ORIGINS`, which is ignored, so a copied line left every
+  origin allowed. If your environment sets `CORS_ORIGINS`, rename it.
 
 ### Security
 
+- Phoenix moves from 1.7.25 to 1.7.26 for CVE-2026-121807, where decoding a
+  large socket message could use up the server's memory. Phoenix now caps the
+  memory used to decode a message and closes the socket when it needs more. Its
+  default of 32 MB refused worker outputs of a few MB, so the worker socket
+  allows 512 MB, enough for every realistic output we measured up to its 11 MB
+  message limit; other sockets keep the default. A refused message closes the
+  worker socket with code 1009 so the worker reconnects, and its run is marked
+  lost when it times out. [#5320](https://github.com/OpenFn/lightning/pull/5320)
+- Phoenix LiveView moves from 1.0.20 to 1.0.22, for CVE-2026-134907 (many upload
+  entries could use up CPU and memory), CVE-2026-147458 (a join with the session
+  and static tokens swapped skipped `live_session` `on_mount` hooks),
+  CVE-2026-144442 and CVE-2026-144882.
+  [#5319](https://github.com/OpenFn/lightning/pull/5319)
+- Mint moves from 1.11.0 to 1.12.1 and HPAX from 1.1.0 to 1.1.1, for
+  CVE-2026-144982, CVE-2026-140329, CVE-2026-134902, CVE-2026-143856,
+  CVE-2026-144881, CVE-2026-142018, CVE-2026-129527, CVE-2026-139970 and
+  CVE-2026-144493. Mint 1.12 gives TCP and TLS sends a 30-second timeout and no
+  longer offers weak cipher suites by default, and a trust store that holds only
+  a server's own certificate, not its CA, no longer trusts that server. The
+  requirement excludes 1.12.0, which broke HTTPS connections when the OS trust
+  store held a certificate it couldn't decode.
+  [#5319](https://github.com/OpenFn/lightning/pull/5319)
+- Postgrex moves from 0.22.4 to 0.23.1 for CVE-2026-139965, where encoding a
+  number with a very large exponent could use up CPU. Postgrex 0.23 also uses
+  SCRAM channel binding with the database when it is offered over TLS.
+  [#5319](https://github.com/OpenFn/lightning/pull/5319)
+- Decimal moves from 3.2.0 to 3.2.1 for CVE-2026-137152, where parsing a number
+  with a long run of zeros after the decimal point could use up CPU.
+  [#5319](https://github.com/OpenFn/lightning/pull/5319)
 - Bumps yaml_elixir to 2.13.0 for CVE-2026-140436, where a YAML file with nested
   aliases could use up the server's memory.
   [#5303](https://github.com/OpenFn/lightning/pull/5303)

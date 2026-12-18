@@ -6,9 +6,9 @@ defmodule LightningWeb.API.SpecSecurityTest do
   gets in, and every other grant without it is 403 `insufficient_scope`.
 
   Each request names real records the caller may use: a project owned by a
-  superuser, its workflow, job, run, credential and collection, and the
-  project's own repo connection. So a 401 or 403 can only mean the credential
-  was refused. The session is sent from Lightning's own page, with its CSRF
+  superuser, its workflow, job, run, credential and collection, one of their
+  personal access tokens, and the project's own repo connection. So a 401 or
+  403 can only mean the credential was refused. The session is sent from Lightning's own page, with its CSRF
   token.
   """
   use LightningWeb.ConnCase, async: true
@@ -62,6 +62,11 @@ defmodule LightningWeb.API.SpecSecurityTest do
         work_order: work_order.id,
         credential: credential.id,
         collection: insert(:collection, project: project).id,
+        token:
+          build(:user_token, user: owner)
+          |> with_personal_access_token()
+          |> insert()
+          |> Map.fetch!(:id),
         user: owner.id
       }
     }

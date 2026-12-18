@@ -225,6 +225,11 @@ defmodule LightningWeb.API.SentinelSweepTest do
   defp refused_to_a_stranger?(%{verb: :put, path: "/api/credentials/:id"}),
     do: false
 
+  # Every person may revoke their own tokens, so a malformed id there is 400 to
+  # a stranger too.
+  defp refused_to_a_stranger?(%{verb: :delete, path: "/api/me/tokens/:id"}),
+    do: false
+
   defp refused_to_a_stranger?(%{pipeline: pipeline}),
     do: Map.has_key?(@pipelines, pipeline)
 
