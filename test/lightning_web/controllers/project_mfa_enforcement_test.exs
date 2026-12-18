@@ -346,8 +346,18 @@ defmodule LightningWeb.ProjectMFAEnforcementControllerTest do
           Plug.Conn.put_req_header(conn, "lightning-api-version", "2026-12-01")
 
         [
-          post(conn, path <> "/disable"),
-          post(conn, path <> "/enable"),
+          LightningWeb.ApiWorkflowsHelpers.put_enabled(
+            conn,
+            project.id,
+            workflow.id,
+            false
+          ),
+          LightningWeb.ApiWorkflowsHelpers.put_enabled(
+            conn,
+            project.id,
+            workflow.id,
+            true
+          ),
           delete(conn, path),
           conn
           |> Plug.Conn.put_req_header("content-type", "application/json")

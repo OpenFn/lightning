@@ -97,7 +97,7 @@ defmodule LightningWeb.API.Workflows.WhoMayChangeItTest do
           )
 
       for {caller, pid, id, {status, code, entries}} <- rows,
-          action <- [:enable, :disable, :delete] do
+          action <- [true, false, :delete] do
         caller
         |> change(action, pid, id)
         |> assert_problem(status, code, entries)
@@ -133,7 +133,7 @@ defmodule LightningWeb.API.Workflows.WhoMayChangeItTest do
       for {who, caller} <- callers do
         workflow = insert(:simple_workflow, project: project)
 
-        for {action, status} <- [disable: 200, enable: 200, delete: 204] do
+        for {action, status} <- [{false, 200}, {true, 200}, {:delete, 204}] do
           assert caller
                  |> change(action, project.id, workflow.id)
                  |> response(status),
@@ -209,6 +209,6 @@ defmodule LightningWeb.API.Workflows.WhoMayChangeItTest do
   defp change(conn, :delete, pid, id),
     do: delete(conn, ~p"/api/projects/#{pid}/workflows/#{id}")
 
-  defp change(conn, action, pid, id),
-    do: post(conn, ~p"/api/projects/#{pid}/workflows/#{id}/#{action}")
+  defp change(conn, enabled, pid, id),
+    do: put_enabled(conn, pid, id, enabled)
 end

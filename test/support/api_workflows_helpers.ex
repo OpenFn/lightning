@@ -148,4 +148,24 @@ defmodule LightningWeb.ApiWorkflowsHelpers do
       }
     }
   end
+
+  @doc """
+  Turns a workflow on (`true`) or off (`false`) with
+  `PUT /api/projects/:project_id/workflows/:id/enabled`. Any other `enabled`,
+  or `:none` for a document without it, is sent as it is.
+  """
+  def put_enabled(conn, project_id, workflow_id, enabled) do
+    attributes = if enabled == :none, do: %{}, else: %{"enabled" => enabled}
+
+    conn
+    |> Plug.Conn.put_req_header("content-type", "application/json")
+    |> Phoenix.ConnTest.dispatch(
+      LightningWeb.Endpoint,
+      :put,
+      "/api/projects/#{project_id}/workflows/#{workflow_id}/enabled",
+      Jason.encode!(%{
+        "data" => %{"type" => "workflows", "attributes" => attributes}
+      })
+    )
+  end
 end

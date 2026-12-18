@@ -22,7 +22,7 @@ defmodule LightningWeb.API.WorkflowsController do
   can't be updated, but it can be turned on or off and deleted, as the
   workflow list allows.
 
-  Turning a workflow on and off (`enable`, `disable`) and deleting it are new
+  Turning a workflow on and off (`PUT .../enabled`) and deleting it are new
   in `2026-12-01` and answer an earlier version 404.
 
   Errors are problem documents (`LightningWeb.API.FallbackController`), checked
@@ -36,7 +36,7 @@ defmodule LightningWeb.API.WorkflowsController do
       GET /api/workflows/a1b2c3d4-...
       POST /api/projects/a1b2c3d4-.../workflows
       PATCH /api/projects/a1b2c3d4-.../workflows/e5f6a7b8-...
-      POST /api/projects/a1b2c3d4-.../workflows/e5f6a7b8-.../enable
+      PUT /api/projects/a1b2c3d4-.../workflows/e5f6a7b8-.../enabled
       DELETE /api/projects/a1b2c3d4-.../workflows/e5f6a7b8-...
 
   ## Sample curl requests
@@ -114,7 +114,7 @@ defmodule LightningWeb.API.WorkflowsController do
   # version.
   plug :put_view_since, %{~V[2026-12-01] => LightningWeb.API.WorkflowsJSONAPI}
 
-  plug :require_since, ~V[2026-12-01] when action in [:enable, :disable, :delete]
+  plug :require_since, ~V[2026-12-01] when action in [:put_enabled, :delete]
 
   @access_project {:project_users, :access_project}
 
@@ -480,37 +480,27 @@ defmodule LightningWeb.API.WorkflowsController do
   end
 
   @doc """
-  Turns a workflow on, as the workflow list's toggle does: its state becomes
-  `live` and its triggers are enabled, together. Asks the plan limit first
-  when a trigger would be enabled (402 `exceeds_limit`). A workflow already
-  live with every trigger enabled is answered as it is.
+  Turns a workflow on or off, as the workflow list's toggle does, from a
+  resource document whose one attribute is `enabled`:
+
+      {"data": {"type": "workflows", "attributes": {"enabled": true}}}
+
+  `data.id` may be sent and must be the path's. `true` makes the state `live`
+  and enables every trigger, together, asking the plan limit first when a
+  trigger would be enabled (402 `exceeds_limit`); `false` makes it `draft` and
+  disables them. Sending the value the workflow already has changes nothing
+  and records nothing. A missing `enabled`, or one that isn't a boolean, is
+  422 at `#/data/attributes/enabled`.
 
   New in `2026-12-01`; answers the workflow, with its triggers, jobs and
   edges.
 
   ## Examples
 
-      POST /api/projects/a1b2c3d4-.../workflows/e5f6a7b8-.../enable
+      PUT /api/projects/a1b2c3d4-.../workflows/e5f6a7b8-.../enabled
   """
-  @spec enable(Plug.Conn.t(), map()) :: Plug.Conn.t() | {:error, term()}
-  def enable(conn, _params), do: transition(conn, :live)
-
-  @doc """
-  Turns a workflow off, as the workflow list's toggle does: its state becomes
-  `draft` and its triggers are disabled, together. A draft with every trigger
-  disabled is answered as it is.
-
-  New in `2026-12-01`; answers the workflow, with its triggers, jobs and
-  edges.
-
-  ## Examples
-
-      POST /api/projects/a1b2c3d4-.../workflows/e5f6a7b8-.../disable
-  """
-  @spec disable(Plug.Conn.t(), map()) :: Plug.Conn.t() | {:error, term()}
-  def disable(conn, _params), do: transition(conn, :draft)
-
-  defp transition(conn, state) do
+  @spec put_enabled(Plug.Conn.t(), map()) :: Plug.Conn.t() | {:error, term()}
+  def put_enabled(conn, _params) do
     with {:ok, workflow} <-
            Target.in_project(
              conn.assigns.scope,
@@ -519,14 +509,40 @@ defmodule LightningWeb.API.WorkflowsController do
              Request.param(conn, "id"),
              &Workflows.get_workflow_for_project(&1, &2, include: @whole)
            ),
+         {:ok, body} <-
+           Request.document(conn, "workflows",
+             id: workflow.id,
+             attributes: [:enabled]
+           ),
+         {:ok, enabled} <- read_enabled(body),
          {:ok, workflow} <-
            Workflows.transition_state(
              workflow,
-             state,
+             if(enabled, do: :live, else: :draft),
              conn.assigns.current_resource
            ) do
       render(conn, "show.json", workflow: workflow, include: @whole)
     end
+  end
+
+  # Strictly a JSON boolean: Ecto's `:boolean` cast would also take "true"
+  # and "0".
+  defp read_enabled(%Request.Body{attributes: attributes} = body) do
+    path = body.attributes_under ++ [:enabled]
+
+    {enabled, entries} =
+      case Map.get(attributes, "enabled") do
+        value when is_boolean(value) ->
+          {value, []}
+
+        nil ->
+          {nil, [Errors.entry(path, {"can't be blank", code: :required})]}
+
+        _other ->
+          {nil, [Errors.entry(path, {"is invalid", code: :type})]}
+      end
+
+    with :ok <- Errors.refuse(body.entries ++ entries), do: {:ok, enabled}
   end
 
   @doc """

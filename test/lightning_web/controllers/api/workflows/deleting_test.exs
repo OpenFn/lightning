@@ -4,6 +4,7 @@ defmodule LightningWeb.API.Workflows.DeletingTest do
   import Ecto.Query
   import LightningWeb.API.ProblemHelpers
   import Lightning.Factories
+  import LightningWeb.ApiWorkflowsHelpers, only: [put_enabled: 4]
 
   alias Lightning.Auditing.Audit
   alias Lightning.Workflows.Presence
@@ -56,8 +57,7 @@ defmodule LightningWeb.API.Workflows.DeletingTest do
       for response <- [
             get(conn, path),
             delete(conn, path),
-            post(conn, path <> "/enable"),
-            post(conn, path <> "/disable"),
+            put_enabled(conn, project.id, workflow.id, true),
             conn
             |> put_req_header("content-type", "application/json")
             |> patch(path, Jason.encode!(%{name: "back"}))

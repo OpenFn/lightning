@@ -4,6 +4,7 @@ defmodule LightningWeb.API.Workflows.TogglingTest do
   import Ecto.Query
   import LightningWeb.API.ProblemHelpers
   import Lightning.Factories
+  import LightningWeb.ApiWorkflowsHelpers, only: [put_enabled: 4]
 
   alias Lightning.Auditing.Audit
   alias Lightning.Extensions.Message
@@ -31,7 +32,7 @@ defmodule LightningWeb.API.Workflows.TogglingTest do
   end
 
   # What the workflow list gives for the workflow, with its triggers, jobs and
-  # edges: the record enable and disable answer with.
+  # edges: the record a PUT of `enabled` answers with.
   defp as_listed(conn, workflow) do
     body =
       conn
@@ -61,14 +62,14 @@ defmodule LightningWeb.API.Workflows.TogglingTest do
           select: a.event
       )
 
-  describe "turning a workflow on" do
+  describe "turning a workflow on: enabled true" do
     test "makes it live with every trigger enabled, records a release and an audit event, and answers the workflow as the list gives it",
          %{conn: conn, project: project, user: user} do
       workflow = workflow_with_trigger(project, :draft, false)
 
       body =
         conn
-        |> post(~p"/api/projects/#{project}/workflows/#{workflow}/enable")
+        |> put_enabled(project.id, workflow.id, true)
         |> json_response(200)
 
       assert %{state: :live, triggers: [%{enabled: true}]} = stored(workflow)
@@ -88,7 +89,7 @@ defmodule LightningWeb.API.Workflows.TogglingTest do
 
       body =
         conn
-        |> post(~p"/api/projects/#{project}/workflows/#{workflow}/enable")
+        |> put_enabled(project.id, workflow.id, true)
         |> json_response(200)
 
       assert stored(workflow) == before
@@ -114,7 +115,7 @@ defmodule LightningWeb.API.Workflows.TogglingTest do
         )
 
         conn
-        |> post(~p"/api/projects/#{project}/workflows/#{workflow}/enable")
+        |> put_enabled(project.id, workflow.id, true)
         |> assert_problem(402, :exceeds_limit, [])
 
         assert stored(workflow) == before
@@ -127,21 +128,21 @@ defmodule LightningWeb.API.Workflows.TogglingTest do
       Presence.track_user_presence(insert(:user), workflow, self())
 
       conn
-      |> post(~p"/api/projects/#{project}/workflows/#{workflow}/enable")
+      |> put_enabled(project.id, workflow.id, true)
       |> json_response(200)
 
       assert %{state: :live, triggers: [%{enabled: true}]} = stored(workflow)
     end
   end
 
-  describe "turning a workflow off" do
+  describe "turning a workflow off: enabled false" do
     test "makes it a draft with every trigger disabled, records an audit event, and answers the workflow as the list gives it",
          %{conn: conn, project: project} do
       workflow = workflow_with_trigger(project, :live, true)
 
       body =
         conn
-        |> post(~p"/api/projects/#{project}/workflows/#{workflow}/disable")
+        |> put_enabled(project.id, workflow.id, false)
         |> json_response(200)
 
       assert %{state: :draft, triggers: [%{enabled: false}]} = stored(workflow)
@@ -157,12 +158,111 @@ defmodule LightningWeb.API.Workflows.TogglingTest do
 
       body =
         conn
-        |> post(~p"/api/projects/#{project}/workflows/#{workflow}/disable")
+        |> put_enabled(project.id, workflow.id, false)
         |> json_response(200)
 
       assert stored(workflow) == before
       assert body == as_listed(conn, workflow)
       assert audit_events(workflow) == []
+    end
+  end
+
+  describe "the body" do
+    test "takes data.id when it is the workflow's",
+         %{conn: conn, project: project} do
+      workflow = workflow_with_trigger(project, :draft, false)
+
+      conn
+      |> put_req_header("content-type", "application/json")
+      |> put(
+        ~p"/api/projects/#{project}/workflows/#{workflow}/enabled",
+        Jason.encode!(%{
+          data: %{
+            type: "workflows",
+            id: workflow.id,
+            attributes: %{enabled: true}
+          }
+        })
+      )
+      |> json_response(200)
+
+      assert %{state: :live, triggers: [%{enabled: true}]} = stored(workflow)
+    end
+
+    test "a missing or non-boolean enabled is 422 at #/data/attributes/enabled, and changes nothing",
+         %{conn: conn, project: project} do
+      workflow = workflow_with_trigger(project, :draft, false)
+      before = stored(workflow)
+      pointer = "#/data/attributes/enabled"
+
+      for {enabled, entry} <- [
+            {:none,
+             %{
+               "pointer" => pointer,
+               "code" => "required",
+               "detail" => "can't be blank"
+             }},
+            {nil,
+             %{
+               "pointer" => pointer,
+               "code" => "required",
+               "detail" => "can't be blank"
+             }},
+            {"true",
+             %{"pointer" => pointer, "code" => "type", "detail" => "is invalid"}},
+            {1,
+             %{"pointer" => pointer, "code" => "type", "detail" => "is invalid"}},
+            {%{},
+             %{"pointer" => pointer, "code" => "type", "detail" => "is invalid"}}
+          ] do
+        conn
+        |> put_enabled(project.id, workflow.id, enabled)
+        |> assert_problem(422, :invalid, [entry])
+      end
+
+      assert stored(workflow) == before
+    end
+
+    test "refuses the document's other errors with enabled's, in one 422",
+         %{conn: conn, project: project} do
+      workflow = workflow_with_trigger(project, :draft, false)
+
+      conn
+      |> put_req_header("content-type", "application/json")
+      |> put(
+        ~p"/api/projects/#{project}/workflows/#{workflow}/enabled",
+        Jason.encode!(%{
+          data: %{
+            type: "projects",
+            id: Ecto.UUID.generate(),
+            attributes: %{enabled: "yes", state: "live"}
+          }
+        })
+      )
+      |> assert_problem(422, :invalid, [
+        %{
+          "pointer" => "#/data/attributes/state",
+          "code" => "unknown_key",
+          "detail" => "is not accepted"
+        },
+        %{
+          "pointer" => "#/data/type",
+          "code" => "not_allowed",
+          "detail" => ~s(must be "workflows")
+        },
+        %{
+          "pointer" => "#/data/id",
+          "code" => "mismatch",
+          "detail" => "does not match the id in the path"
+        },
+        %{
+          "pointer" => "#/data/attributes/enabled",
+          "code" => "type",
+          "detail" => "is invalid"
+        }
+      ])
+
+      assert %{state: :draft} = stored(workflow)
     end
   end
 
@@ -173,7 +273,7 @@ defmodule LightningWeb.API.Workflows.TogglingTest do
       Lightning.RaceHelpers.bump_workflow_lock_mid_save(workflow.id)
 
       conn
-      |> post(~p"/api/projects/#{project}/workflows/#{workflow}/enable")
+      |> put_enabled(project.id, workflow.id, true)
       |> assert_problem(409, :concurrent_edit, [])
 
       assert %Workflow{

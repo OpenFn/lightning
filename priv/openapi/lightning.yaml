@@ -768,30 +768,45 @@ paths:
         default:
           $ref: '#/components/responses/Unexpected'
 
-  /api/projects/{project_id}/workflows/{id}/enable:
-    post:
+  /api/projects/{project_id}/workflows/{id}/enabled:
+    put:
       tags: [workflows]
-      operationId: enableProjectWorkflow
+      operationId: putProjectWorkflowEnabled
       security:
         - personalAccessToken: []
         - serviceAccount: ['projects:write']
         - session: []
-      summary: Turn a workflow on
+      summary: Turn a workflow on or off
       x-added-in: '2026-12-01'
       description: >
         New in 2026-12-01. An earlier version answers 404 not_found.
 
-        Turns the workflow on as the workflow list's toggle does: its state
-        becomes live and every trigger is enabled, together. When a trigger
-        would be enabled, the plan's limit is asked first. A workflow already
-        live with every trigger enabled is answered as it is, and nothing is
-        recorded. Takes no body. To editors, admins and owners of the project, support staff it
-        allows support access and has no other role for, and the service
-        account.
+        Turns the workflow on or off as the workflow list's toggle does. With
+        enabled true its state becomes live and every trigger is enabled,
+        together; when a trigger would be enabled, the plan's limit is asked
+        first. With enabled false its state becomes draft and every trigger is
+        disabled. Sending the value the workflow already has changes nothing
+        and records nothing. A workflow open in the editor is changed too, and
+        the editor is told. The body is read once the caller and the workflow
+        are known, so a caller who may not change the workflow gets 403, and
+        a missing workflow 404, whatever the body. To editors, admins and
+        owners of the project, support staff it allows support access and has
+        no other role for, and the service account.
       parameters:
         - $ref: '#/components/parameters/ApiVersion'
         - $ref: '#/components/parameters/ProjectIdInPath'
         - $ref: '#/components/parameters/IdInPath'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PutWorkflowEnabledDocument'
+            example:
+              data:
+                type: workflows
+                attributes:
+                  enabled: true
       responses:
         '200':
           description: The workflow, with its triggers, jobs and edges.
@@ -813,51 +828,23 @@ paths:
           $ref: '#/components/responses/NotAcceptable'
         '409':
           $ref: '#/components/responses/WorkflowStateConflict'
-        default:
-          $ref: '#/components/responses/Unexpected'
-
-  /api/projects/{project_id}/workflows/{id}/disable:
-    post:
-      tags: [workflows]
-      operationId: disableProjectWorkflow
-      security:
-        - personalAccessToken: []
-        - serviceAccount: ['projects:write']
-        - session: []
-      summary: Turn a workflow off
-      x-added-in: '2026-12-01'
-      description: >
-        New in 2026-12-01. An earlier version answers 404 not_found.
-
-        Turns the workflow off as the workflow list's toggle does: its state
-        becomes draft and every trigger is disabled, together. A draft with
-        every trigger disabled is answered as it is, and nothing is recorded.
-        Takes no body. To editors, admins and owners of the project, support staff it
-        allows support access and has no other role for, and the service
-        account.
-      parameters:
-        - $ref: '#/components/parameters/ApiVersion'
-        - $ref: '#/components/parameters/ProjectIdInPath'
-        - $ref: '#/components/parameters/IdInPath'
-      responses:
-        '200':
-          description: The workflow, with its triggers, jobs and edges.
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          description: >
+            invalid, with an entry for each thing wrong with the document:
+            required or type at #/data/attributes/enabled for an enabled that
+            is missing, null or not a JSON boolean ("true" included);
+            unknown_key for a key the route doesn't take; not_allowed at
+            #/data/type; mismatch at #/data/id for an id other than the
+            path's.
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/WorkflowDocument'
-        '400':
-          $ref: '#/components/responses/ProjectWorkflowWriteBadRequest'
-        '401':
-          $ref: '#/components/responses/Unauthenticated'
-        '403':
-          $ref: '#/components/responses/ProjectWorkflowWriteForbidden'
-        '404':
-          $ref: '#/components/responses/ProjectWorkflowNotFound'
-        '406':
-          $ref: '#/components/responses/NotAcceptable'
-        '409':
-          $ref: '#/components/responses/WorkflowStateConflict'
+                $ref: '#/components/schemas/Problem'
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
         default:
           $ref: '#/components/responses/Unexpected'
 
@@ -5409,6 +5396,34 @@ components:
                     a job of it, and they form no cycle.
                   items:
                     $ref: '#/components/schemas/NewEdge'
+
+    PutWorkflowEnabledDocument:
+      type: object
+      additionalProperties: false
+      required: [data]
+      properties:
+        data:
+          type: object
+          additionalProperties: false
+          required: [type, attributes]
+          properties:
+            type:
+              type: string
+              enum: [workflows]
+            id:
+              type: string
+              format: uuid
+              description: Must match the id in the path.
+            attributes:
+              type: object
+              additionalProperties: false
+              required: [enabled]
+              properties:
+                enabled:
+                  type: boolean
+                  description: >
+                    true to turn the workflow on, false to turn it off. A JSON
+                    boolean only: a string such as "true" is refused.
 
     NewTrigger:
       type: object
