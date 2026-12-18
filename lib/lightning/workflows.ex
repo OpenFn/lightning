@@ -19,6 +19,7 @@ defmodule Lightning.Workflows do
   alias Lightning.Workflows.Audit
   alias Lightning.Workflows.Edge
   alias Lightning.Workflows.Events
+  alias Lightning.Workflows.GraphRules
   alias Lightning.Workflows.Job
   alias Lightning.Workflows.Query
   alias Lightning.Workflows.Snapshot
@@ -831,6 +832,33 @@ defmodule Lightning.Workflows do
     |> Workflow.changeset(Map.put(attrs, "project_id", project_id))
     |> Ecto.Changeset.unique_constraint(:id, name: "workflows_pkey")
   end
+
+  @doc """
+  Checks `changeset` against `Lightning.Workflows.GraphRules`, then saves it
+  with `save_workflow/3`, as an API write does: a changeset that breaks a rule
+  is refused whole before the plan's limit on enabled triggers is asked, so a
+  refusal never mixes the two.
+
+  Returns `{:error, changeset}` for a changeset the rules or the save refuse,
+  the limiter's `{:error, reason, message}`, `save_workflow/3`'s other
+  refusals, or `{:ok, workflow}`.
+  """
+  @spec validate_and_save(Ecto.Changeset.t(Workflow.t()), struct()) ::
+          {:ok, Workflow.t()}
+          | {:error, Ecto.Changeset.t(Workflow.t())}
+          | {:error, atom()}
+          | Lightning.Extensions.UsageLimiting.error()
+  def validate_and_save(%Ecto.Changeset{data: %Workflow{}} = changeset, actor) do
+    changeset = GraphRules.validate(changeset)
+
+    with :ok <- refuse_invalid(changeset),
+         :ok <- WorkflowUsageLimiter.limit_workflow_activation(changeset) do
+      save_workflow(changeset, actor)
+    end
+  end
+
+  defp refuse_invalid(%Ecto.Changeset{valid?: true}), do: :ok
+  defp refuse_invalid(changeset), do: {:error, changeset}
 
   @doc """
   Returns a list of workflows for a project with optional filtering, sorting, and preloading.

@@ -15,7 +15,7 @@ defmodule LightningWeb.API.WorkflowsController do
   ## Validation Rules
 
   The rules in `Lightning.Workflows.GraphRules`: every job and trigger carries
-  an id, the edges form no cycle, one enabled edge leaves the one enabled
+  an id, one id names one record across the workflow, the edges form no cycle, one enabled edge leaves the one enabled
   trigger, and an update removes no trigger. On create at `2022-03-01`, the ids
   of jobs and triggers are the client's own and are replaced with new UUIDs;
   from `2026-12-01` they are stored as sent. From `2026-12-01` a body is
@@ -97,16 +97,13 @@ defmodule LightningWeb.API.WorkflowsController do
 
   alias Ecto.Changeset
   alias Lightning.Workflows
-  alias Lightning.Workflows.GraphRules
   alias Lightning.Workflows.Presence
-  alias Lightning.Workflows.Workflow
-  alias Lightning.Workflows.WorkflowUsageLimiter
   alias LightningWeb.API.Errors
   alias LightningWeb.API.FallbackController
   alias LightningWeb.API.Filters
   alias LightningWeb.API.Request
   alias LightningWeb.API.Target
-  alias LightningWeb.API.Version
+  alias LightningWeb.API.WorkflowRequests
   alias LightningWeb.API.WorkflowsJSON
 
   action_fallback FallbackController
@@ -187,7 +184,8 @@ defmodule LightningWeb.API.WorkflowsController do
   Creates a workflow in the path's project, with its jobs, triggers and edges,
   all in one transaction.
 
-  The body is read as the request's version reads it (`read_new_workflow/2`).
+  The body is read as the request's version reads it
+  (`LightningWeb.API.WorkflowRequests.new_workflow/2`).
   `2022-03-01` takes the workflow's fields flat, and replaces the ids of jobs
   and triggers, which edges name them by, with new UUIDs. From `2026-12-01` it
   is a resource document whose attributes carry the fields and the `triggers`,
@@ -228,9 +226,12 @@ defmodule LightningWeb.API.WorkflowsController do
              Request.param(conn, "project_id"),
              {:project_users, :create_workflow}
            ),
-         {:ok, new} <- read_new_workflow(conn, project),
+         {:ok, changeset, errors_at} <-
+           WorkflowRequests.new_workflow(conn, project),
          {:ok, workflow} <-
-           save(new.changeset, conn.assigns.current_resource, new.under) do
+           changeset
+           |> Workflows.validate_and_save(conn.assigns.current_resource)
+           |> answer(errors_at) do
       conn
       |> put_status(:created)
       |> put_resp_header(
@@ -238,100 +239,6 @@ defmodule LightningWeb.API.WorkflowsController do
         ~p"/api/projects/#{project}/workflows/#{workflow}"
       )
       |> render("show.json", workflow: workflow, include: @whole)
-    end
-  end
-
-  # The one place create's versions differ: how the body is read. Each version
-  # is a branch, newest first.
-  defp read_new_workflow(conn, project) do
-    cond do
-      Version.since?(conn, ~V[2026-12-01]) -> read_document(conn, project)
-      Version.since?(conn, ~V[2022-03-01]) -> read_flat(conn, project)
-    end
-  end
-
-  defp read_flat(conn, project) do
-    body = conn.body_params
-
-    with :ok <- Request.check_object(body) do
-      changeset =
-        %Workflow{}
-        |> Workflow.changeset(
-          body
-          |> remap_client_ids()
-          |> Map.put("project_id", project.id)
-        )
-        |> Request.validate_matches_path(body, :project_id, project.id)
-
-      {:ok, %{changeset: changeset, under: []}}
-    end
-  end
-
-  # The body is checked whole against the spec before the domain sees it, so
-  # a domain error never comes from a value the spec refuses. A workflow id
-  # in use is 409, before either.
-  defp read_document(conn, project) do
-    with {:ok, body} <-
-           Request.document(conn, "workflows",
-             client_id: true,
-             spec: "createProjectWorkflow"
-           ),
-         :ok <- refuse_taken(body.id),
-         :ok <- Errors.refuse(body.entries ++ duplicate_ids(body)) do
-      {:ok,
-       %{
-         changeset:
-           Workflows.change_new_workflow(project, body.id, body.attributes),
-         under: body.attributes_under
-       }}
-    end
-  end
-
-  # One id names one record across the document, which OpenAPI can't say.
-  # Each table's key alone would let a job take a trigger's id, and the
-  # workflow editor keys nodes and positions by id, so it couldn't draw it.
-  # The later use is a `duplicate` entry, worded as for two jobs with one id.
-  defp duplicate_ids(%Request.Body{id: id, attributes: attributes}) do
-    first = if id, do: %{id => [:data, :id]}, else: %{}
-
-    {entries, _seen} =
-      for key <- ["triggers", "jobs", "edges"],
-          items = attributes[key],
-          is_list(items),
-          {%{"id" => item_id}, index} when is_binary(item_id) <-
-            Enum.with_index(items),
-          reduce: {[], first} do
-        {entries, seen} ->
-          place = [:data, :attributes, key, index]
-
-          case seen do
-            %{^item_id => earlier} ->
-              {[duplicate(place, earlier) | entries], seen}
-
-            _first_use ->
-              {entries, Map.put(seen, item_id, place)}
-          end
-      end
-
-    Enum.reverse(entries)
-  end
-
-  defp duplicate(place, earlier),
-    do:
-      Errors.entry(
-        place ++ ["id"],
-        {"names the same id as %{earlier}",
-         code: :duplicate, earlier: Errors.pointer(earlier)}
-      )
-
-  # A workflow id in use anywhere, a deleted workflow's too, is never an
-  # update.
-  defp refuse_taken(nil), do: :ok
-
-  defp refuse_taken(id) do
-    case Workflows.get_project_id(id) do
-      {:ok, _project_id} -> {:error, :id_taken}
-      {:error, :not_found} -> :ok
     end
   end
 
@@ -393,8 +300,6 @@ defmodule LightningWeb.API.WorkflowsController do
   """
   @spec update(Plug.Conn.t(), map()) :: Plug.Conn.t() | {:error, term()}
   def update(conn, _params) do
-    body = conn.body_params
-
     with {:ok, workflow} <-
            Target.in_project(
              conn.assigns.scope,
@@ -406,17 +311,11 @@ defmodule LightningWeb.API.WorkflowsController do
              )
            ),
          :ok <- refuse_being_edited(workflow),
-         :ok <- Request.check_object(body),
+         {:ok, changeset, errors_at} <- WorkflowRequests.changes(conn, workflow),
          {:ok, workflow} <-
-           workflow
-           |> Workflows.change_workflow(body)
-           |> Request.validate_matches_path(
-             body,
-             :project_id,
-             workflow.project_id
-           )
-           |> Request.validate_matches_path(body, :id, workflow.id)
-           |> save(conn.assigns.current_resource) do
+           changeset
+           |> Workflows.validate_and_save(conn.assigns.current_resource)
+           |> answer(errors_at) do
       json(conn, %{workflow: WorkflowsJSON.workflow(workflow)})
     end
   end
@@ -451,27 +350,15 @@ defmodule LightningWeb.API.WorkflowsController do
              Request.param(conn, "id"),
              &Workflows.get_workflow_for_project(&1, &2, include: @whole)
            ),
-         {:ok, body} <-
-           Request.document(conn, "workflows",
-             id: workflow.id,
-             spec: "putProjectWorkflowEnabled"
-           ),
-         :ok <- Errors.refuse(body.entries),
+         {:ok, state} <- WorkflowRequests.state(conn, workflow),
          {:ok, workflow} <-
            Workflows.transition_state(
              workflow,
-             if(enabled?(body.attributes), do: :live, else: :draft),
+             state,
              conn.assigns.current_resource
            ) do
       render(conn, "show.json", workflow: workflow, include: @whole)
     end
-  end
-
-  # The spec takes a JSON boolean or its string, as Ecto's :boolean reads it.
-  defp enabled?(attributes) do
-    {%{}, %{enabled: :boolean}}
-    |> Changeset.cast(attributes, [:enabled])
-    |> Changeset.get_field(:enabled)
   end
 
   @doc """
@@ -506,75 +393,14 @@ defmodule LightningWeb.API.WorkflowsController do
       else: :ok
   end
 
-  # The body is checked whole before the plan limit, so a 422 never
-  # carries a limit and a 402 never carries a field error. `under` is where
-  # the changeset's fields sit in the body.
-  defp save(changeset, user, under \\ []) do
-    changeset = GraphRules.validate(changeset)
-
-    with :ok <- refuse_invalid(changeset, under),
-         :ok <- WorkflowUsageLimiter.limit_workflow_activation(changeset) do
-      case Workflows.save_workflow(changeset, user) do
-        {:error, %Changeset{} = changeset} ->
-          if Request.id_taken?(changeset),
-            do: {:error, :id_taken},
-            else: {:error, Errors.problem(changeset, %{}, under: under)}
-
-        saved_or_refused ->
-          saved_or_refused
-      end
-    end
+  # A changeset the context refused answers as Errors places it, except an
+  # insert that lost the race for its id, which another request created
+  # first: 409 id_taken. Any other result passes through to the fallback.
+  defp answer({:error, %Changeset{} = changeset}, errors_at) do
+    if Request.id_taken?(changeset),
+      do: {:error, :id_taken},
+      else: {:error, Errors.problem(changeset, %{}, errors_at)}
   end
 
-  defp refuse_invalid(%Changeset{valid?: true}, _under), do: :ok
-
-  defp refuse_invalid(changeset, under),
-    do: {:error, Errors.problem(changeset, %{}, under: under)}
-
-  # On create, jobs and triggers carry ids of the client's choosing, which the
-  # edges refer to. Each becomes a new UUID; an edge naming an id no job or
-  # trigger carries keeps it, so the changeset reports it where it was sent.
-  defp remap_client_ids(body) do
-    {body, ids} = remap_ids(body, "jobs", %{})
-    {body, ids} = remap_ids(body, "triggers", ids)
-
-    case body do
-      %{"edges" => edges} when is_list(edges) ->
-        Map.put(body, "edges", Enum.map(edges, &remap_edge(&1, ids)))
-
-      _no_edges ->
-        body
-    end
-  end
-
-  defp remap_ids(body, key, ids) do
-    case body do
-      %{^key => items} when is_list(items) ->
-        {items, ids} = Enum.map_reduce(items, ids, &remap_id/2)
-        {Map.put(body, key, items), ids}
-
-      _no_list ->
-        {body, ids}
-    end
-  end
-
-  defp remap_id(%{"id" => client_id} = item, ids) when not is_nil(client_id) do
-    id = Ecto.UUID.generate()
-    {Map.put(item, "id", id), Map.put(ids, client_id, id)}
-  end
-
-  defp remap_id(item, ids), do: {item, ids}
-
-  defp remap_edge(%{} = edge, ids) do
-    Map.new(edge, fn
-      {key, value}
-      when key in ["source_job_id", "source_trigger_id", "target_job_id"] ->
-        {key, Map.get(ids, value, value)}
-
-      pair ->
-        pair
-    end)
-  end
-
-  defp remap_edge(edge, _ids), do: edge
+  defp answer(result, _errors_at), do: result
 end

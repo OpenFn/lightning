@@ -71,22 +71,48 @@ defmodule LightningWeb.API.Errors do
   wraps them: `under: [:data, :attributes]` places a `name` error at
   `#/data/attributes/name`.
 
+  `sent_at:` places a top-level field the request sent outside `under`, by its
+  changeset location: `sent_at: %{[:id] => [:data, :id]}` for a document's
+  `data.id`.
+
+  An error whose options carry `same_as:`, the changeset location of an
+  earlier item holding the same id (`Lightning.Workflows.GraphRules`), names
+  that item's pointer in its detail.
+
   Raises `ArgumentError` for an error with no code, and for an error on a
   child the request didn't send, since neither can be placed in the request.
   """
   @spec from_changeset(Changeset.t(), %{atom() => atom()},
           path: [atom()],
-          under: [segment()]
+          under: [segment()],
+          sent_at: %{[segment()] => [segment()]}
         ) :: [entry()]
   def from_changeset(%Changeset{} = changeset, renames \\ %{}, opts \\ []) do
     path_keys = Keyword.get(opts, :path, [])
     under = Keyword.get(opts, :under, [])
+    sent_at = Keyword.get(opts, :sent_at, %{})
+
+    place = fn location ->
+      Map.get_lazy(sent_at, location, fn ->
+        request_location(location, path_keys, under)
+      end)
+    end
 
     changeset
     |> walk([], renames, nil)
     |> Enum.map(fn {location, error} ->
-      entry(request_location(location, path_keys, under), error)
+      entry(place.(location), same_as(error, place))
     end)
+  end
+
+  defp same_as({message, opts}, place) do
+    case Keyword.pop(opts, :same_as) do
+      {nil, opts} ->
+        {message, opts}
+
+      {location, opts} ->
+        {message, Keyword.put(opts, :earlier, pointer(place.(location)))}
+    end
   end
 
   @doc """
@@ -388,7 +414,8 @@ defmodule LightningWeb.API.Errors do
        )
        when earlier != nil do
     if field in schema.__schema__(:primary_key),
-      do: {"names the same id as " <> pointer(earlier), [code: :duplicate]},
+      do:
+        {"names the same id as %{earlier}", [code: :duplicate, same_as: earlier]},
       else: error
   end
 

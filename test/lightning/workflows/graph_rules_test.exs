@@ -341,4 +341,73 @@ defmodule Lightning.Workflows.GraphRulesTest do
               [id: {"can't be blank", [validation: :required]}]}
            ]
   end
+
+  describe "one id per record" do
+    defp duplicate(same_as),
+      do: [
+        id:
+          {"names the same id as %{earlier}",
+           [
+             code: :duplicate,
+             same_as: same_as,
+             earlier: Enum.join(same_as, "/")
+           ]}
+      ]
+
+    test "a job under a trigger's id, or an edge under a job's, is a duplicate at the later one, naming the earlier",
+         %{project: project} do
+      [t, a] = ids(2)
+
+      job_as_trigger =
+        new_workflow(project, %{
+          "triggers" => [trigger(t)],
+          "jobs" => [job(t)],
+          "edges" => [edge({:trigger, t}, t)]
+        })
+
+      assert item_errors(job_as_trigger, :jobs) == [
+               {job(t), duplicate([:triggers, 0])}
+             ]
+
+      edge_as_job =
+        new_workflow(project, %{
+          "triggers" => [trigger(t)],
+          "jobs" => [job(a)],
+          "edges" => [Map.put(edge({:trigger, t}, a), "id", a)]
+        })
+
+      assert [{_edge, errors}] = item_errors(edge_as_job, :edges)
+      assert errors == duplicate([:jobs, 0])
+    end
+
+    test "the workflow's own id counts as the first use", %{project: project} do
+      [w, t] = ids(2)
+
+      changeset =
+        Workflow.changeset(%Workflow{id: w}, %{
+          "name" => "graph rules",
+          "project_id" => project.id,
+          "triggers" => [trigger(t)],
+          "jobs" => [job(w)],
+          "edges" => [edge({:trigger, t}, w)]
+        })
+
+      assert item_errors(changeset, :jobs) == [{job(w), duplicate([:id])}]
+    end
+
+    test "two jobs with one id are left to Ecto's own check, so the later has one error",
+         %{project: project} do
+      [t, a] = ids(2)
+
+      changeset =
+        new_workflow(project, %{
+          "triggers" => [trigger(t)],
+          "jobs" => [job(a), %{job(a) | "name" => "again"}],
+          "edges" => [edge({:trigger, t}, a)]
+        })
+
+      assert [{_job, [id: {_message, opts}]}] = item_errors(changeset, :jobs)
+      refute opts[:code] == :duplicate
+    end
+  end
 end
