@@ -281,6 +281,11 @@ export interface AIAssistantState {
    * not. Session-scoped: a reload has none, and undo then always confirms.
    */
   appliedCanvasYaml: string | null;
+  /**
+   * The selected run the user detached from their messages. Kept here rather
+   * than in the panel so it survives the panel closing.
+   */
+  detachedRunId: string | null;
 
   sessionList: SessionSummary[];
   sessionListLoading: boolean;
@@ -315,6 +320,7 @@ export interface AIAssistantStore {
   clearSession: () => void;
   loadSession: (sessionId: string) => void;
   updateContext: (context: Partial<JobCodeContext>) => void;
+  setDetachedRunId: (runId: string | null) => void;
 
   loadSessionList: (options?: {
     offset?: number;

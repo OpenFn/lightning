@@ -21,6 +21,7 @@ import {
   useAIIsSending,
   useAIJobCodeContext,
   useAIWorkflowTemplateContext,
+  useClearDetachedRunOnChange,
 } from '../../../js/collaborative-editor/hooks/useAIAssistant';
 import { StoreContext } from '../../../js/collaborative-editor/contexts/StoreProvider';
 import { createAIAssistantStore } from '../../../js/collaborative-editor/stores/createAIAssistantStore';
@@ -466,6 +467,33 @@ describe('useAIAssistant Hooks', () => {
         expect(connectionResult.current).toBe('connected');
         expect(messagesResult.current.length).toBe(1);
       });
+    });
+  });
+
+  describe('useClearDetachedRunOnChange', () => {
+    it('keeps the detach while the same run stays selected', () => {
+      const { rerender } = renderHook(
+        ({ runId }) => useClearDetachedRunOnChange(runId),
+        { wrapper, initialProps: { runId: 'run-a' as string | null } }
+      );
+
+      mockStore.setDetachedRunId('run-a');
+      rerender({ runId: 'run-a' });
+
+      expect(mockStore.getSnapshot().detachedRunId).toBe('run-a');
+    });
+
+    it('attaches a detached run again after another run was selected', () => {
+      const { rerender } = renderHook(
+        ({ runId }) => useClearDetachedRunOnChange(runId),
+        { wrapper, initialProps: { runId: 'run-a' as string | null } }
+      );
+
+      mockStore.setDetachedRunId('run-a');
+      rerender({ runId: 'run-b' });
+      rerender({ runId: 'run-a' });
+
+      expect(mockStore.getSnapshot().detachedRunId).toBeNull();
     });
   });
 });

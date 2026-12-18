@@ -5,7 +5,7 @@
  * Follows the same pattern as other store hooks (useUI, useWorkflow, etc.)
  */
 
-import { useSyncExternalStore, useContext } from 'react';
+import { useSyncExternalStore, useContext, useEffect } from 'react';
 
 import { StoreContext } from '../contexts/StoreProvider';
 import type { AIAssistantStoreInstance } from '../stores/createAIAssistantStore';
@@ -32,6 +32,7 @@ export const useAICommands = () => {
     setMessageSending: store.setMessageSending,
     retryMessage: store.retryMessage,
     clearSession: store.clearSession,
+    setDetachedRunId: store.setDetachedRunId,
   };
 };
 
@@ -252,31 +253,6 @@ export const useAISessionListPagination = () => {
 };
 
 /**
- * Get computed storage key for persisting chat input drafts.
- * Returns a unique key based on session type and context (job_id, workflow_id, or project_id).
- */
-export const useAIStorageKey = (): string | undefined => {
-  const store = useAIStore();
-  return useSyncExternalStore(
-    store.subscribe,
-    store.withSelector(state => {
-      if (state.sessionType === 'job_code' && state.jobCodeContext?.job_id) {
-        return `ai-job-${state.jobCodeContext.job_id}`;
-      }
-      if (state.sessionType === 'workflow_template') {
-        if (state.workflowTemplateContext?.workflow_id) {
-          return `ai-workflow-${state.workflowTemplateContext.workflow_id}`;
-        }
-        if (state.workflowTemplateContext?.project_id) {
-          return `ai-project-${state.workflowTemplateContext.project_id}`;
-        }
-      }
-      return undefined;
-    })
-  );
-};
-
-/**
  * Check if session context (job or workflow) is set
  */
 export const useAIHasSessionContext = () => {
@@ -298,6 +274,29 @@ export const useAIHasCompletedSessionLoad = () => {
     store.subscribe,
     store.withSelector(state => state.sessionListPagination !== null)
   );
+};
+
+/**
+ * Get the selected run the user detached from their messages
+ */
+export const useAIDetachedRunId = () => {
+  const store = useAIStore();
+  return useSyncExternalStore(
+    store.subscribe,
+    store.withSelector(state => state.detachedRunId)
+  );
+};
+
+/**
+ * Forget the detach whenever another run is selected. It also clears on mount,
+ * so call it from something that stays mounted while the panel is closed, or
+ * every reopen would undo the detach.
+ */
+export const useClearDetachedRunOnChange = (selectedRunId: string | null) => {
+  const store = useAIStore();
+  useEffect(() => {
+    store.setDetachedRunId(null);
+  }, [store, selectedRunId]);
 };
 
 /**

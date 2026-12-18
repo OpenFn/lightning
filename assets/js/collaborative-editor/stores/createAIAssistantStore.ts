@@ -104,6 +104,7 @@ export const createAIAssistantStore = (): AIAssistantStore => {
       snapshotsByMessageId: {},
       streamingApply: null,
       appliedCanvasYaml: null,
+      detachedRunId: null,
       sessionList: [],
       sessionListLoading: false,
       sessionListPagination: null,
@@ -775,6 +776,13 @@ export const createAIAssistantStore = (): AIAssistantStore => {
     notify('_setAppliedCanvasYaml');
   };
 
+  const setDetachedRunId = (runId: string | null) => {
+    state = produce(state, draft => {
+      draft.detachedRunId = runId;
+    });
+    notify('setDetachedRunId');
+  };
+
   /**
    * Connect to workflow channel to listen for AI session creation events.
    * When another user creates an AI session, we receive the event and update
@@ -834,6 +842,7 @@ export const createAIAssistantStore = (): AIAssistantStore => {
     loadSession,
     loadSessionList,
     updateContext,
+    setDetachedRunId,
 
     // Internal updates (prefixed with _)
     _setConnectionState,
