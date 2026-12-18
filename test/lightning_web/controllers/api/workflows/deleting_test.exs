@@ -3,6 +3,7 @@ defmodule LightningWeb.API.Workflows.DeletingTest do
 
   import Ecto.Query
   import LightningWeb.API.ProblemHelpers
+  import LightningWeb.API.SpecHelpers
   import Lightning.Factories
   import LightningWeb.ApiWorkflowsHelpers, only: [put_enabled: 4]
 
@@ -23,6 +24,7 @@ defmodule LightningWeb.API.Workflows.DeletingTest do
       workflow = insert(:simple_workflow, name: "doomed", project: project)
 
       conn = delete(conn, ~p"/api/projects/#{project}/workflows/#{workflow}")
+      assert_spec_response(conn, 204)
 
       assert response(conn, 204) == ""
 
@@ -63,6 +65,7 @@ defmodule LightningWeb.API.Workflows.DeletingTest do
             |> patch(path, Jason.encode!(%{name: "back"}))
           ] do
         assert_problem(response, 404, :not_found, [])
+        assert_spec_response(response, 404)
       end
     end
 

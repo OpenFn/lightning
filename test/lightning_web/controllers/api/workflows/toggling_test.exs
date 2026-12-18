@@ -4,6 +4,7 @@ defmodule LightningWeb.API.Workflows.TogglingTest do
   import Ecto.Query
   import LightningWeb.API.ProblemHelpers
   import Lightning.Factories
+  import LightningWeb.API.SpecHelpers
   import LightningWeb.ApiWorkflowsHelpers, only: [put_enabled: 4]
 
   alias Lightning.Auditing.Audit
@@ -47,6 +48,13 @@ defmodule LightningWeb.API.Workflows.TogglingTest do
     }
   end
 
+  # Every answer is held to the spec, success and refusal alike.
+  defp toggle(conn, project, workflow, enabled) do
+    conn = put_enabled(conn, project.id, workflow.id, enabled)
+    assert_spec_response(conn, conn.status)
+    conn
+  end
+
   defp stored(workflow),
     do: Repo.preload(Repo.reload!(workflow), :triggers, force: true)
 
@@ -69,7 +77,7 @@ defmodule LightningWeb.API.Workflows.TogglingTest do
 
       body =
         conn
-        |> put_enabled(project.id, workflow.id, true)
+        |> toggle(project, workflow, true)
         |> json_response(200)
 
       assert %{state: :live, triggers: [%{enabled: true}]} = stored(workflow)
@@ -89,7 +97,7 @@ defmodule LightningWeb.API.Workflows.TogglingTest do
 
       body =
         conn
-        |> put_enabled(project.id, workflow.id, true)
+        |> toggle(project, workflow, true)
         |> json_response(200)
 
       assert stored(workflow) == before
@@ -115,7 +123,7 @@ defmodule LightningWeb.API.Workflows.TogglingTest do
         )
 
         conn
-        |> put_enabled(project.id, workflow.id, true)
+        |> toggle(project, workflow, true)
         |> assert_problem(402, :exceeds_limit, [])
 
         assert stored(workflow) == before
@@ -128,7 +136,7 @@ defmodule LightningWeb.API.Workflows.TogglingTest do
       Presence.track_user_presence(insert(:user), workflow, self())
 
       conn
-      |> put_enabled(project.id, workflow.id, true)
+      |> toggle(project, workflow, true)
       |> json_response(200)
 
       assert %{state: :live, triggers: [%{enabled: true}]} = stored(workflow)
@@ -142,7 +150,7 @@ defmodule LightningWeb.API.Workflows.TogglingTest do
 
       body =
         conn
-        |> put_enabled(project.id, workflow.id, false)
+        |> toggle(project, workflow, false)
         |> json_response(200)
 
       assert %{state: :draft, triggers: [%{enabled: false}]} = stored(workflow)
@@ -158,7 +166,7 @@ defmodule LightningWeb.API.Workflows.TogglingTest do
 
       body =
         conn
-        |> put_enabled(project.id, workflow.id, false)
+        |> toggle(project, workflow, false)
         |> json_response(200)
 
       assert stored(workflow) == before
@@ -216,7 +224,7 @@ defmodule LightningWeb.API.Workflows.TogglingTest do
              %{"pointer" => pointer, "code" => "type", "detail" => "is invalid"}}
           ] do
         conn
-        |> put_enabled(project.id, workflow.id, enabled)
+        |> toggle(project, workflow, enabled)
         |> assert_problem(422, :invalid, [entry])
       end
 
@@ -273,7 +281,7 @@ defmodule LightningWeb.API.Workflows.TogglingTest do
       Lightning.RaceHelpers.bump_workflow_lock_mid_save(workflow.id)
 
       conn
-      |> put_enabled(project.id, workflow.id, true)
+      |> toggle(project, workflow, true)
       |> assert_problem(409, :concurrent_edit, [])
 
       assert %Workflow{

@@ -3,6 +3,7 @@ defmodule LightningWeb.API.Workflows.CreatingDocumentsTest do
 
   import Ecto.Query
   import LightningWeb.API.ProblemHelpers
+  import LightningWeb.API.SpecHelpers
   import LightningWeb.ApiWorkflowsHelpers
   import Lightning.Factories
 
@@ -26,8 +27,14 @@ defmodule LightningWeb.API.Workflows.CreatingDocumentsTest do
     {:ok, conn: conn}
   end
 
-  defp create(conn, project, body),
-    do: post(conn, ~p"/api/projects/#{project}/workflows", Jason.encode!(body))
+  # Every answer is held to the spec, success and refusal alike.
+  defp create(conn, project, body) do
+    conn =
+      post(conn, ~p"/api/projects/#{project}/workflows", Jason.encode!(body))
+
+    assert_spec_response(conn, conn.status)
+    conn
+  end
 
   defp entry(pointer, code, detail),
     do: %{"pointer" => pointer, "code" => code, "detail" => detail}

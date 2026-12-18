@@ -3,7 +3,6 @@ defmodule LightningWeb.API.Workflows.CreatingTest do
 
   import LightningWeb.API.ProblemHelpers
   import Lightning.Factories
-  import LightningWeb.API.SpecHelpers
   import LightningWeb.ApiWorkflowsHelpers
 
   alias Lightning.Extensions.Message
@@ -436,53 +435,6 @@ defmodule LightningWeb.API.Workflows.CreatingTest do
           "detail" => "is part of a cycle"
         }
       ])
-    end
-  end
-
-  describe "creating at 2026-12-01" do
-    @describetag api_version: "2026-12-01"
-    setup [:assign_bearer_for_api, :create_project_for_current_user]
-
-    test "answers the flat workflow as saved, as at 2022-03-01",
-         %{conn: conn, project: project} do
-      body = graph_body(project.id, [{"t", "a"}, {"a", "b"}])
-
-      conn =
-        post(
-          conn,
-          ~p"/api/projects/#{project.id}/workflows",
-          Jason.encode!(body)
-        )
-
-      response = assert_spec_response(conn, 201)
-      id = response["workflow"]["id"]
-
-      assert Map.update!(response, "workflow", &sort_children/1) == %{
-               "workflow" =>
-                 id |> get_saved_workflow() |> encode_decode() |> sort_children()
-             }
-    end
-
-    test "refuses an invalid body with a problem the spec describes",
-         %{conn: conn, project: project} do
-      cyclic = graph_body(project.id, [{"t", "a"}, {"a", "b"}, {"b", "a"}])
-
-      conn =
-        post(
-          conn,
-          ~p"/api/projects/#{project.id}/workflows",
-          Jason.encode!(cyclic)
-        )
-
-      assert_problem(conn, 422, :invalid, [
-        %{
-          "pointer" => "#/edges/2/target_job_id",
-          "code" => "cycle",
-          "detail" => "is part of a cycle"
-        }
-      ])
-
-      assert_spec_response(conn, 422)
     end
   end
 end
