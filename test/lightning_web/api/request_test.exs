@@ -86,32 +86,6 @@ defmodule LightningWeb.API.RequestTest do
               ]}
   end
 
-  describe "validate_matches_path/4" do
-    defp matched(body, path_id) do
-      {%{}, %{project_id: :binary_id}}
-      |> Ecto.Changeset.change()
-      |> Request.validate_matches_path(body, :project_id, path_id)
-    end
-
-    test "adds a mismatch error on the field when the body names another id there" do
-      changeset = matched(%{"project_id" => Ecto.UUID.generate()}, @id)
-
-      assert changeset.errors == [
-               project_id: {"does not match the id in the path", code: :mismatch}
-             ]
-    end
-
-    test "leaves the changeset alone when the body names the path's id there, in any case, or names none" do
-      for body <- [
-            %{"project_id" => @id},
-            %{"project_id" => String.upcase(@id)},
-            %{}
-          ] do
-        assert matched(body, @id).errors == [], inspect(body)
-      end
-    end
-  end
-
   describe "id/1" do
     test "takes a UUID written out, in any case" do
       assert Request.id({{:path, "id"}, String.upcase(@id)}) == {:ok, @id}
@@ -176,14 +150,18 @@ defmodule LightningWeb.API.RequestTest do
 
     test "reads a document's attributes and meta" do
       assert Request.resource(@document, "projects", @at_most) ==
-               {:ok, %{attributes: %{"name" => "n"}, meta: %{"notify" => false}},
-                []}
+               {:ok,
+                %{
+                  id: nil,
+                  attributes: %{"name" => "n"},
+                  meta: %{"notify" => false}
+                }, []}
 
       assert Request.resource(
                %{"data" => %{"type" => "projects"}},
                "projects",
                attributes: [:name]
-             ) == {:ok, %{attributes: %{}, meta: %{}}, []}
+             ) == {:ok, %{id: nil, attributes: %{}, meta: %{}}, []}
     end
 
     test "answers 400 malformed for a body that is not a JSON object" do
@@ -251,6 +229,29 @@ defmodule LightningWeb.API.RequestTest do
                Request.resource(@document, "projects", attributes: [:name])
 
       assert entries == [unknown("#/meta"), unknown("#/data/id")]
+    end
+
+    test "reads a create's id of the client's choosing, left out or a UUID in lower case" do
+      client_id = Ecto.UUID.generate()
+
+      for {data, id, entries} <- [
+            {%{"type" => "workflows"}, nil, []},
+            {%{"type" => "workflows", "id" => client_id}, client_id, []},
+            # Lightning never rewrites the client's id, so an id it would
+            # lower is refused.
+            {%{"type" => "workflows", "id" => String.upcase(client_id)}, nil,
+             [entry("#/data/id", :format, "must be written in lower case")]},
+            {%{"type" => "workflows", "id" => "wf-1"}, nil,
+             [entry("#/data/id", :type, "is not a UUID")]},
+            {%{"type" => "workflows", "id" => 1}, nil,
+             [entry("#/data/id", :type, "is not a UUID")]}
+          ] do
+        assert Request.resource(%{"data" => data}, "workflows",
+                 client_id: true,
+                 attributes: []
+               ) == {:ok, %{id: id, attributes: %{}, meta: %{}}, entries},
+               inspect(data)
+      end
     end
 
     test "gives a mismatch at data/id for an id other than the path's" do

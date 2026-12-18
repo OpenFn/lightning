@@ -110,7 +110,7 @@ defmodule LightningWeb.API.Workflows.RefusalsTest do
           %{
             "pointer" => "#/id",
             "code" => "mismatch",
-            "detail" => "does not match the id in the path"
+            "detail" => "does not match the id of the workflow"
           },
           %{
             "pointer" => "#/triggers",

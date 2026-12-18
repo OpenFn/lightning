@@ -56,7 +56,7 @@ Tests for these files follow `.claude/rules/api-tests.md`. Policies and `Lightni
 - A controller with `action_fallback LightningWeb.API.FallbackController` leaves every status to it. Return the refusal from the `with`.
 - `FallbackController` has one clause per known result and no catch-all, so anything else raises as a 500. Don't add a catch-all, or a clause for `{:error, :unauthorized}`, because a refused permission is 403, never 401.
 - A context function never names a status. It returns a changeset, a bare atom such as `{:error, :concurrent_edit}`, a limiter refusal `{:error, reason, %Lightning.Extensions.Message{}}`, or a sign-in refused at the limit, `{:error, {:rate_limited, seconds}}`, which the fallback answers as 429 with `retry-after: seconds`.
-- A repeat `PUT` writes nothing and no audit entry. A create that fails on the id (`Request.id_taken?/1`) means another request created it first, so rerun the request from the lookup, which now finds the id. A body `id` must match the path (`Request.validate_matches_path/4`).
+- A repeat `PUT` writes nothing and no audit entry. A create that fails on the id (`Request.id_taken?/1`) means another request created it first, so rerun the request from the lookup, which now finds the id. A body `id` must match the path: a document's through `Request.document/3`'s `id:` option, and a flat body's through the context, which refuses a stated id or project that isn't the record's own (`Workflows.update_workflow/3`).
 - On `/collections` (`LightningWeb.CollectionsController`), a missing item answers 204 and a delete that finds nothing answers 200 with `deleted: 0`, never 404, because deployed adaptors treat any 404 as a missing collection and fail the job. Resolve a name with `Collections.resolve_collection/3`, which looks only among the projects the caller can see. A `project_id` narrows that search, so one outside it, or one that isn't a UUID, matches nothing and answers 404.
 
 ## Includes
@@ -79,15 +79,34 @@ Tests for these files follow `.claude/rules/api-tests.md`. Policies and `Lightni
   3. For an entry code set in `lib/lightning_web`, add it to the entry list.
   4. For a response code, add it with its status and fixed detail, add the row to `codes_test.exs`, then produce it with a `FallbackController` clause or `Problem.new`.
 
+## Request bodies
+
+- A write route's body is checked against its operation's `requestBody` in `priv/openapi/lightning.yaml`, the spec for `2026-12-01`: `Request.document(conn, type, spec: "operationId")`, which calls `LightningWeb.API.RequestSpec`. The spec is the request schema, so what a client may send is written once, where clients read it. `LightningWeb.API.WorkflowRequests.new_workflow/2` at `2026-12-01` and `state/2` are the examples to copy.
+- Validation only says yes or no. The domain's changesets read the body as sent; a create leaves a `null` out so their defaults apply, and an update passes it, since it may clear a value; OpenApiSpex's cast output is thrown away. It coerces as it checks, so `"true"` passes for a boolean and `"5"` for an integer, and Ecto's casts read them the same way. Where no changeset reads a value, convert it with one, as `WorkflowRequests.state/2` reads `enabled`.
+- Everything about the body's shape goes in the spec: closed objects (`additionalProperties: false`) at every depth, `required`, types, enums, `pattern`, lengths and bounds. On a create, every key that may be left out is `nullable: true`, since null reads as left out; on an update, a key is nullable only where null clears it. A UUID the client chooses carries the lower-case `pattern` with no `format: uuid`: OpenApiSpex skips the pattern when a format is set.
+- What OpenAPI can't say, and anything that needs the database, the graph or another record, is the domain's. One id per record across a workflow is a rule in `Lightning.Workflows.GraphRules`: a `duplicate` error naming the earlier item in `same_as:`, which `Errors.from_changeset/3` turns into its pointer.
+- Refuse `body.entries` before the context sees anything, so a domain error never comes from a value the spec refused. Then hand `body.attributes`, a plain map in the domain's terms, to the context function that writes (`Workflows.create_workflow/3`), which builds and checks its own changesets.
+- `RequestSpec` finds every unknown key and every missing required key itself, at every depth, because OpenApiSpex stops checking an object at the first of either. It casts a copy of the schema with neither, which reports each other error. Each OpenApiSpex reason maps to a code in `Codes`; an unmapped one raises. `request_spec_test.exs` fails when a validated body uses a keyword whose reason has no code, so a new keyword is a decision, not a 500.
+- The spec is read, and every `$ref` in a validated body inlined, at compile time: YAML that doesn't parse, or a `$ref` to nothing, fails the build. A misspelled keyword is ignored by OpenApiSpex, so `npx @redocly/cli lint` is what catches it.
+- To move a route: add its operation to `@operation_ids` in `RequestSpec`, pass `spec:` to `Request.document/3` (or, for a flat body, call `RequestSpec.validate/3` with `[]`, as `WorkflowRequests.changes/1` does at `2026-12-01`), and make its `requestBody` say everything above. Not moved yet, so still on `attributes:` or `Request.check/3`: `ProjectController` create and update, `MeController`, and the flat `2022-03-01` bodies, which the spec doesn't describe. A new route never takes `attributes:`.
+
+## Thin controllers
+
+- An action asks permission (`Target`), reads the request, calls the context once, and renders. Web never builds a domain changeset.
+- A reader module beside the controller checks the request against the spec and reads it by version into a plain map with string keys, in the domain's terms, as `LightningWeb.API.WorkflowRequests` does for workflows (`2022-03-01`'s client ids remapped included). It returns the map and the `Errors.problem/3` options that place the context's errors (`under:`, `sent_at:`).
+- The context takes the map, builds its own changesets with its rules, saves, and returns `{:ok, record}`, `{:error, changeset}` or the limiter's refusal: `Workflows.create_workflow/3` and `update_workflow/3`, which every version calls alike. The spec keeps what a version may not write out of its bodies, so the context needs no option for it: `2026-12-01` takes no trigger `enabled`, and turns a workflow on only through `PUT .../enabled` (`Workflows.transition_state/3`). A save that does enable a trigger, as `2022-03-01`'s may, asks the plan limit only once the changeset is valid, so a 422 still beats a 402; the workflow's `state` follows its triggers (`Workflow.sync_state/1`). A rule that compares the body with the record, such as a stated id or project that must be the record's own, is the context's too, so its error comes back beside the others.
+- The controller maps the result: a changeset through `Errors.problem/3` with the reader's options, and a create that lost the race for its id (`Request.id_taken?/1`) as 409 `id_taken`, as `WorkflowsController`'s `answer/2` does.
+
 ## A new endpoint
 
-- Six steps:
+- Seven steps:
   1. Choose the pipeline; for people and the service account, `person_or_service_account_api`.
   2. Give the action a token grant and a rule in a policy (see `policies.md`). A new resource API brings its own write grant, added to `Lightning.ServiceAccount.AccessToken`'s list; a write grant also covers reads of that resource, unless the resource has its own read grant, as users have `users:read`.
   3. Add `plug AuthorizeAction, {policy, action}` per action.
   4. Name the route's parent, the instance or a project. On `conn.assigns.scope`, use `Target.project/3` for a project, `Target.in_project/5` for a record in the path's project, `Target.in_project_of/5` for a top-level record whose project comes from the record, and `Target.record/4` for a top-level record with no project, such as a credential. Delete hand-written not-found branches. A lookup outside `Target` asks the policy before it answers `:not_found`.
   5. Leave every status to `FallbackController`.
-  6. Describe it in the OpenAPI spec, with its `security` (see Docs). `API.md` doesn't change.
+  6. A write checks its body against the spec (see Request bodies).
+  7. Describe it in the OpenAPI spec, with its `security` (see Docs). `API.md` doesn't change.
 
 ## Docs
 

@@ -3,7 +3,6 @@ defmodule LightningWeb.API.Workflows.CreatingTest do
 
   import LightningWeb.API.ProblemHelpers
   import Lightning.Factories
-  import LightningWeb.API.SpecHelpers
   import LightningWeb.ApiWorkflowsHelpers
 
   alias Lightning.Extensions.Message
@@ -278,6 +277,34 @@ defmodule LightningWeb.API.Workflows.CreatingTest do
       ])
     end
 
+    test "a list, or a trigger's webhook_response_config, that doesn't cast is a type entry where it was sent",
+         %{conn: conn, project: project} do
+      body = graph_body(project.id, [{"t", "a"}])
+      type = &%{"pointer" => &1, "code" => "type", "detail" => "is invalid"}
+
+      for {body, entries} <- [
+            # With no jobs to give new ids, the edge keeps the client's "a".
+            {%{body | "jobs" => "x"},
+             [
+               type.("#/jobs"),
+               %{
+                 "pointer" => "#/edges/0/target_job_id",
+                 "code" => "format",
+                 "detail" => "is not a valid UUID"
+               }
+             ]},
+            {update_in(body, ["triggers", Access.at(0)], fn trigger ->
+               Map.put(trigger, "webhook_response_config", %{
+                 "success_code" => "abc"
+               })
+             end), [type.("#/triggers/0/webhook_response_config/success_code")]}
+          ] do
+        conn
+        |> post(~p"/api/projects/#{project.id}/workflows/", Jason.encode!(body))
+        |> assert_problem(422, :invalid, entries)
+      end
+    end
+
     test "returns 402 when workflow limit has been reached", %{
       conn: conn,
       project: project
@@ -328,7 +355,7 @@ defmodule LightningWeb.API.Workflows.CreatingTest do
         %{
           "pointer" => "#/project_id",
           "code" => "mismatch",
-          "detail" => "does not match the id in the path"
+          "detail" => "does not match the id of the project"
         }
       ])
     end
@@ -436,53 +463,6 @@ defmodule LightningWeb.API.Workflows.CreatingTest do
           "detail" => "is part of a cycle"
         }
       ])
-    end
-  end
-
-  describe "creating at 2026-12-01" do
-    @describetag api_version: "2026-12-01"
-    setup [:assign_bearer_for_api, :create_project_for_current_user]
-
-    test "answers the flat workflow as saved, as at 2022-03-01",
-         %{conn: conn, project: project} do
-      body = graph_body(project.id, [{"t", "a"}, {"a", "b"}])
-
-      conn =
-        post(
-          conn,
-          ~p"/api/projects/#{project.id}/workflows",
-          Jason.encode!(body)
-        )
-
-      response = assert_spec_response(conn, 201)
-      id = response["workflow"]["id"]
-
-      assert Map.update!(response, "workflow", &sort_children/1) == %{
-               "workflow" =>
-                 id |> get_saved_workflow() |> encode_decode() |> sort_children()
-             }
-    end
-
-    test "refuses an invalid body with a problem the spec describes",
-         %{conn: conn, project: project} do
-      cyclic = graph_body(project.id, [{"t", "a"}, {"a", "b"}, {"b", "a"}])
-
-      conn =
-        post(
-          conn,
-          ~p"/api/projects/#{project.id}/workflows",
-          Jason.encode!(cyclic)
-        )
-
-      assert_problem(conn, 422, :invalid, [
-        %{
-          "pointer" => "#/edges/2/target_job_id",
-          "code" => "cycle",
-          "detail" => "is part of a cycle"
-        }
-      ])
-
-      assert_spec_response(conn, 422)
     end
   end
 end

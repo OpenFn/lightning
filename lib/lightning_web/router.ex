@@ -149,7 +149,9 @@ defmodule LightningWeb.Router do
       resources "/credentials", API.CredentialController, only: [:index]
 
       resources "/workflows", API.WorkflowsController,
-        only: [:index, :show, :create, :update]
+        only: [:index, :show, :create, :update, :delete]
+
+      put "/workflows/:id/enabled", API.WorkflowsController, :put_enabled
 
       resources "/jobs", API.JobController, only: [:index, :show]
       resources "/work_orders", API.WorkOrdersController, only: [:index, :show]

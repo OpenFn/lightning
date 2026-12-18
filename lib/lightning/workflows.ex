@@ -8,6 +8,7 @@ defmodule Lightning.Workflows do
     max_attempts: 1
 
   import Ecto.Query
+  import Ecto.Changeset
 
   alias Ecto.Multi
   alias Lightning.Scope
@@ -16,9 +17,11 @@ defmodule Lightning.Workflows do
   alias Lightning.Credentials.Scoping
   alias Lightning.Projects.Project
   alias Lightning.Repo
+  alias Lightning.Validators
   alias Lightning.Workflows.Audit
   alias Lightning.Workflows.Edge
   alias Lightning.Workflows.Events
+  alias Lightning.Workflows.GraphRules
   alias Lightning.Workflows.Job
   alias Lightning.Workflows.Query
   alias Lightning.Workflows.Snapshot
@@ -27,6 +30,7 @@ defmodule Lightning.Workflows do
   alias Lightning.Workflows.Workflow
   alias Lightning.Workflows.WorkflowRelease
   alias Lightning.Workflows.WorkflowReleases
+  alias Lightning.Workflows.WorkflowUsageLimiter
   alias Lightning.WorkflowVersions
   alias Lightning.WorkOrder
 
@@ -815,6 +819,81 @@ defmodule Lightning.Workflows do
   end
 
   @doc """
+  Creates a workflow in `project` from `attrs`, with string keys: its fields
+  and its `triggers`, `jobs` and `edges`, each under the id the caller gave it,
+  and `"id"` when the caller chose the workflow's own.
+
+  The changeset is checked against `Lightning.Workflows.GraphRules`, and a
+  `"project_id"` in `attrs` must be `project`'s: a workflow lands in the
+  project it's created in. Its `state` follows its triggers
+  (`Workflow.sync_state/1`), and a valid changeset that enables a trigger asks
+  the plan's limit before it's saved. An `"id"` another request takes first
+  fails the insert with a `unique` error on `:id`.
+
+  Returns `{:ok, workflow}`, `{:error, changeset}`, the limiter's
+  `{:error, reason, message}`, or `save_workflow/3`'s other refusals.
+  """
+  @spec create_workflow(Project.t(), map(), struct()) ::
+          write_result()
+  def create_workflow(%Project{id: project_id}, attrs, actor) do
+    %Workflow{project_id: project_id}
+    |> cast(attrs, [:id])
+    |> Workflow.changeset(attrs)
+    |> Validators.validate_unchanged(
+      :project_id,
+      "does not match the id of the project"
+    )
+    |> Workflow.sync_state()
+    |> GraphRules.validate()
+    |> save_within_limit(actor)
+  end
+
+  @doc """
+  Changes `workflow` by `attrs`, with string keys, as `create_workflow/3`
+  checks and saves a new one. A list of `triggers`, `jobs` or `edges` replaces
+  the stored one; a trigger may be changed or added, never left out. Enabling
+  a trigger asks the plan's limit; a trigger sent back as it is stored,
+  enabled or not, changes nothing. An `"id"` or `"project_id"` in `attrs` must
+  be the workflow's own: an update never moves a workflow, or gives it another
+  id.
+  """
+  @spec update_workflow(Workflow.t(), map(), struct()) ::
+          write_result()
+  def update_workflow(%Workflow{} = workflow, attrs, actor) do
+    workflow
+    |> change_workflow(attrs)
+    |> cast(attrs, [:id])
+    |> Validators.validate_unchanged(
+      :id,
+      "does not match the id of the workflow"
+    )
+    |> Validators.validate_unchanged(
+      :project_id,
+      "does not match the project id of the workflow"
+    )
+    |> Workflow.sync_state()
+    |> GraphRules.validate()
+    |> save_within_limit(actor)
+  end
+
+  @type write_result ::
+          {:ok, Workflow.t()}
+          | {:error, Ecto.Changeset.t(Workflow.t())}
+          | {:error, atom()}
+          | Lightning.Extensions.UsageLimiting.error()
+
+  # The limit is asked only of a valid changeset, so an invalid body is 422
+  # whatever the plan, as the API's order of checks has it.
+  defp save_within_limit(%Ecto.Changeset{valid?: false} = changeset, _actor),
+    do: {:error, changeset}
+
+  defp save_within_limit(changeset, actor) do
+    with :ok <- WorkflowUsageLimiter.limit_workflow_activation(changeset) do
+      save_workflow(changeset, actor)
+    end
+  end
+
+  @doc """
   Returns a list of workflows for a project with optional filtering, sorting, and preloading.
 
   ## Parameters
@@ -1066,14 +1145,16 @@ defmodule Lightning.Workflows do
   end
 
   @doc """
-  Returns an `%Ecto.Changeset{}` for changing the workflow request_deletion.
+  Marks a workflow deleted (a soft delete): renames it to free its name,
+  disables its triggers and clears their paths, and records an audit event, in
+  one transaction.
 
-  ## Examples
-
-      iex> change_request_deletion(workflow)
-      %Ecto.Changeset{data: %Workflow{}}
-
+  Answers `{:error, :concurrent_edit}` when the workflow changed since it was
+  read, by a save or another delete, and changes nothing.
   """
+  @spec mark_for_deletion(Workflow.t(), struct(), map()) ::
+          {:ok, %{workflow: Workflow.t()}}
+          | {:error, :concurrent_edit | Ecto.Changeset.t(Workflow.t())}
   def mark_for_deletion(workflow, actor, _attrs \\ %{}) do
     workflow_triggers_query =
       from(t in Lightning.Workflows.Trigger,
@@ -1083,7 +1164,11 @@ defmodule Lightning.Workflows do
     Multi.new()
     |> Multi.update(
       :workflow,
-      soft_delete_changeset(Ecto.Changeset.change(workflow))
+      workflow
+      |> Ecto.Changeset.change()
+      |> soft_delete_changeset()
+      |> Ecto.Changeset.optimistic_lock(:lock_version),
+      stale_error_field: :lock_version
     )
     |> Multi.insert(:audit, Audit.marked_for_deletion(workflow.id, actor))
     |> Multi.update_all(
@@ -1105,6 +1190,16 @@ defmodule Lightning.Workflows do
         Lightning.Projects.Events.workflow_deleted(preloaded)
       end
     end)
+    |> case do
+      {:ok, _changes} = ok ->
+        ok
+
+      {:error, :workflow, %{errors: [lock_version: {_, stale: true}]}, _} ->
+        {:error, :concurrent_edit}
+
+      {:error, _step, reason, _changes} ->
+        {:error, reason}
+    end
   end
 
   @doc """
@@ -1617,6 +1712,35 @@ defmodule Lightning.Workflows do
     |> Ecto.Changeset.put_change(:state, :live)
     |> save_workflow(actor, record_release: :go_live)
   end
+
+  @doc """
+  Turns a workflow on (`:live`) or off (`:draft`), as the workflow list's
+  toggle does: its `state` and its triggers' `enabled` change together.
+
+  Turning it on asks the usage limiter first when any trigger would be enabled
+  by it, and answers the limiter's refusal. Turning on a workflow that is
+  already live with every trigger enabled, or off one already a draft with
+  every trigger disabled, changes nothing and records no release.
+  """
+  @spec transition_state(Workflow.t(), :live | :draft, struct()) ::
+          {:ok, Workflow.t()}
+          | {:error, Ecto.Changeset.t(Workflow.t()) | :concurrent_edit}
+          | {:error, atom(), Lightning.Extensions.Message.t()}
+  def transition_state(%Workflow{} = workflow, :live, actor) do
+    workflow = Repo.preload(workflow, :triggers)
+    activating? = Enum.any?(workflow.triggers, &(!&1.enabled))
+
+    with :ok <-
+           WorkflowUsageLimiter.limit_workflow_activation(
+             activating?,
+             workflow.project_id
+           ) do
+      go_live(workflow, actor)
+    end
+  end
+
+  def transition_state(%Workflow{} = workflow, :draft, actor),
+    do: switch_to_draft(workflow, actor)
 
   @doc """
   Puts an earlier version's content back, without taking the workflow offline.

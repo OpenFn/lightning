@@ -311,7 +311,7 @@ defmodule LightningWeb.API.Workflows.PatchingTest do
         %{
           "pointer" => "#/project_id",
           "code" => "mismatch",
-          "detail" => "does not match the id in the path"
+          "detail" => "does not match the project id of the workflow"
         }
       ])
     end
@@ -383,6 +383,34 @@ defmodule LightningWeb.API.Workflows.PatchingTest do
         Jason.encode!(patch)
       )
       |> assert_problem(402, :exceeds_limit, [])
+    end
+
+    test "a trigger's webhook_response_config that doesn't cast is a type entry, not a plan limit",
+         %{conn: conn, project: project} do
+      workflow =
+        insert(:simple_workflow, project: project)
+        |> Repo.preload([:edges, :jobs, :triggers])
+
+      [trigger] = workflow.triggers
+
+      patch = %{
+        triggers: [
+          %{id: trigger.id, webhook_response_config: %{success_code: "abc"}}
+        ]
+      }
+
+      conn
+      |> patch(
+        ~p"/api/projects/#{project.id}/workflows/#{workflow.id}",
+        Jason.encode!(patch)
+      )
+      |> assert_problem(422, :invalid, [
+        %{
+          "pointer" => "#/triggers/0/webhook_response_config/success_code",
+          "code" => "type",
+          "detail" => "is invalid"
+        }
+      ])
     end
 
     test "an invalid update that enables a trigger over the workflow limit answers 422, not 402",
@@ -494,7 +522,43 @@ defmodule LightningWeb.API.Workflows.PatchingTest do
              }
     end
 
-    test "refuses a body that names another workflow with a problem the spec describes",
+    test "takes no trigger enabled and no state: a save never turns a workflow on",
+         %{conn: conn, project: project} do
+      workflow =
+        insert(:simple_workflow, project: project)
+        |> Repo.preload(:triggers)
+
+      [trigger] = workflow.triggers
+      before = get_saved_workflow(workflow)
+
+      conn =
+        patch(
+          conn,
+          ~p"/api/projects/#{project.id}/workflows/#{workflow.id}",
+          Jason.encode!(%{
+            state: "live",
+            triggers: [%{id: trigger.id, enabled: true}]
+          })
+        )
+
+      assert_problem(conn, 422, :invalid, [
+        %{
+          "pointer" => "#/state",
+          "code" => "unknown_key",
+          "detail" => "is not accepted"
+        },
+        %{
+          "pointer" => "#/triggers/0/enabled",
+          "code" => "unknown_key",
+          "detail" => "is not accepted"
+        }
+      ])
+
+      assert_spec_response(conn, 422)
+      assert get_saved_workflow(workflow) == before
+    end
+
+    test "refuses a body that names an id, which the spec doesn't take, with a problem the spec describes",
          %{conn: conn, project: project} do
       workflow = insert(:simple_workflow, project: project)
 
@@ -508,8 +572,8 @@ defmodule LightningWeb.API.Workflows.PatchingTest do
       assert_problem(conn, 422, :invalid, [
         %{
           "pointer" => "#/id",
-          "code" => "mismatch",
-          "detail" => "does not match the id in the path"
+          "code" => "unknown_key",
+          "detail" => "is not accepted"
         }
       ])
 

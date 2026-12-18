@@ -5,6 +5,9 @@ defmodule Lightning.Workflows.GraphRules do
 
   - Every job and trigger the request sends carries its id, since edges name
     them by it.
+  - One id names one record across the workflow and the triggers, jobs and
+    edges the request sends. Each table's key alone would let a job take a
+    trigger's id, and the workflow editor keys its nodes and positions by id.
   - A request that sends triggers removes none of the stored ones, and leaves
     at most one enabled.
   - Exactly one enabled edge leaves a trigger, and no trigger has two targets.
@@ -23,9 +26,75 @@ defmodule Lightning.Workflows.GraphRules do
     changeset
     |> update_sent(:jobs, &require_id/2)
     |> update_sent(:triggers, &require_id/2)
+    |> validate_distinct_ids()
     |> validate_triggers()
     |> validate_trigger_edges()
     |> validate_no_cycle()
+  end
+
+  # The later use of an id is a `duplicate` error on that item's id, naming
+  # the earlier one's place in the workflow changeset in `same_as:`, such as
+  # `[:triggers, 0]` or `[:id]` for the workflow's own; a caller that places
+  # errors in a request turns that into where the request sent it. Places
+  # count only the items the request sent, as the request numbers them. An
+  # item whose id already has an error, as Ecto's for two of one list, is
+  # left to it.
+  defp validate_distinct_ids(changeset) do
+    seen =
+      case get_field(changeset, :id) do
+        nil -> %{}
+        id -> %{id => [:id]}
+      end
+
+    {changeset, _seen} =
+      Enum.reduce([:triggers, :jobs, :edges], {changeset, seen}, &distinct_in/2)
+
+    changeset
+  end
+
+  defp distinct_in(field, {%Changeset{changes: changes} = changeset, seen}) do
+    case Map.fetch(changes, field) do
+      {:ok, children} ->
+        {children, {seen, _sent}} =
+          Enum.map_reduce(children, {seen, 0}, fn
+            %Changeset{params: nil} = child, acc ->
+              {child, acc}
+
+            child, {seen, position} ->
+              {child, seen} = mark_duplicate(child, seen, [field, position])
+              {child, {seen, position + 1}}
+          end)
+
+        {%{
+           changeset
+           | changes: Map.put(changes, field, children),
+             valid?: changeset.valid? and Enum.all?(children, & &1.valid?)
+         }, seen}
+
+      :error ->
+        {changeset, seen}
+    end
+  end
+
+  defp mark_duplicate(child, seen, place) do
+    id = get_field(child, :id)
+
+    cond do
+      is_nil(id) or Keyword.has_key?(child.errors, :id) ->
+        {child, seen}
+
+      Map.has_key?(seen, id) ->
+        same_as = Map.fetch!(seen, id)
+
+        {add_error(child, :id, "names the same id as %{earlier}",
+           code: :duplicate,
+           same_as: same_as,
+           earlier: Enum.join(same_as, "/")
+         ), seen}
+
+      true ->
+        {child, Map.put(seen, id, place)}
+    end
   end
 
   defp validate_triggers(%Changeset{changes: %{triggers: triggers}} = changeset) do

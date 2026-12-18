@@ -75,6 +75,33 @@ and this project adheres to
   days and how many failed, as the workflow dashboard counts them, with the
   window's start (`workflow-stats`), and its latest work order (`work-orders`).
   Each costs one query per page.
+- `PUT /api/projects/:project_id/workflows/:id/enabled`, from `2026-12-01`,
+  turns a workflow on or off as the workflow list's toggle does. It takes
+  `{"data": {"type": "workflows", "attributes": {"enabled": true}}}`: its state
+  and its triggers change together, turning it on asks the plan limit first, and
+  sending the value it already has changes nothing. The answer is the workflow
+  with its triggers. Editors and above may, as on the workflow list.
+  [#5321](https://github.com/OpenFn/lightning/pull/5321)
+- `DELETE /api/projects/:project_id/workflows/:id`, from `2026-12-01`, deletes a
+  workflow as the workflow list does, for editors and above, and answers 204.
+  [#5321](https://github.com/OpenFn/lightning/pull/5321)
+- `POST /api/projects/:project_id/workflows` at `2026-12-01` takes a JSON:API
+  resource document whose attributes carry the workflow's fields and its
+  `triggers`, `jobs` and `edges`. Every id in it, the workflow's included, is
+  the client's own UUID, in lower case, and is stored as sent; no two records in
+  the document may share one, and a workflow id already in use is 409
+  `id_taken`. The document is checked against the OpenAPI spec, which refuses a
+  key it doesn't take at any depth. A new workflow's triggers start off: a
+  trigger's `enabled` isn't taken, and only
+  `PUT /api/projects/:project_id/workflows/:id/enabled` turns a workflow on. It
+  answers 201 with the workflow as the list gives it and a `Location` header.
+  `2022-03-01` reads the flat body as before, enabling under the plan's limit.
+  [#5321](https://github.com/OpenFn/lightning/pull/5321)
+- `PATCH` and `PUT /api/projects/:project_id/workflows/:id` at `2026-12-01`
+  check the body against the OpenAPI spec, refusing a key it doesn't describe,
+  and a save never turns a workflow on: a trigger's `enabled` and the workflow's
+  `state` are refused, and `PUT .../enabled` turns it on. `2022-03-01` is
+  unchanged. [#5321](https://github.com/OpenFn/lightning/pull/5321)
 - `GET /api/projects` also takes `include=stats`: what each project's card shows
   (`project-stats`), its workflow and collaborator counts and when its workflows
   were last changed, as the dashboard's project table counts them. Projects
@@ -183,6 +210,14 @@ and this project adheres to
 
 ### Fixed
 
+- A workflow write whose trigger sends a `webhook_response_config` that isn't an
+  object of integers now answers 422 with a `type` entry at the field. It
+  answered 402 `exceeds_limit`, as if the plan's limit were reached, when the
+  trigger didn't reply after completion.
+  [#5321](https://github.com/OpenFn/lightning/pull/5321)
+- A workflow write that sends `jobs`, `triggers` or `edges` as something other
+  than a list now answers 422 with a `type` entry, not 500.
+  [#5321](https://github.com/OpenFn/lightning/pull/5321)
 - `GET /api/projects/:project_id/workflows` and `GET /api/workflows?project_id=`
   no longer list deleted workflows, which reading one already answered 404 for.
   [#5310](https://github.com/OpenFn/lightning/pull/5310)

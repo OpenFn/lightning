@@ -461,17 +461,22 @@ paths:
         - personalAccessToken: []
         - serviceAccount: ['projects:write']
         - session: []
-      summary: Create a workflow with its jobs, triggers and edges
+      summary: Create a workflow
       description: >
-        For an owner, admin or editor of the project, support staff it allows
-        support access and has no other role for, and the service account. The
-        body is a flat workflow, not a JSON:API document, and the answer is the
-        flat workflow too, unlike the project's workflow list. Each job and
-        trigger carries an id of the client's choosing, which the edges name it
-        by; the server replaces each with a new UUID. Every broken rule in the
-        body comes back in one 422, and the plan's limit on enabled triggers is
-        checked only once the body is valid. A key the route doesn't read is
-        ignored.
+        Creates a workflow in the project, with its triggers, jobs and edges, in
+        one step: anything refused creates nothing. The body is a JSON:API
+        resource document carrying the whole workflow, as the workflow editor's
+        first save does; Lightning fills nothing in beyond each field's default.
+        Every id is the client's own UUID and is stored as sent, and edges name
+        their trigger and jobs by those ids. The workflow is created a draft
+        with its triggers off: a save never turns a workflow on, and PUT
+        /api/projects/{project_id}/workflows/{id}/enabled does, under the plan's
+        limit. A workflow id in use anywhere is 409 id_taken, never an update; a
+        trigger, job or edge id in use is a taken entry. Errors point into the
+        document, such as #/data/attributes/jobs/0/name, and a key the route
+        doesn't take is an unknown_key entry, a trigger's enabled included. To
+        editors, admins and owners of the project, support staff it allows
+        support access and has no other role for, and the service account.
       parameters:
         - $ref: '#/components/parameters/ApiVersion'
         - $ref: '#/components/parameters/ProjectIdInPath'
@@ -480,35 +485,44 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/CreateWorkflowBody'
+              $ref: '#/components/schemas/NewWorkflowDocument'
             example:
-              name: Clinic intake
-              jobs:
-                - id: extract
-                  name: Extract
-                  adaptor: '@openfn/language-http@latest'
-                  body: fn(state => state)
-              triggers:
-                - id: webhook
-                  type: webhook
-                  enabled: true
-              edges:
-                - source_trigger_id: webhook
-                  target_job_id: extract
-                  condition_type: always
+              data:
+                type: workflows
+                id: 6f1c5b0e-3f43-4f6e-9a57-1d3b8b3c2a10
+                attributes:
+                  name: Clinic intake
+                  triggers:
+                    - id: 0b8f8a3e-6a63-4a4f-8f43-4b9f0f6d2c11
+                      type: webhook
+                  jobs:
+                    - id: 4f0e3a6c-2d9b-4c51-9a3e-7a1e5b6c8d12
+                      name: Extract
+                      adaptor: '@openfn/language-http@latest'
+                      body: fn(state => state)
+                  edges:
+                    - id: 9a2b7c4d-1e3f-4a5b-8c6d-0e1f2a3b4c13
+                      source_trigger_id: 0b8f8a3e-6a63-4a4f-8f43-4b9f0f6d2c11
+                      target_job_id: 4f0e3a6c-2d9b-4c51-9a3e-7a1e5b6c8d12
+                      condition_type: always
       responses:
         '201':
-          description: The workflow as saved, with the ids the server gave it.
+          description: The created workflow, with its triggers, jobs and edges.
+          headers:
+            Location:
+              description: The workflow's URL.
+              schema:
+                type: string
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/FlatWorkflowDocument'
+                $ref: '#/components/schemas/WorkflowDocument'
         '400':
           description: >
             invalid_parameter, with an entry at path project_id, when the id
             isn't a UUID and the caller may learn which projects exist;
-            otherwise as for any write (malformed, invalid_header,
-            invalid_request).
+            otherwise as for any write (malformed for a body that isn't a JSON
+            object, invalid_header, invalid_request).
           headers:
             WWW-Authenticate:
               description: Sent with invalid_request only.
@@ -523,8 +537,6 @@ paths:
                 $ref: '#/components/schemas/Problem'
         '401':
           $ref: '#/components/responses/Unauthenticated'
-        '402':
-          $ref: '#/components/responses/WorkflowExceedsLimit'
         '403':
           description: >
             insufficient_scope for a token without projects:write; forbidden for
@@ -547,11 +559,21 @@ paths:
         '406':
           $ref: '#/components/responses/NotAcceptable'
         '409':
-          $ref: '#/components/responses/ScheduledForDeletion'
+          description: >
+            scheduled_for_deletion for a project scheduled for deletion;
+            id_taken for a data.id another workflow has, a deleted one included,
+            whether or not the caller can see it.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
         '415':
           $ref: '#/components/responses/UnsupportedMediaType'
         '422':
-          $ref: '#/components/responses/InvalidWorkflow'
+          $ref: '#/components/responses/Invalid'
         '503':
           $ref: '#/components/responses/AdaptorsNotReady'
         default:
@@ -625,8 +647,6 @@ paths:
           $ref: '#/components/responses/ProjectWorkflowWriteBadRequest'
         '401':
           $ref: '#/components/responses/Unauthenticated'
-        '402':
-          $ref: '#/components/responses/WorkflowExceedsLimit'
         '403':
           $ref: '#/components/responses/ProjectWorkflowWriteForbidden'
         '404':
@@ -661,10 +681,11 @@ paths:
         trigger needs an id, a new UUID), and a stored job or edge the list
         leaves out is deleted. A trigger may be changed or added but never left
         out. A workflow open in the editor is 409 being_edited before the body
-        is read. Every broken rule in the body comes back in one 422, and the
-        plan's limit on enabled triggers is checked only once the body is valid,
-        and only when the change enables one. A key the route doesn't read is
-        ignored.
+        is read. Every broken rule in the body comes back in one 422. A save
+        never turns a workflow on: a trigger's enabled is not taken, and PUT
+        /api/projects/{project_id}/workflows/{id}/enabled turns a workflow on,
+        under the plan's limit. A key the body doesn't describe is an
+        unknown_key entry.
       parameters:
         - $ref: '#/components/parameters/ApiVersion'
         - $ref: '#/components/parameters/ProjectIdInPath'
@@ -684,8 +705,6 @@ paths:
           $ref: '#/components/responses/ProjectWorkflowWriteBadRequest'
         '401':
           $ref: '#/components/responses/Unauthenticated'
-        '402':
-          $ref: '#/components/responses/WorkflowExceedsLimit'
         '403':
           $ref: '#/components/responses/ProjectWorkflowWriteForbidden'
         '404':
@@ -700,6 +719,125 @@ paths:
           $ref: '#/components/responses/InvalidWorkflow'
         '503':
           $ref: '#/components/responses/AdaptorsNotReady'
+        default:
+          $ref: '#/components/responses/Unexpected'
+
+    delete:
+      tags: [workflows]
+      operationId: deleteProjectWorkflow
+      security:
+        - personalAccessToken: []
+        - serviceAccount: ['projects:write']
+        - session: []
+      summary: Delete a workflow
+      x-added-in: '2026-12-01'
+      description: >
+        New in 2026-12-01. An earlier version answers 404 not_found.
+
+        Deletes the workflow as the workflow list does: it is marked deleted,
+        its name freed for another and its triggers disabled, and from then on
+        it is left out of the list and is 404 here. A workflow open in the
+        editor is deleted too, and the editor is told. To editors, admins and
+        owners of the project, support staff it allows support access and has no
+        other role for, and the service account.
+      parameters:
+        - $ref: '#/components/parameters/ApiVersion'
+        - $ref: '#/components/parameters/ProjectIdInPath'
+        - $ref: '#/components/parameters/IdInPath'
+      responses:
+        '204':
+          description: Deleted.
+        '400':
+          $ref: '#/components/responses/ProjectWorkflowWriteBadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/ProjectWorkflowWriteForbidden'
+        '404':
+          $ref: '#/components/responses/ProjectWorkflowNotFound'
+        '406':
+          $ref: '#/components/responses/NotAcceptable'
+        '409':
+          $ref: '#/components/responses/WorkflowStateConflict'
+        default:
+          $ref: '#/components/responses/Unexpected'
+
+  /api/projects/{project_id}/workflows/{id}/enabled:
+    put:
+      tags: [workflows]
+      operationId: putProjectWorkflowEnabled
+      security:
+        - personalAccessToken: []
+        - serviceAccount: ['projects:write']
+        - session: []
+      summary: Turn a workflow on or off
+      x-added-in: '2026-12-01'
+      description: >
+        New in 2026-12-01. An earlier version answers 404 not_found.
+
+        Turns the workflow on or off as the workflow list's toggle does. With
+        enabled true its state becomes live and every trigger is enabled,
+        together; when a trigger would be enabled, the plan's limit is asked
+        first. With enabled false its state becomes draft and every trigger is
+        disabled. Sending the value the workflow already has changes nothing and
+        records nothing. A workflow open in the editor is changed too, and the
+        editor is told. The body is read once the caller and the workflow are
+        known, so a caller who may not change the workflow gets 403, and a
+        missing workflow 404, whatever the body. To editors, admins and owners
+        of the project, support staff it allows support access and has no other
+        role for, and the service account.
+      parameters:
+        - $ref: '#/components/parameters/ApiVersion'
+        - $ref: '#/components/parameters/ProjectIdInPath'
+        - $ref: '#/components/parameters/IdInPath'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WorkflowEnabledDocument'
+            example:
+              data:
+                type: workflows
+                attributes:
+                  enabled: true
+      responses:
+        '200':
+          description: The workflow, with its triggers.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/WorkflowDocument'
+        '400':
+          $ref: '#/components/responses/ProjectWorkflowWriteBadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '402':
+          $ref: '#/components/responses/WorkflowExceedsLimit'
+        '403':
+          $ref: '#/components/responses/ProjectWorkflowWriteForbidden'
+        '404':
+          $ref: '#/components/responses/ProjectWorkflowNotFound'
+        '406':
+          $ref: '#/components/responses/NotAcceptable'
+        '409':
+          $ref: '#/components/responses/WorkflowStateConflict'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          description: >
+            invalid, with an entry for each thing wrong with the document:
+            required or type at #/data/attributes/enabled for an enabled that is
+            missing, null, or neither a boolean nor "true" or "false";
+            unknown_key for a key the route doesn't take; not_allowed at
+            #/data/type; mismatch at #/data/id for an id other than the path's.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
         default:
           $ref: '#/components/responses/Unexpected'
 
@@ -3874,6 +4012,19 @@ components:
         application/problem+json:
           schema:
             $ref: '#/components/schemas/Problem'
+    WorkflowStateConflict:
+      description: >
+        scheduled_for_deletion for a project scheduled for deletion;
+        concurrent_edit when another request changed or deleted the workflow
+        while this one ran. A workflow open in the editor is changed anyway, as
+        the workflow list allows.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
     WorkflowExceedsLimit:
       description: >
         exceeds_limit when the plan refuses another workflow with an enabled
@@ -4785,9 +4936,10 @@ components:
     Workflow:
       type: object
       description: >
-        A workflow, as every response gives it: the workflow list's data, and
-        the projects lists' include=workflows. It has no links.self until there
-        is a route for one workflow.
+        A workflow, as every JSON:API response gives it: the workflow list's
+        data, the answer to creating a workflow or turning it on or off, and the
+        projects lists' include=workflows. It has no links.self until there is a
+        route for one workflow in this shape.
       additionalProperties: false
       required: [type, id, attributes, relationships]
       properties:
@@ -4841,9 +4993,10 @@ components:
           type: object
           description: >
             Always its project; triggers, jobs, edges, stats and last_work_order
-            each when include asked for it, absent otherwise, and only on the
-            workflow list. A relationship asked for and empty is {"data": []},
-            or {"data": null} for one record.
+            each when include asked for it on the workflow list, absent
+            otherwise. A write's answer always has triggers, jobs and edges. A
+            relationship asked for and empty is {"data": []}, or {"data": null}
+            for one record.
           additionalProperties: false
           required: [project]
           properties:
@@ -5143,64 +5296,285 @@ components:
         enabled:
           type: boolean
 
-    CreateWorkflowBody:
+    WorkflowDocument:
       type: object
       description: >
-        A key not listed here is ignored, not refused.
-      required: [name]
+        One workflow, as a write answers it: the record the workflow list gives,
+        with the records the write names in included.
+      additionalProperties: false
+      required: [data, included]
       properties:
-        name:
-          type: string
-          maxLength: 255
+        data:
+          $ref: '#/components/schemas/Workflow'
+        included:
+          type: array
           description: >
-            Unique among the project's workflows, deleted ones included.
-        project_id:
-          type: string
-          format: uuid
-          description: Must be the path's project_id if sent.
-        concurrency:
-          type: integer
-          minimum: 1
-          nullable: true
-        enable_job_logs:
-          type: boolean
-          default: true
-        positions:
-          $ref: '#/components/schemas/WorkflowPositions'
-        jobs:
-          type: array
+            The workflow's triggers, jobs and edges on create; its triggers
+            alone when it's turned on or off.
           items:
-            $ref: '#/components/schemas/JobBody'
-        triggers:
-          type: array
-          items:
-            $ref: '#/components/schemas/TriggerBody'
-        edges:
-          type: array
-          items:
-            $ref: '#/components/schemas/EdgeBody'
+            oneOf:
+              - $ref: '#/components/schemas/Trigger'
+              - $ref: '#/components/schemas/Job'
+              - $ref: '#/components/schemas/Edge'
 
-    UpdateWorkflowBody:
+    NewWorkflowDocument:
       type: object
       description: >
-        Any of the workflow's keys. Every job and trigger sent carries its
-        stored id, or a new UUID to add one. A key not listed here is ignored,
-        not refused: lock_version among them, so a write makes no check that the
-        workflow is unchanged since it was read.
+        A new workflow. A key that may be left out may also be null, which reads
+        the same as leaving it out. Every id is a UUID in lower case.
+      additionalProperties: false
+      required: [data]
+      properties:
+        data:
+          type: object
+          additionalProperties: false
+          required: [type, attributes]
+          properties:
+            type:
+              type: string
+              enum: [workflows]
+            id:
+              type: string
+              pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+              description: >
+                The new workflow's id, of the client's choosing. Left out,
+                Lightning picks one.
+            attributes:
+              type: object
+              description: >
+                The whole workflow. Its state isn't sent: a new workflow is a
+                draft. No two of the workflow, its triggers, jobs and edges
+                share an id.
+              additionalProperties: false
+              required: [name]
+              properties:
+                name:
+                  type: string
+                  maxLength: 255
+                  description: >
+                    Unique among the project's workflows. Any character but a
+                    control character.
+                concurrency:
+                  type: integer
+                  nullable: true
+                  minimum: 1
+                  description: >
+                    How many of its runs may run at once; left out for no limit
+                    of its own.
+                enable_job_logs:
+                  type: boolean
+                  nullable: true
+                  default: true
+                positions:
+                  type: object
+                  nullable: true
+                  description: >
+                    Where the editor draws each trigger and job, by its id.
+                  additionalProperties:
+                    type: object
+                    additionalProperties: false
+                    required: [x, y]
+                    properties:
+                      x:
+                        type: number
+                      y:
+                        type: number
+                triggers:
+                  type: array
+                  nullable: true
+                  description: >
+                    A workflow needs one, with exactly one enabled edge leaving
+                    it. Each starts off.
+                  items:
+                    $ref: '#/components/schemas/NewTrigger'
+                jobs:
+                  type: array
+                  nullable: true
+                  items:
+                    $ref: '#/components/schemas/NewJob'
+                edges:
+                  type: array
+                  nullable: true
+                  description: >
+                    Each leaves a trigger or a job of this document and leads to
+                    a job of it, and they form no cycle.
+                  items:
+                    $ref: '#/components/schemas/NewEdge'
+
+    WorkflowEnabledDocument:
+      type: object
+      additionalProperties: false
+      required: [data]
+      properties:
+        data:
+          type: object
+          additionalProperties: false
+          required: [type, attributes]
+          properties:
+            type:
+              type: string
+              enum: [workflows]
+            id:
+              type: string
+              format: uuid
+              description: Must match the id in the path.
+            attributes:
+              type: object
+              additionalProperties: false
+              required: [enabled]
+              properties:
+                enabled:
+                  type: boolean
+                  description: >
+                    true to turn the workflow on, false to turn it off. The
+                    strings "true" and "false" read as the booleans they name.
+
+    NewTrigger:
+      type: object
+      description: A trigger of a workflow being created.
+      additionalProperties: false
+      required: [id]
       properties:
         id:
           type: string
-          format: uuid
-          description: Must be the path's id if sent.
+          pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+          description: Of the client's choosing; edges name the trigger by it.
+        type:
+          type: string
+          nullable: true
+          enum: [webhook, cron]
+          default: webhook
+        cron_expression:
+          type: string
+          nullable: true
+          description: >
+            A cron trigger's schedule; every day at midnight if left out.
+        cron_cursor_job_id:
+          type: string
+          pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+          nullable: true
+          description: >
+            A cron trigger's job whose last output starts its next run.
+        comment:
+          type: string
+          nullable: true
+        custom_path:
+          type: string
+          nullable: true
+          description: A webhook trigger's own path; not a UUID.
+        webhook_reply:
+          type: string
+          nullable: true
+          enum: [before_start, after_completion, custom]
+          description: >
+            When a webhook trigger answers its caller; before_start if left out.
+        webhook_response_config:
+          type: object
+          nullable: true
+          description: >
+            Only with webhook_reply after_completion: the statuses the webhook
+            answers with when the run ends. Dropped with any other
+            webhook_reply.
+          additionalProperties: false
+          properties:
+            success_code:
+              type: integer
+              nullable: true
+            error_code:
+              type: integer
+              nullable: true
+
+    NewJob:
+      type: object
+      description: A job of a workflow being created.
+      additionalProperties: false
+      required: [id, name, body]
+      properties:
+        id:
+          type: string
+          pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+          description: Of the client's choosing; edges name the job by it.
+        name:
+          type: string
+          maxLength: 100
+          description: Unique within the workflow.
+        adaptor:
+          type: string
+          nullable: true
+          default: '@openfn/language-common@latest'
+        body:
+          type: string
+          description: The job's code.
+        project_credential_id:
+          type: string
+          pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+          nullable: true
+          description: A credential of this project the job runs with.
+        keychain_credential_id:
+          type: string
+          pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+          nullable: true
+          description: >
+            A keychain credential of this project; not with a project
+            credential.
+
+    NewEdge:
+      type: object
+      description: >
+        An edge of a workflow being created. It leaves a trigger
+        (source_trigger_id) or a job (source_job_id), never both.
+      additionalProperties: false
+      required: [target_job_id, condition_type]
+      properties:
+        id:
+          type: string
+          pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+          nullable: true
+          description: Of the client's choosing; left out, Lightning picks one.
+        source_trigger_id:
+          type: string
+          pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+          nullable: true
+        source_job_id:
+          type: string
+          pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+          nullable: true
+        target_job_id:
+          type: string
+          pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+        condition_type:
+          type: string
+          enum: [on_job_success, on_job_failure, always, js_expression]
+          description: From a trigger, always or js_expression only.
+        condition_expression:
+          type: string
+          nullable: true
+          description: >
+            The JavaScript a js_expression edge tests; required for one.
+        condition_label:
+          type: string
+          nullable: true
+        enabled:
+          type: boolean
+          nullable: true
+          default: true
+          description: An edge from a trigger is always enabled.
+
+    UpdateWorkflowBody:
+      type: object
+      additionalProperties: false
+      description: >
+        Any of the workflow's keys. Every job and trigger sent carries its
+        stored id, or a new UUID to add one. The workflow and its project are
+        the path's. A key not listed here is refused, id, project_id, state and
+        lock_version among them; a write makes no check that the workflow is
+        unchanged since it was read.
+      properties:
         name:
           type: string
           maxLength: 255
           description: >
             Unique among the project's workflows, deleted ones included.
-        project_id:
-          type: string
-          format: uuid
-          description: Must be the path's project_id if sent.
         concurrency:
           type: integer
           minimum: 1
@@ -5224,11 +5598,12 @@ components:
 
     JobBody:
       type: object
+      additionalProperties: false
       description: >
         On a create, id is the client's own name for the job, which edges and a
         cron trigger's cron_cursor_job_id use; the server replaces it with a
         UUID. On an update it is the job's UUID. A new job needs name and body.
-        workflow_id, and any key not listed here, is ignored.
+        workflow_id is ignored, and any key not listed here refused.
       required: [id]
       properties:
         id:
@@ -5262,8 +5637,10 @@ components:
 
     TriggerBody:
       type: object
+      additionalProperties: false
       description: >
-        id as for a job. workflow_id, and any key not listed here, is ignored.
+        id as for a job. workflow_id is ignored, and any key not listed here
+        refused, enabled among them: a save never turns a trigger on.
       required: [id]
       properties:
         id:
@@ -5272,9 +5649,6 @@ components:
           type: string
           enum: [webhook, cron]
           default: webhook
-        enabled:
-          type: boolean
-          default: false
         cron_expression:
           type: string
           nullable: true
@@ -5307,10 +5681,11 @@ components:
 
     EdgeBody:
       type: object
+      additionalProperties: false
       description: >
         Names its source and target by the ids the body gives them, or by stored
         ids on an update. An edge leaving a trigger is always enabled.
-        workflow_id, and any key not listed here, is ignored.
+        workflow_id is ignored, and any key not listed here refused.
       required: [condition_type]
       properties:
         id:

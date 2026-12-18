@@ -188,6 +188,11 @@ defmodule LightningWeb.API.ProvisioningParametersTest do
           "detail" => "is not a valid UUID"
         },
         %{
+          "pointer" => "#/workflows/0/id",
+          "code" => "format",
+          "detail" => "is not a valid UUID"
+        },
+        %{
           "pointer" => "#/workflows/0/jobs/0/id",
           "code" => "format",
           "detail" => "is not a valid UUID"

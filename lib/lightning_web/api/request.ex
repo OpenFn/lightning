@@ -7,6 +7,7 @@ defmodule LightningWeb.API.Request do
   alias Ecto.Changeset
   alias LightningWeb.API.Errors
   alias LightningWeb.API.Problem
+  alias LightningWeb.API.RequestSpec
 
   @mismatch {"does not match the id in the path", code: :mismatch}
 
@@ -36,16 +37,26 @@ defmodule LightningWeb.API.Request do
     @moduledoc """
     A write route's body as `LightningWeb.API.Request.document/3` read it.
 
-    `attributes` and `meta` are what the route accepts of each.
+    `id` is the id of the client's choosing a create's `data` carried, when
+    the route takes one and it is a UUID, otherwise `nil`. `attributes` and
+    `meta` are what the route accepts of each.
     `attributes_under` and `meta_under` are where in the body they sit, for
     the `under:` option of `LightningWeb.API.Errors.from_changeset/3`, so an
     error on one points where the request sent it. `entries` are the body's
     own errors, empty when it passes.
     """
-    @enforce_keys [:attributes, :meta, :attributes_under, :meta_under, :entries]
+    @enforce_keys [
+      :id,
+      :attributes,
+      :meta,
+      :attributes_under,
+      :meta_under,
+      :entries
+    ]
     defstruct @enforce_keys
 
     @type t :: %__MODULE__{
+            id: Ecto.UUID.t() | nil,
             attributes: map(),
             meta: map(),
             attributes_under: [atom()],
@@ -65,10 +76,11 @@ defmodule LightningWeb.API.Request do
   @spec document(Plug.Conn.t(), String.t(), keyword()) ::
           {:ok, Body.t()} | {:error, Problem.t()}
   def document(conn, type, opts) do
-    with {:ok, %{attributes: attributes, meta: meta}, entries} <-
+    with {:ok, %{id: id, attributes: attributes, meta: meta}, entries} <-
            resource(conn.body_params, type, opts) do
       {:ok,
        %Body{
+         id: id,
          attributes: attributes,
          meta: meta,
          attributes_under: [:data, :attributes],
@@ -84,9 +96,19 @@ defmodule LightningWeb.API.Request do
 
   Options:
 
-    * `:attributes` - the attribute keys the route accepts.
-    * `:id` - the id the URL names, already known to be a UUID. Without it,
-      `data` takes no `id`.
+    * `:spec` - the operation id whose request body in the OpenAPI spec the
+      attributes are validated against, by `LightningWeb.API.RequestSpec`:
+      keys at any depth, types, enums, formats and what the spec requires. The
+      attributes come back as sent, a `null` left out, for the context's
+      changesets to read. A new route uses this.
+    * `:attributes` - for a route not yet validated against the spec, the
+      attribute keys it accepts, checked one level deep and returned as sent.
+    * `:id` - the id the URL names, already known to be a UUID.
+    * `:client_id` - `true` when a create takes the new record's id from
+      `data`, of the client's choosing. It may be left out; one that isn't a
+      UUID, or isn't in lower case, is an entry.
+
+    Without `:id` or `:client_id`, `data` takes no `id`.
     * `:meta` - the keys the route accepts in the top-level `meta`, for what
       the request asks of the write rather than of the record. Without it, the
       document takes no `meta`.
@@ -96,10 +118,12 @@ defmodule LightningWeb.API.Request do
   entry at `#/data`). Otherwise `{:ok, %{attributes: map, meta: map}, entries}`,
   with an entry for each key the route doesn't accept, a missing or wrong
   `type`, an `id` other than the URL's, and an `attributes` or `meta` that
-  isn't an object, read as empty.
+  isn't an object, read as empty. `id` is the `:client_id` the document
+  carried, when it is a UUID.
   """
   @spec resource(map(), String.t(), keyword()) ::
-          {:ok, %{attributes: map(), meta: map()}, [Errors.entry()]}
+          {:ok, %{id: Ecto.UUID.t() | nil, attributes: map(), meta: map()},
+           [Errors.entry()]}
           | {:error, Problem.t()}
   def resource(body, type, opts) do
     id = opts[:id]
@@ -109,27 +133,84 @@ defmodule LightningWeb.API.Request do
          {:ok, data} <- data(body) do
       {attributes, attributes_entries} = object(data, [:data, :attributes])
       {meta, meta_entries} = meta(body, meta_keys)
+      {client_id, client_id_entries} = client_id(data, opts[:client_id])
+      {attributes, spec_entries} = read_attributes(attributes, opts)
 
       entries =
         unknown_keys(body, [], if(meta_keys, do: [:data, :meta], else: [:data])) ++
           unknown_keys(
             data,
             [:data],
-            if(id, do: [:type, :id, :attributes], else: [:type, :attributes])
+            if(id || opts[:client_id],
+              do: [:type, :id, :attributes],
+              else: [:type, :attributes]
+            )
           ) ++
           type_entries(data, type) ++
           id_mismatch(data, [:data], id) ++
+          client_id_entries ++
           attributes_entries ++
-          unknown_keys(
-            attributes,
-            [:data, :attributes],
-            Keyword.fetch!(opts, :attributes)
-          ) ++
+          spec_entries ++
           meta_entries
 
-      {:ok, %{attributes: attributes, meta: meta}, entries}
+      {:ok, %{id: client_id, attributes: attributes, meta: meta}, entries}
     end
   end
+
+  defp client_id(%{"id" => value}, true) do
+    case id({[:data, :id], value}) do
+      # The client matches its id by string in every answer, so Lightning
+      # never rewrites one.
+      {:ok, ^value} ->
+        {value, []}
+
+      {:ok, _lowered} ->
+        {nil,
+         [
+           Errors.entry(
+             [:data, :id],
+             {"must be written in lower case", code: :format}
+           )
+         ]}
+
+      {:error, _invalid} ->
+        {nil, [Errors.entry([:data, :id], Errors.not_a_uuid())]}
+    end
+  end
+
+  defp client_id(_data, _client_id), do: {nil, []}
+
+  defp read_attributes(attributes, opts) do
+    case Keyword.fetch(opts, :spec) do
+      {:ok, operation_id} ->
+        {without_nulls(attributes),
+         RequestSpec.validate(operation_id, attributes, [:data, :attributes])}
+
+      :error ->
+        {attributes,
+         unknown_keys(
+           attributes,
+           [:data, :attributes],
+           Keyword.fetch!(opts, :attributes)
+         )}
+    end
+  end
+
+  # A null reads as left out, at every depth, so a changeset's default
+  # applies, as the spec says of every key that may be left out.
+  defp without_nulls(%{} = map),
+    do:
+      for(
+        {key, value} <- map,
+        value != nil,
+        into: %{},
+        do: {key, without_nulls(value)}
+      )
+
+  defp without_nulls(list) when is_list(list),
+    do: Enum.map(list, &without_nulls/1)
+
+  defp without_nulls(value), do: value
 
   # A route that takes no `meta` refuses it as an unknown key, not key by key.
   defp meta(_body, nil), do: {%{}, []}
@@ -252,21 +333,6 @@ defmodule LightningWeb.API.Request do
     changeset.errors
     |> Keyword.get_values(:id)
     |> Enum.any?(fn {_message, opts} -> opts[:constraint] == :unique end)
-  end
-
-  @doc """
-  `changeset` with a `mismatch` error on `field` when `body` names an id there
-  other than `id`.
-  """
-  @spec validate_matches_path(Changeset.t(), map(), atom(), Ecto.UUID.t()) ::
-          Changeset.t()
-  def validate_matches_path(changeset, body, field, id) do
-    if matches_path?(body, field, id) do
-      changeset
-    else
-      {message, opts} = @mismatch
-      Changeset.add_error(changeset, field, message, opts)
-    end
   end
 
   defp id_mismatch(_object, _path, nil), do: []

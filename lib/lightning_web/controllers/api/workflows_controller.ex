@@ -15,10 +15,18 @@ defmodule LightningWeb.API.WorkflowsController do
   ## Validation Rules
 
   The rules in `Lightning.Workflows.GraphRules`: every job and trigger carries
-  an id, the edges form no cycle, one enabled edge leaves the one enabled
-  trigger, and an update removes no trigger. On create, the ids of jobs and
-  triggers are the client's own and are replaced with new UUIDs. A workflow open
-  in the editor can't be updated.
+  an id, one id names one record across the workflow, the edges form no cycle, one enabled edge leaves the one enabled
+  trigger, and an update removes no trigger. On create at `2022-03-01`, the ids
+  of jobs and triggers are the client's own and are replaced with new UUIDs;
+  from `2026-12-01` they are stored as sent. From `2026-12-01` a body is
+  validated against its operation in the OpenAPI spec, which refuses a key it
+  doesn't take at any depth and a value of the wrong type, before the domain's
+  rules are asked. A workflow open in the editor
+  can't be updated, but it can be turned on or off and deleted, as the
+  workflow list allows.
+
+  Turning a workflow on and off (`PUT .../enabled`) and deleting it are new
+  in `2026-12-01` and answer an earlier version 404.
 
   Errors are problem documents (`LightningWeb.API.FallbackController`), checked
   in this order: the token's scope, the caller's standing and role, the
@@ -31,6 +39,8 @@ defmodule LightningWeb.API.WorkflowsController do
       GET /api/workflows/a1b2c3d4-...
       POST /api/projects/a1b2c3d4-.../workflows
       PATCH /api/projects/a1b2c3d4-.../workflows/e5f6a7b8-...
+      PUT /api/projects/a1b2c3d4-.../workflows/e5f6a7b8-.../enabled
+      DELETE /api/projects/a1b2c3d4-.../workflows/e5f6a7b8-...
 
   ## Sample curl requests
 
@@ -82,28 +92,29 @@ defmodule LightningWeb.API.WorkflowsController do
   """
   use LightningWeb, :controller
 
-  import LightningWeb.API.Version, only: [sigil_V: 2, put_view_since: 2]
+  import LightningWeb.API.Version,
+    only: [sigil_V: 2, put_view_since: 2, require_since: 2]
 
   alias Ecto.Changeset
   alias Lightning.Workflows
-  alias Lightning.Workflows.GraphRules
   alias Lightning.Workflows.Presence
-  alias Lightning.Workflows.Workflow
-  alias Lightning.Workflows.WorkflowUsageLimiter
   alias LightningWeb.API.Errors
   alias LightningWeb.API.FallbackController
   alias LightningWeb.API.Filters
   alias LightningWeb.API.Request
   alias LightningWeb.API.Target
+  alias LightningWeb.API.WorkflowRequests
   alias LightningWeb.API.WorkflowsJSON
 
   action_fallback FallbackController
 
   # First, so every answer from this controller, refusals too, has the
-  # version's view. Only the project's list renders through a view; the other
-  # actions answer with `json/2` and `WorkflowsJSON.workflow/1` at every
-  # version.
+  # version's view. The project's list, create and `put_enabled` render
+  # through it; `show` and `update` answer with `json/2` and
+  # `WorkflowsJSON.workflow/1` at every version.
   plug :put_view_since, %{~V[2026-12-01] => LightningWeb.API.WorkflowsJSONAPI}
+
+  plug :require_since, ~V[2026-12-01] when action in [:put_enabled, :delete]
 
   @access_project {:project_users, :access_project}
 
@@ -166,12 +177,25 @@ defmodule LightningWeb.API.WorkflowsController do
   end
 
   @doc """
-  Creates a workflow in the path's project, with its jobs, triggers and edges.
+  Creates a workflow in the path's project, with its jobs, triggers and edges,
+  all in one transaction.
 
-  Edges name jobs and triggers by the ids the request gives them, which are
-  replaced with new UUIDs. A refused body answers one 422 with every error in
-  it, and the plan limit on enabled triggers is checked only once the body is
-  valid (402 `exceeds_limit`).
+  The body is read as the request's version reads it
+  (`LightningWeb.API.WorkflowRequests.new_workflow/1`).
+  `2022-03-01` takes the workflow's fields flat, and replaces the ids of jobs
+  and triggers, which edges name them by, with new UUIDs. From `2026-12-01` it
+  is a resource document whose attributes carry the fields and the `triggers`,
+  `jobs` and `edges` lists, validated against the operation's request body in
+  the OpenAPI spec (`LightningWeb.API.RequestSpec`); every id in it, `data.id`
+  included, is the client's own UUID in lower case and is stored as sent, and
+  no two records share one. A workflow id already in use is 409 `id_taken`; a
+  job, trigger or edge id already in use is a `taken` entry.
+
+  A refused body answers one 422 with every error in it. `2022-03-01` may send
+  a trigger enabled: the plan limit is then asked only once the body is valid
+  (402 `exceeds_limit`), and the workflow is created live; otherwise it is
+  created a draft. `2026-12-01` takes no trigger `enabled`, so its workflows
+  start as drafts and go live through `PUT .../enabled`.
 
   ## Examples
 
@@ -193,27 +217,27 @@ defmodule LightningWeb.API.WorkflowsController do
   """
   @spec create(Plug.Conn.t(), map()) :: Plug.Conn.t() | {:error, term()}
   def create(conn, _params) do
-    body = conn.body_params
-
     with {:ok, project} <-
            Target.project(
              conn.assigns.scope,
              Request.param(conn, "project_id"),
              {:project_users, :create_workflow}
            ),
-         :ok <- Request.check_object(body),
+         {:ok, attrs, errors_at} <- WorkflowRequests.new_workflow(conn),
          {:ok, workflow} <-
-           %Workflow{}
-           |> Workflow.changeset(
-             body
-             |> remap_client_ids()
-             |> Map.put("project_id", project.id)
-           )
-           |> Request.validate_matches_path(body, :project_id, project.id)
-           |> save(conn.assigns.current_resource) do
+           project
+           |> Workflows.create_workflow(attrs, conn.assigns.current_resource)
+           |> answer(errors_at) do
       conn
       |> put_status(:created)
-      |> json(%{workflow: WorkflowsJSON.workflow(workflow)})
+      |> put_resp_header(
+        "location",
+        ~p"/api/projects/#{project}/workflows/#{workflow}"
+      )
+      |> render("show.json",
+        workflow: workflow,
+        include: [:triggers, :jobs, :edges]
+      )
     end
   end
 
@@ -275,8 +299,6 @@ defmodule LightningWeb.API.WorkflowsController do
   """
   @spec update(Plug.Conn.t(), map()) :: Plug.Conn.t() | {:error, term()}
   def update(conn, _params) do
-    body = conn.body_params
-
     with {:ok, workflow} <-
            Target.in_project(
              conn.assigns.scope,
@@ -288,18 +310,79 @@ defmodule LightningWeb.API.WorkflowsController do
              )
            ),
          :ok <- refuse_being_edited(workflow),
-         :ok <- Request.check_object(body),
+         {:ok, attrs, errors_at} <- WorkflowRequests.changes(conn),
          {:ok, workflow} <-
            workflow
-           |> Workflows.change_workflow(body)
-           |> Request.validate_matches_path(
-             body,
-             :project_id,
-             workflow.project_id
-           )
-           |> Request.validate_matches_path(body, :id, workflow.id)
-           |> save(conn.assigns.current_resource) do
+           |> Workflows.update_workflow(attrs, conn.assigns.current_resource)
+           |> answer(errors_at) do
       json(conn, %{workflow: WorkflowsJSON.workflow(workflow)})
+    end
+  end
+
+  @doc """
+  Turns a workflow on or off, as the workflow list's toggle does, from a
+  resource document whose one attribute is `enabled`:
+
+      {"data": {"type": "workflows", "attributes": {"enabled": true}}}
+
+  `data.id` may be sent and must be the path's. `true` makes the state `live`
+  and enables every trigger, together, asking the plan limit first when a
+  trigger would be enabled (402 `exceeds_limit`); `false` makes it `draft` and
+  disables them. Sending the value the workflow already has changes nothing
+  and records nothing. A missing `enabled`, or one that isn't a boolean, is
+  422 at `#/data/attributes/enabled`.
+
+  New in `2026-12-01`; answers the workflow with its triggers, the only
+  records it changes.
+
+  ## Examples
+
+      PUT /api/projects/a1b2c3d4-.../workflows/e5f6a7b8-.../enabled
+  """
+  @spec put_enabled(Plug.Conn.t(), map()) :: Plug.Conn.t() | {:error, term()}
+  def put_enabled(conn, _params) do
+    with {:ok, workflow} <-
+           Target.in_project(
+             conn.assigns.scope,
+             Request.param(conn, "project_id"),
+             {:project_users, :edit_workflow},
+             Request.param(conn, "id"),
+             &Workflows.get_workflow_for_project(&1, &2, include: [:triggers])
+           ),
+         {:ok, state} <- WorkflowRequests.state(conn, workflow),
+         {:ok, workflow} <-
+           Workflows.transition_state(
+             workflow,
+             state,
+             conn.assigns.current_resource
+           ) do
+      render(conn, "show.json", workflow: workflow, include: [:triggers])
+    end
+  end
+
+  @doc """
+  Deletes a workflow as the workflow list does: it is marked deleted, its
+  name freed and its triggers disabled, and it is 404 on every route after.
+
+  New in `2026-12-01`; answers 204 with no body.
+
+  ## Examples
+
+      DELETE /api/projects/a1b2c3d4-.../workflows/e5f6a7b8-...
+  """
+  @spec delete(Plug.Conn.t(), map()) :: Plug.Conn.t() | {:error, term()}
+  def delete(conn, _params) do
+    with {:ok, workflow} <-
+           Target.in_project(
+             conn.assigns.scope,
+             Request.param(conn, "project_id"),
+             {:project_users, :delete_workflow},
+             Request.param(conn, "id"),
+             &Workflows.get_workflow_for_project/2
+           ),
+         {:ok, _changes} <-
+           Workflows.mark_for_deletion(workflow, conn.assigns.current_resource) do
+      send_resp(conn, :no_content, "")
     end
   end
 
@@ -309,64 +392,14 @@ defmodule LightningWeb.API.WorkflowsController do
       else: :ok
   end
 
-  # The body is checked whole before the plan limit, so a 422 never
-  # carries a limit and a 402 never carries a field error.
-  defp save(changeset, user) do
-    changeset = GraphRules.validate(changeset)
-
-    with :ok <- refuse_invalid(changeset),
-         :ok <- WorkflowUsageLimiter.limit_workflow_activation(changeset) do
-      Workflows.save_workflow(changeset, user)
-    end
+  # A changeset the context refused answers as Errors places it, except an
+  # insert that lost the race for its id, which another request created
+  # first: 409 id_taken. Any other result passes through to the fallback.
+  defp answer({:error, %Changeset{} = changeset}, errors_at) do
+    if Request.id_taken?(changeset),
+      do: {:error, :id_taken},
+      else: {:error, Errors.problem(changeset, %{}, errors_at)}
   end
 
-  defp refuse_invalid(%Changeset{valid?: true}), do: :ok
-  defp refuse_invalid(changeset), do: {:error, changeset}
-
-  # On create, jobs and triggers carry ids of the client's choosing, which the
-  # edges refer to. Each becomes a new UUID; an edge naming an id no job or
-  # trigger carries keeps it, so the changeset reports it where it was sent.
-  defp remap_client_ids(body) do
-    {body, ids} = remap_ids(body, "jobs", %{})
-    {body, ids} = remap_ids(body, "triggers", ids)
-
-    case body do
-      %{"edges" => edges} when is_list(edges) ->
-        Map.put(body, "edges", Enum.map(edges, &remap_edge(&1, ids)))
-
-      _no_edges ->
-        body
-    end
-  end
-
-  defp remap_ids(body, key, ids) do
-    case body do
-      %{^key => items} when is_list(items) ->
-        {items, ids} = Enum.map_reduce(items, ids, &remap_id/2)
-        {Map.put(body, key, items), ids}
-
-      _no_list ->
-        {body, ids}
-    end
-  end
-
-  defp remap_id(%{"id" => client_id} = item, ids) when not is_nil(client_id) do
-    id = Ecto.UUID.generate()
-    {Map.put(item, "id", id), Map.put(ids, client_id, id)}
-  end
-
-  defp remap_id(item, ids), do: {item, ids}
-
-  defp remap_edge(%{} = edge, ids) do
-    Map.new(edge, fn
-      {key, value}
-      when key in ["source_job_id", "source_trigger_id", "target_job_id"] ->
-        {key, Map.get(ids, value, value)}
-
-      pair ->
-        pair
-    end)
-  end
-
-  defp remap_edge(edge, _ids), do: edge
+  defp answer(result, _errors_at), do: result
 end
