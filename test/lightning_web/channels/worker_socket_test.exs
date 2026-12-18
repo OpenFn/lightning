@@ -3,6 +3,8 @@ defmodule LightningWeb.WorkerSocketTest do
 
   import Lightning.TokenHelpers
 
+  alias LightningWeb.WorkerSocket
+
   describe "connect" do
     test "without a valid token" do
       assert LightningWeb.WorkerSocket |> connect(%{}) == {:error, :unauthorized}
@@ -52,5 +54,86 @@ defmodule LightningWeb.WorkerSocketTest do
       # The other half of the guard: what just connected carries no nbf.
       refute Map.has_key?(socket.assigns.claims, "nbf")
     end
+  end
+
+  describe "decoding large messages" do
+    # Real size on purpose: this shape needs about 56,000,000 words to decode.
+    test "decodes the costliest realistic message under max_frame_size" do
+      options = websocket_options()
+      message = step_complete(Jason.encode!(%{"rows" => csv_rows(173_453)}))
+
+      assert byte_size(message) in 10_900_000..options[:max_frame_size]
+      assert decoded?(options, message)
+    end
+
+    test "closes with 1009 when a message needs more than max_parse_heap_size" do
+      # Only messages over limit / 16 bytes (625 here) get the capped heap.
+      options = Keyword.put(websocket_options(), :max_parse_heap_size, 10_000)
+
+      assert decoded?(
+               options,
+               step_complete(%{"rows" => List.duplicate(1, 500)})
+             )
+
+      refute decoded?(
+               options,
+               step_complete(%{"rows" => List.duplicate(%{}, 5_000)})
+             )
+    end
+  end
+
+  # The topic isn't joined, so an "unmatched topic" reply means it decoded.
+  defp decoded?(options, message) do
+    {:ok, state} =
+      WorkerSocket.connect(%{
+        endpoint: @endpoint,
+        transport: :websocket,
+        options: options,
+        params: %{"token" => ws_worker_token(), "vsn" => "2.0.0"},
+        connect_info: %{}
+      })
+
+    {:ok, state} = WorkerSocket.init(state)
+
+    case WorkerSocket.handle_in({message, opcode: :text}, state) do
+      {:reply, :error, {:text, reply}, _state} ->
+        assert IO.iodata_to_binary(reply) =~ "unmatched topic"
+        true
+
+      {:stop, {:shutdown, :max_parse_heap_size}, {1009, _reason}, _state} ->
+        false
+    end
+  end
+
+  defp websocket_options do
+    {_path, WorkerSocket, opts} =
+      Enum.find(@endpoint.__sockets__(), &match?({_, WorkerSocket, _}, &1))
+
+    Phoenix.Socket.Transport.load_config(
+      Keyword.fetch!(opts, :websocket),
+      Phoenix.Transports.WebSocket
+    )
+  end
+
+  # Pass the output pre-encoded to send it as a string, as the worker does by
+  # default: it then decodes to one cheap binary instead of many objects.
+  defp step_complete(output) do
+    Jason.encode!([
+      "1",
+      "2",
+      "run:not-joined",
+      "step:complete",
+      %{
+        "step_id" => "s",
+        "job_id" => "j",
+        "reason" => "success",
+        "output_dataclip" => output
+      }
+    ])
+  end
+
+  defp csv_rows(count) do
+    for i <- 0..(count - 1),
+        do: ["#{i}", "A", "B", "2026-12-14", "#{rem(i, 7)}", "x", "y", "z"]
   end
 end

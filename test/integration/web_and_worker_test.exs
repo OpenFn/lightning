@@ -1025,6 +1025,162 @@ defmodule Lightning.WebAndWorkerTest do
     end
   end
 
+  describe "large worker messages" do
+    setup [:isolated_adaptors, :stub_rate_limiter_ok, :seed_default_adaptor]
+
+    # The worker sends a step's output as an escaped string in step:complete
+    # and the run's final state as JSON in run:complete. Rows of short strings
+    # are the costliest realistic shape to decode.
+    @tag :integration
+    @tag timeout: 180_000
+    test "an output just under the message limit is saved", %{
+      uri: uri,
+      runtime_manager: runtime_manager
+    } do
+      run = start_single_job_run!(uri, rows_expression(59_000))
+      Events.subscribe(run)
+      await_run_success(run.id, runtime_manager)
+
+      %{steps: [step]} = Runs.get(run.id, include: [:steps])
+      output = select_dataclip_body(step.output_dataclip_id)
+
+      assert length(output["rows"]) == 59_000
+      assert byte_size(Jason.encode!(output)) > 8_800_000
+    end
+
+    # run:complete carries the final state as JSON: 9.9 MB of empty objects
+    # needs about 74,000,000 words to decode. With :erase_all, step:complete
+    # carries no output.
+    @tag :integration
+    @tag timeout: 180_000
+    test "a message over the decode limit loses only its run; the worker reconnects",
+         %{uri: uri, runtime_manager: runtime_manager} do
+      attach_worker_telemetry()
+
+      refused =
+        start_single_job_run!(
+          uri,
+          "fn(state => ({ data: Array(3300000).fill({}) }));",
+          retention_policy: :erase_all
+        )
+
+      topic = "run:#{refused.id}"
+      Events.subscribe(refused)
+
+      # The worker is connected once it starts the step, so any connection
+      # after that is a reconnection: the socket closed with 1009, not 1000.
+      assert_receive %Events.StepStarted{}, 60_000
+      flush_worker_connections()
+      assert_receive {:handled, ^topic, "step:complete"}, 60_000
+      assert_receive :worker_connected, 60_000
+
+      next = start_single_job_run!(uri, "fn(state => state);")
+      Events.subscribe(next)
+      await_run_success(next.id, runtime_manager)
+
+      # The worker gives up on run:complete after its 30-second message
+      # timeout rather than resending it, so the worker doesn't reconnect again.
+      refute_receive :worker_connected, 35_000
+      refute_received {:handled, ^topic, "run:complete"}
+
+      refused = Runs.get(refused.id, include: [:steps])
+      assert refused.state == :started
+      assert [%{exit_reason: "success"}] = refused.steps
+
+      # The Janitor marks it lost once its run timeout and grace period pass.
+      Repo.update_all(
+        from(r in Lightning.Run, where: r.id == ^refused.id),
+        set: [started_at: DateTime.add(DateTime.utc_now(), -1, :day)]
+      )
+
+      Lightning.Janitor.find_and_update_lost()
+
+      assert %{state: :lost, error_type: "LostAfterStart"} =
+               Repo.get!(Lightning.Run, refused.id)
+    end
+  end
+
+  defp start_single_job_run!(uri, body, project_attrs \\ []) do
+    trigger = build(:trigger, type: :webhook, enabled: true)
+    job = build(:job, body: body)
+
+    workflow =
+      build(:workflow, project: insert(:project, project_attrs))
+      |> with_trigger(trigger)
+      |> with_job(job)
+      |> with_edge({trigger, job}, condition_type: :always)
+      |> insert()
+
+    Snapshot.create(workflow)
+
+    assert %{status: 200, body: %{"work_order_id" => work_order_id}} =
+             Tesla.post!(build_tesla_client(uri), "/i/#{trigger.id}", %{"x" => 1})
+
+    assert %{runs: [run]} = WorkOrders.get(work_order_id, include: [:runs])
+    run
+  end
+
+  defp rows_expression(rows) do
+    """
+    fn(state => {
+      const rows = [];
+      for (let i = 0; i < #{rows}; i++) {
+        rows.push({
+          id: i,
+          patient_id: 'P-' + (100000 + i),
+          name: 'Person ' + i,
+          age: i % 90,
+          weight: 60.5 + (i % 30),
+          visit: { date: '2026-12-14', facility: 'F-' + (i % 500) },
+          tags: ['a', 'b', 'c'],
+        });
+      }
+      return { ...state, rows };
+    });
+    """
+  end
+
+  defp attach_worker_telemetry do
+    id = "web-and-worker-#{inspect(self())}"
+
+    :telemetry.attach_many(
+      id,
+      [[:phoenix, :socket_connected], [:phoenix, :channel_handled_in]],
+      &__MODULE__.handle_worker_telemetry/4,
+      self()
+    )
+
+    on_exit(fn -> :telemetry.detach(id) end)
+  end
+
+  @doc false
+  def handle_worker_telemetry(
+        [:phoenix, :socket_connected],
+        _measurements,
+        %{user_socket: LightningWeb.WorkerSocket, result: :ok},
+        test_pid
+      ),
+      do: send(test_pid, :worker_connected)
+
+  def handle_worker_telemetry(
+        [:phoenix, :channel_handled_in],
+        _measurements,
+        %{event: event, socket: socket},
+        test_pid
+      ),
+      do: send(test_pid, {:handled, socket.topic, event})
+
+  def handle_worker_telemetry(_event, _measurements, _metadata, _test_pid),
+    do: :ok
+
+  defp flush_worker_connections do
+    receive do
+      :worker_connected -> flush_worker_connections()
+    after
+      0 -> :ok
+    end
+  end
+
   defp seed_default_adaptor(_context) do
     Lightning.AdaptorTestHelpers.seed_adaptor_package(
       "@openfn/language-common",
@@ -1105,6 +1261,14 @@ defmodule Lightning.WebAndWorkerTest do
         log: :debug,
         port: Enum.random(2223..3333),
         worker_secret: Lightning.Config.worker_secret()
+      )
+      # A claim that reaches Lightning between tests, when no test owns the
+      # mocks, crashes its channel, and the worker waits for the reply until
+      # its claim timeout, an hour by default.
+      |> Keyword.update(
+        :env,
+        [{"WORKER_CLAIM_TIMEOUT_SECONDS", "10"}],
+        &[{"WORKER_CLAIM_TIMEOUT_SECONDS", "10"} | &1]
       )
 
     start_supervised!({RuntimeManager, opts}, restart: :temporary)
