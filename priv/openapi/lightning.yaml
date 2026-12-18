@@ -466,17 +466,17 @@ paths:
         Creates a workflow in the project, with its triggers, jobs and edges, in
         one step: anything refused creates nothing. The body is a JSON:API
         resource document carrying the whole workflow, as the workflow editor's
-        first save does; Lightning fills nothing in beyond each field's
-        default. Every id is the client's own UUID and is stored as sent, and
-        edges name their trigger and jobs by those ids. The workflow is created
-        a draft, its triggers enabled as sent. A workflow id in use anywhere is
-        409 id_taken, never an update; a trigger, job or edge id in use is a
-        taken entry. Errors point into the document, such as
+        first save does; Lightning fills nothing in beyond each field's default.
+        Every id is the client's own UUID and is stored as sent, and edges name
+        their trigger and jobs by those ids. The workflow is created a draft,
+        its triggers enabled as sent. A workflow id in use anywhere is 409
+        id_taken, never an update; a trigger, job or edge id in use is a taken
+        entry. Errors point into the document, such as
         #/data/attributes/jobs/0/name, and a key the route doesn't take is an
-        unknown_key entry. The plan's limit on enabled triggers is checked
-        once the document is valid. To editors, admins and owners of the project, support staff it
-        allows support access and has no other role for, and the service
-        account.
+        unknown_key entry. The plan's limit on enabled triggers is checked once
+        the document is valid. To editors, admins and owners of the project,
+        support staff it allows support access and has no other role for, and
+        the service account.
       parameters:
         - $ref: '#/components/parameters/ApiVersion'
         - $ref: '#/components/parameters/ProjectIdInPath'
@@ -564,8 +564,8 @@ paths:
         '409':
           description: >
             scheduled_for_deletion for a project scheduled for deletion;
-            id_taken for a data.id another workflow has, a deleted one
-            included, whether or not the caller can see it.
+            id_taken for a data.id another workflow has, a deleted one included,
+            whether or not the caller can see it.
           content:
             application/json:
               schema:
@@ -743,9 +743,9 @@ paths:
         Deletes the workflow as the workflow list does: it is marked deleted,
         its name freed for another and its triggers disabled, and from then on
         it is left out of the list and is 404 here. A workflow open in the
-        editor is deleted too, and the editor is told. To editors, admins and owners of the project, support staff it
-        allows support access and has no other role for, and the service
-        account.
+        editor is deleted too, and the editor is told. To editors, admins and
+        owners of the project, support staff it allows support access and has no
+        other role for, and the service account.
       parameters:
         - $ref: '#/components/parameters/ApiVersion'
         - $ref: '#/components/parameters/ProjectIdInPath'
@@ -785,13 +785,13 @@ paths:
         enabled true its state becomes live and every trigger is enabled,
         together; when a trigger would be enabled, the plan's limit is asked
         first. With enabled false its state becomes draft and every trigger is
-        disabled. Sending the value the workflow already has changes nothing
-        and records nothing. A workflow open in the editor is changed too, and
-        the editor is told. The body is read once the caller and the workflow
-        are known, so a caller who may not change the workflow gets 403, and
-        a missing workflow 404, whatever the body. To editors, admins and
-        owners of the project, support staff it allows support access and has
-        no other role for, and the service account.
+        disabled. Sending the value the workflow already has changes nothing and
+        records nothing. A workflow open in the editor is changed too, and the
+        editor is told. The body is read once the caller and the workflow are
+        known, so a caller who may not change the workflow gets 403, and a
+        missing workflow 404, whatever the body. To editors, admins and owners
+        of the project, support staff it allows support access and has no other
+        role for, and the service account.
       parameters:
         - $ref: '#/components/parameters/ApiVersion'
         - $ref: '#/components/parameters/ProjectIdInPath'
@@ -833,11 +833,10 @@ paths:
         '422':
           description: >
             invalid, with an entry for each thing wrong with the document:
-            required or type at #/data/attributes/enabled for an enabled that
-            is missing, null or not a JSON boolean ("true" included);
-            unknown_key for a key the route doesn't take; not_allowed at
-            #/data/type; mismatch at #/data/id for an id other than the
-            path's.
+            required or type at #/data/attributes/enabled for an enabled that is
+            missing, null or not a JSON boolean ("true" included); unknown_key
+            for a key the route doesn't take; not_allowed at #/data/type;
+            mismatch at #/data/id for an id other than the path's.
           content:
             application/json:
               schema:
@@ -4023,8 +4022,8 @@ components:
       description: >
         scheduled_for_deletion for a project scheduled for deletion;
         concurrent_edit when another request changed or deleted the workflow
-        while this one ran. A workflow open in the editor is changed anyway,
-        as the workflow list allows.
+        while this one ran. A workflow open in the editor is changed anyway, as
+        the workflow list allows.
       content:
         application/json:
           schema:
@@ -4944,9 +4943,9 @@ components:
       type: object
       description: >
         A workflow, as every JSON:API response gives it: the workflow list's
-        data, the answer to creating a workflow or turning it on or off, and
-        the projects lists' include=workflows. It has no links.self until there
-        is a route for one workflow in this shape.
+        data, the answer to creating a workflow or turning it on or off, and the
+        projects lists' include=workflows. It has no links.self until there is a
+        route for one workflow in this shape.
       additionalProperties: false
       required: [type, id, attributes, relationships]
       properties:
@@ -5001,8 +5000,9 @@ components:
           description: >
             Always its project; triggers, jobs, edges, stats and last_work_order
             each when include asked for it on the workflow list, absent
-            otherwise. A write's answer always has triggers, jobs and edges. A relationship asked for and empty is {"data": []},
-            or {"data": null} for one record.
+            otherwise. A write's answer always has triggers, jobs and edges. A
+            relationship asked for and empty is {"data": []}, or {"data": null}
+            for one record.
           additionalProperties: false
           required: [project]
           properties:
@@ -5444,7 +5444,8 @@ components:
         cron_expression:
           type: string
           nullable: true
-          description: A cron trigger's schedule; every day at midnight if left out.
+          description:
+            A cron trigger's schedule; every day at midnight if left out.
         cron_cursor_job_id:
           type: string
           format: uuid
@@ -5462,7 +5463,8 @@ components:
           type: string
           nullable: true
           enum: [before_start, after_completion, custom]
-          description: When a webhook trigger answers its caller; before_start if left out.
+          description:
+            When a webhook trigger answers its caller; before_start if left out.
         webhook_response_config:
           type: object
           nullable: true
@@ -5507,7 +5509,9 @@ components:
           type: string
           format: uuid
           nullable: true
-          description: A keychain credential of this project; not with a project credential.
+          description:
+            A keychain credential of this project; not with a project
+            credential.
 
     NewEdge:
       type: object
@@ -5539,7 +5543,8 @@ components:
         condition_expression:
           type: string
           nullable: true
-          description: The JavaScript a js_expression edge tests; required for one.
+          description:
+            The JavaScript a js_expression edge tests; required for one.
         condition_label:
           type: string
           nullable: true
