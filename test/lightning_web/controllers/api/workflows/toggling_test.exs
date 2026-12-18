@@ -106,14 +106,17 @@ defmodule LightningWeb.API.Workflows.TogglingTest do
       assert audit_events(workflow) == []
     end
 
-    test "is refused 402 when the plan's limit is reached, and changes nothing",
+    test "asks the plan's limit when a trigger would be enabled, whatever the state, and is refused 402 at it, changing nothing",
          %{conn: conn, project: project} do
-      workflow = workflow_with_trigger(project, :draft, false)
-      before = stored(workflow)
+      # A live workflow whose triggers are off is turned on by its triggers,
+      # so its state alone can't decide whether the limit is asked.
+      for state <- [:draft, :live],
+          # The limiter picks its own reasons; every one but the run and
+          # request limits is the plan's.
+          reason <- [:exceeds_limit, :too_many_workflows] do
+        workflow = workflow_with_trigger(project, state, false)
+        before = stored(workflow)
 
-      # The limiter picks its own reasons; every one but the run and request
-      # limits is the plan's.
-      for reason <- [:exceeds_limit, :too_many_workflows] do
         Mox.stub(
           Lightning.Extensions.MockUsageLimiter,
           :limit_action,
@@ -128,6 +131,29 @@ defmodule LightningWeb.API.Workflows.TogglingTest do
 
         assert stored(workflow) == before
       end
+    end
+
+    test "a draft whose triggers are already on goes live with a release, without asking the plan's limit",
+         %{conn: conn, project: project} do
+      workflow = workflow_with_trigger(project, :draft, true)
+      test = self()
+
+      Mox.stub(
+        Lightning.Extensions.MockUsageLimiter,
+        :limit_action,
+        fn action, _context ->
+          send(test, {:limit_asked, action.type})
+          :ok
+        end
+      )
+
+      conn
+      |> toggle(project, workflow, true)
+      |> json_response(200)
+
+      refute_received {:limit_asked, :activate_workflow}
+      assert %{state: :live, triggers: [%{enabled: true}]} = stored(workflow)
+      assert [%{kind: :go_live}] = releases(workflow)
     end
 
     test "goes ahead while the workflow is open in the editor, as the workflow list's toggle does",
@@ -290,6 +316,44 @@ defmodule LightningWeb.API.Workflows.TogglingTest do
                triggers: [%{enabled: false}]
              } =
                stored(workflow)
+    end
+
+    test "turning off a workflow another request changed mid-write is 409 concurrent_edit, and leaves it as the other request left it",
+         %{conn: conn, project: project} do
+      workflow = workflow_with_trigger(project, :live, true)
+      Lightning.RaceHelpers.bump_workflow_lock_mid_save(workflow.id)
+
+      conn
+      |> toggle(project, workflow, false)
+      |> assert_problem(409, :concurrent_edit, [])
+
+      assert %Workflow{
+               state: :live,
+               lock_version: 1,
+               triggers: [%{enabled: true}]
+             } =
+               stored(workflow)
+    end
+
+    test "turning on a workflow another request deletes mid-write is 409 concurrent_edit, and leaves it deleted with its triggers off",
+         %{conn: conn, project: project, user: user} do
+      workflow = workflow_with_trigger(project, :draft, false)
+
+      Lightning.RaceHelpers.after_first_query("workflows", workflow.id, fn _id ->
+        {:ok, _changes} =
+          workflow
+          |> Repo.reload!()
+          |> Lightning.Workflows.mark_for_deletion(user)
+      end)
+
+      conn
+      |> toggle(project, workflow, true)
+      |> assert_problem(409, :concurrent_edit, [])
+
+      assert %Workflow{state: :draft, triggers: [%{enabled: false}]} =
+               stored = stored(workflow)
+
+      assert stored.deleted_at
     end
   end
 end

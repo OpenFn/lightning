@@ -7,6 +7,7 @@ defmodule LightningWeb.API.Request do
   alias Ecto.Changeset
   alias LightningWeb.API.Errors
   alias LightningWeb.API.Problem
+  alias LightningWeb.API.Request.Schema
 
   @mismatch {"does not match the id in the path", code: :mismatch}
 
@@ -95,11 +96,18 @@ defmodule LightningWeb.API.Request do
 
   Options:
 
-    * `:attributes` - the attribute keys the route accepts.
+    * `:schema` - the route's request schema, an embedded schema in
+      `LightningWeb.API.Requests` that `LightningWeb.API.Request.Schema`
+      reads the attributes into: keys at any depth, JSON types and what the
+      API requires. The attributes returned are the values that cast. A new
+      route uses this.
+    * `:attributes` - for a route not yet moved to a request schema, the
+      attribute keys it accepts, checked one level deep and returned as sent.
     * `:id` - the id the URL names, already known to be a UUID.
     * `:client_id` - `true` when a create takes the new record's id from
       `data`, of the client's choosing. It may be left out; one that isn't a
-      UUID is an entry.
+      UUID, or isn't in lower case, is an entry. A request schema with a
+      virtual `id` field gets it there.
 
     Without `:id` or `:client_id`, `data` takes no `id`.
     * `:meta` - the keys the route accepts in the top-level `meta`, for what
@@ -127,6 +135,7 @@ defmodule LightningWeb.API.Request do
       {attributes, attributes_entries} = object(data, [:data, :attributes])
       {meta, meta_entries} = meta(body, meta_keys)
       {client_id, client_id_entries} = client_id(data, opts[:client_id])
+      {attributes, schema_entries} = read_attributes(attributes, client_id, opts)
 
       entries =
         unknown_keys(body, [], if(meta_keys, do: [:data, :meta], else: [:data])) ++
@@ -142,11 +151,7 @@ defmodule LightningWeb.API.Request do
           id_mismatch(data, [:data], id) ++
           client_id_entries ++
           attributes_entries ++
-          unknown_keys(
-            attributes,
-            [:data, :attributes],
-            Keyword.fetch!(opts, :attributes)
-          ) ++
+          schema_entries ++
           meta_entries
 
       {:ok, %{id: client_id, attributes: attributes, meta: meta}, entries}
@@ -155,8 +160,19 @@ defmodule LightningWeb.API.Request do
 
   defp client_id(%{"id" => value}, true) do
     case id({[:data, :id], value}) do
-      {:ok, id} ->
-        {id, []}
+      # The client matches its id by string in every answer, so Lightning
+      # never rewrites one.
+      {:ok, ^value} ->
+        {value, []}
+
+      {:ok, _lowered} ->
+        {nil,
+         [
+           Errors.entry(
+             [:data, :id],
+             {"must be written in lower case", code: :format}
+           )
+         ]}
 
       {:error, _invalid} ->
         {nil, [Errors.entry([:data, :id], Errors.not_a_uuid())]}
@@ -164,6 +180,26 @@ defmodule LightningWeb.API.Request do
   end
 
   defp client_id(_data, _client_id), do: {nil, []}
+
+  defp read_attributes(attributes, client_id, opts) do
+    case Keyword.fetch(opts, :schema) do
+      {:ok, schema} ->
+        data =
+          if :id in schema.__schema__(:virtual_fields),
+            do: %{id: client_id},
+            else: %{}
+
+        Schema.read(schema, attributes, [:data, :attributes], data)
+
+      :error ->
+        {attributes,
+         unknown_keys(
+           attributes,
+           [:data, :attributes],
+           Keyword.fetch!(opts, :attributes)
+         )}
+    end
+  end
 
   # A route that takes no `meta` refuses it as an unknown key, not key by key.
   defp meta(_body, nil), do: {%{}, []}

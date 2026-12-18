@@ -79,15 +79,27 @@ Tests for these files follow `.claude/rules/api-tests.md`. Policies and `Lightni
   3. For an entry code set in `lib/lightning_web`, add it to the entry list.
   4. For a response code, add it with its status and fixed detail, add the row to `codes_test.exs`, then produce it with a `FallbackController` clause or `Problem.new`.
 
+## Request bodies
+
+- A write route says what its body may contain in a request schema: an embedded schema in `LightningWeb.API.Requests`, one per route and body format, named for the body (`NewWorkflowDocument`, `WorkflowEnabledDocument`). Read it with `Request.document(conn, type, schema: Module)`. `WorkflowsController.create/2` at `2026-12-01` and `put_enabled/2` are the examples to copy.
+- Why: a list of keys in the controller is flat, so a nested body needs a hand-written walk, and one missed a level. Ecto's own casts take `"true"` and `"5"`. And a context changeset casts fields no client may set (`Project.changeset/2` casts `requires_mfa`), so the API's allowlist can't be the context's cast.
+- What goes in it: the keys at every depth, a nested object as its own module under `embeds_one` or `embeds_many`; JSON types from `LightningWeb.API.Types` (`Boolean`, `Integer`, `UUID`), never `:boolean`, `:integer` or `Ecto.UUID`; an enum as `Ecto.Enum` over the domain schema's own values; what the API requires, worded as the domain words it; and a rule across the document, such as one id per record. Anything that needs the database, the graph or another record stays in the context.
+- The reader refuses an unknown key at any depth and codes every cast error at the client's pointer, so a controller writes none of that. `body.attributes` holds only the values that cast, with string keys at every depth, and a `null` reads as left out, so the context's default applies. No route needs `null` to clear a stored value yet; the first that does extends the reader.
+- Refuse `body.entries` before the context sees anything, so a domain error never comes from a value the schema refused. Then build the context's changeset once, from `body.attributes`, and hand that same changeset to the write (`Workflows.change_new_workflow/3`, then `save_workflow/3`).
+- A virtual field gets what the request sent outside the attributes: `Request.document/3` puts a create's `data.id` in a virtual `id`, so a rule across the document can see it. A virtual field is never a key the client may send.
+- Each request schema exports `operation_id/0`. `test/lightning_web/api/request_schemas_test.exs` holds it to that operation's `requestBody` both ways: the same keys, the same required keys, closed objects, a key nullable exactly when it may be left out, and the same types, enum values and UUID pattern. Change the schema and the spec in one commit.
+- Not moved yet, so still on `attributes:` or `Request.check/3`: `ProjectController` create and update, `MeController`, and the flat `2022-03-01` bodies. Move a route when you next change its body. A new route never takes `attributes:`.
+
 ## A new endpoint
 
-- Six steps:
+- Seven steps:
   1. Choose the pipeline; for people and the service account, `person_or_service_account_api`.
   2. Give the action a token grant and a rule in a policy (see `policies.md`). A new resource API brings its own write grant, added to `Lightning.ServiceAccount.AccessToken`'s list; a write grant also covers reads of that resource, unless the resource has its own read grant, as users have `users:read`.
   3. Add `plug AuthorizeAction, {policy, action}` per action.
   4. Name the route's parent, the instance or a project. On `conn.assigns.scope`, use `Target.project/3` for a project, `Target.in_project/5` for a record in the path's project, `Target.in_project_of/5` for a top-level record whose project comes from the record, and `Target.record/4` for a top-level record with no project, such as a credential. Delete hand-written not-found branches. A lookup outside `Target` asks the policy before it answers `:not_found`.
   5. Leave every status to `FallbackController`.
-  6. Describe it in the OpenAPI spec, with its `security` (see Docs). `API.md` doesn't change.
+  6. A write reads its body with a request schema (see Request bodies).
+  7. Describe it in the OpenAPI spec, with its `security` (see Docs). `API.md` doesn't change.
 
 ## Docs
 

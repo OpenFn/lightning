@@ -18,7 +18,10 @@ defmodule LightningWeb.API.WorkflowsController do
   an id, the edges form no cycle, one enabled edge leaves the one enabled
   trigger, and an update removes no trigger. On create at `2022-03-01`, the ids
   of jobs and triggers are the client's own and are replaced with new UUIDs;
-  from `2026-12-01` they are stored as sent. A workflow open in the editor
+  from `2026-12-01` they are stored as sent. From `2026-12-01` a body is read
+  by its request schema in `LightningWeb.API.Requests`, which refuses a key it
+  doesn't take at any depth and a value that isn't the JSON type it holds,
+  before the domain's rules are asked. A workflow open in the editor
   can't be updated, but it can be turned on or off and deleted, as the
   workflow list allows.
 
@@ -102,6 +105,8 @@ defmodule LightningWeb.API.WorkflowsController do
   alias LightningWeb.API.FallbackController
   alias LightningWeb.API.Filters
   alias LightningWeb.API.Request
+  alias LightningWeb.API.Requests.NewWorkflowDocument
+  alias LightningWeb.API.Requests.WorkflowEnabledDocument
   alias LightningWeb.API.Target
   alias LightningWeb.API.Version
   alias LightningWeb.API.WorkflowsJSON
@@ -109,9 +114,9 @@ defmodule LightningWeb.API.WorkflowsController do
   action_fallback FallbackController
 
   # First, so every answer from this controller, refusals too, has the
-  # version's view. Only the project's list renders through a view; the other
-  # actions answer with `json/2` and `WorkflowsJSON.workflow/1` at every
-  # version.
+  # version's view. The project's list, create and `put_enabled` render
+  # through it; `show` and `update` answer with `json/2` and
+  # `WorkflowsJSON.workflow/1` at every version.
   plug :put_view_since, %{~V[2026-12-01] => LightningWeb.API.WorkflowsJSONAPI}
 
   plug :require_since, ~V[2026-12-01] when action in [:put_enabled, :delete]
@@ -188,9 +193,11 @@ defmodule LightningWeb.API.WorkflowsController do
   `2022-03-01` takes the workflow's fields flat, and replaces the ids of jobs
   and triggers, which edges name them by, with new UUIDs. From `2026-12-01` it
   is a resource document whose attributes carry the fields and the `triggers`,
-  `jobs` and `edges` lists; every id in it, `data.id` included, is the
-  client's own UUID and is stored as sent. A workflow id already in use is 409
-  `id_taken`; a job, trigger or edge id already in use is a `taken` entry.
+  `jobs` and `edges` lists, read by its request schema,
+  `LightningWeb.API.Requests.NewWorkflowDocument`; every id in it, `data.id`
+  included, is the client's own UUID in lower case and is stored as sent, and
+  no two records share one. A workflow id already in use is 409 `id_taken`; a
+  job, trigger or edge id already in use is a `taken` entry.
 
   A refused body answers one 422 with every error in it, and the plan limit on
   enabled triggers is checked only once the body is valid (402
@@ -225,10 +232,7 @@ defmodule LightningWeb.API.WorkflowsController do
            ),
          {:ok, new} <- read_new_workflow(conn, project),
          {:ok, workflow} <-
-           save(new.changeset, conn.assigns.current_resource,
-             entries: new.entries,
-             under: new.under
-           ) do
+           save(new.changeset, conn.assigns.current_resource, new.under) do
       conn
       |> put_status(:created)
       |> put_resp_header(
@@ -261,73 +265,25 @@ defmodule LightningWeb.API.WorkflowsController do
         )
         |> Request.validate_matches_path(body, :project_id, project.id)
 
-      {:ok, %{changeset: changeset, entries: [], under: []}}
+      {:ok, %{changeset: changeset, under: []}}
     end
   end
 
-  @attributes [
-    :name,
-    :concurrency,
-    :enable_job_logs,
-    :positions,
-    :triggers,
-    :jobs,
-    :edges
-  ]
-
-  # The keys each item of a list takes, as the workflow list gives them, with
-  # an id naming another record as its `_id` key.
-  @item_keys %{
-    "triggers" => [
-      :id,
-      :type,
-      :enabled,
-      :cron_expression,
-      :cron_cursor_job_id,
-      :comment,
-      :custom_path,
-      :webhook_reply,
-      :webhook_response_config
-    ],
-    "jobs" => [
-      :id,
-      :name,
-      :adaptor,
-      :body,
-      :project_credential_id,
-      :keychain_credential_id
-    ],
-    "edges" => [
-      :id,
-      :source_trigger_id,
-      :source_job_id,
-      :target_job_id,
-      :condition_type,
-      :condition_expression,
-      :condition_label,
-      :enabled
-    ]
-  }
-
+  # The body's shape is checked whole before the domain sees it, so a
+  # domain error never comes from a value the request schema refused. A
+  # workflow id in use is 409, before either.
   defp read_document(conn, project) do
     with {:ok, body} <-
            Request.document(conn, "workflows",
              client_id: true,
-             attributes: @attributes
+             schema: NewWorkflowDocument
            ),
          :ok <- refuse_taken(body.id),
-         # A list that isn't a list of objects can't reach the changeset,
-         # which has no code for it, so it answers alone.
-         :ok <- Errors.refuse(shape_entries(body)) do
-      changeset =
-        %Workflow{id: body.id}
-        |> Workflow.changeset(Map.put(body.attributes, "project_id", project.id))
-        |> Changeset.unique_constraint(:id, name: "workflows_pkey")
-
+         :ok <- Errors.refuse(body.entries) do
       {:ok,
        %{
-         changeset: changeset,
-         entries: body.entries ++ item_entries(body) ++ target_entries(body),
+         changeset:
+           Workflows.change_new_workflow(project, body.id, body.attributes),
          under: body.attributes_under
        }}
     end
@@ -342,55 +298,6 @@ defmodule LightningWeb.API.WorkflowsController do
       {:ok, _project_id} -> {:error, :id_taken}
       {:error, :not_found} -> :ok
     end
-  end
-
-  defp shape_entries(%Request.Body{} = body) do
-    %{attributes: attributes, attributes_under: under, entries: entries} = body
-
-    shape =
-      for key <- Map.keys(@item_keys),
-          Map.has_key?(attributes, key),
-          entry <- list_of_objects(attributes[key], under ++ [key]),
-          do: entry
-
-    if shape == [], do: [], else: entries ++ shape
-  end
-
-  defp list_of_objects(items, path) when is_list(items) do
-    for {item, index} <- Enum.with_index(items),
-        not is_map(item),
-        do: Errors.entry(path ++ [index], {"is invalid", code: :type})
-  end
-
-  defp list_of_objects(_items, path),
-    do: [Errors.entry(path, {"is invalid", code: :type})]
-
-  # Every edge leads to a job. The edge changeset lets the target go, for an
-  # edge whose job is deleted under it, but nothing creates one like that.
-  defp target_entries(%Request.Body{
-         attributes: attributes,
-         attributes_under: under
-       }) do
-    for {edge, index} <- Enum.with_index(attributes["edges"] || []),
-        is_nil(edge["target_job_id"]),
-        do:
-          Errors.entry(
-            under ++ ["edges", index, "target_job_id"],
-            {"can't be blank", code: :required}
-          )
-  end
-
-  defp item_entries(%Request.Body{
-         attributes: attributes,
-         attributes_under: under
-       }) do
-    for {key, accepted} <- @item_keys,
-        items = attributes[key],
-        is_list(items),
-        {item, index} <- Enum.with_index(items),
-        is_map(item),
-        entry <- Request.unknown_keys(item, under ++ [key, index], accepted),
-        do: entry
   end
 
   @doc """
@@ -512,37 +419,17 @@ defmodule LightningWeb.API.WorkflowsController do
          {:ok, body} <-
            Request.document(conn, "workflows",
              id: workflow.id,
-             attributes: [:enabled]
+             schema: WorkflowEnabledDocument
            ),
-         {:ok, enabled} <- read_enabled(body),
+         :ok <- Errors.refuse(body.entries),
          {:ok, workflow} <-
            Workflows.transition_state(
              workflow,
-             if(enabled, do: :live, else: :draft),
+             if(body.attributes["enabled"], do: :live, else: :draft),
              conn.assigns.current_resource
            ) do
       render(conn, "show.json", workflow: workflow, include: @whole)
     end
-  end
-
-  # Strictly a JSON boolean: Ecto's `:boolean` cast would also take "true"
-  # and "0".
-  defp read_enabled(%Request.Body{attributes: attributes} = body) do
-    path = body.attributes_under ++ [:enabled]
-
-    {enabled, entries} =
-      case Map.get(attributes, "enabled") do
-        value when is_boolean(value) ->
-          {value, []}
-
-        nil ->
-          {nil, [Errors.entry(path, {"can't be blank", code: :required})]}
-
-        _other ->
-          {nil, [Errors.entry(path, {"is invalid", code: :type})]}
-      end
-
-    with :ok <- Errors.refuse(body.entries ++ entries), do: {:ok, enabled}
   end
 
   @doc """
@@ -578,15 +465,12 @@ defmodule LightningWeb.API.WorkflowsController do
   end
 
   # The body is checked whole before the plan limit, so a 422 never
-  # carries a limit and a 402 never carries a field error. `entries` are the
-  # body's own errors, answered with the changeset's; `under` is where the
-  # changeset's fields sit in the body.
-  defp save(changeset, user, opts \\ []) do
-    entries = Keyword.get(opts, :entries, [])
-    under = Keyword.get(opts, :under, [])
+  # carries a limit and a 402 never carries a field error. `under` is where
+  # the changeset's fields sit in the body.
+  defp save(changeset, user, under \\ []) do
     changeset = GraphRules.validate(changeset)
 
-    with :ok <- refuse_invalid(changeset, entries, under),
+    with :ok <- refuse_invalid(changeset, under),
          :ok <- WorkflowUsageLimiter.limit_workflow_activation(changeset) do
       case Workflows.save_workflow(changeset, user) do
         {:error, %Changeset{} = changeset} ->
@@ -600,16 +484,10 @@ defmodule LightningWeb.API.WorkflowsController do
     end
   end
 
-  defp refuse_invalid(%Changeset{valid?: true}, [], _under), do: :ok
+  defp refuse_invalid(%Changeset{valid?: true}, _under), do: :ok
 
-  defp refuse_invalid(changeset, [], under),
+  defp refuse_invalid(changeset, under),
     do: {:error, Errors.problem(changeset, %{}, under: under)}
-
-  defp refuse_invalid(changeset, entries, under),
-    do:
-      Errors.refuse(
-        entries ++ Errors.from_changeset(changeset, %{}, under: under)
-      )
 
   # On create, jobs and triggers carry ids of the client's choosing, which the
   # edges refer to. Each becomes a new UUID; an edge naming an id no job or

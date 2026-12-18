@@ -191,7 +191,7 @@ defmodule LightningWeb.API.ErrorsTest do
   end
 
   describe "which code an Ecto error gets" do
-    test "a value outside an enum's set is not_allowed, and a failed cast to any other type is type" do
+    test "a value outside an enum's set is not_allowed, and a failed cast to any other type, an association's or an embed's included, is type" do
       user_id = Ecto.UUID.generate()
 
       for {changeset, entry} <- [
@@ -206,7 +206,17 @@ defmodule LightningWeb.API.ErrorsTest do
             {Project.changeset(%Project{}, %{
                "name" => "type",
                "concurrency" => "x"
-             }), entry_at("#/concurrency", :type, "is invalid")}
+             }), entry_at("#/concurrency", :type, "is invalid")},
+            {Workflow.changeset(%Workflow{}, %{"name" => "w", "jobs" => "x"}),
+             entry_at("#/jobs", :type, "is invalid")},
+            {Lightning.Workflows.Trigger.changeset(
+               %Lightning.Workflows.Trigger{},
+               %{
+                 "type" => "webhook",
+                 "webhook_reply" => "after_completion",
+                 "webhook_response_config" => "x"
+               }
+             ), entry_at("#/webhook_response_config", :type, "is invalid")}
           ] do
         assert Errors.from_changeset(changeset) == [entry]
       end
@@ -306,6 +316,14 @@ defmodule LightningWeb.API.ErrorsTest do
                    )
                  ]
                }
+    end
+
+    test "raises for a changeset refused with no error to answer with, rather than guess a status" do
+      changeset = %{Ecto.Changeset.change(%Project{}) | valid?: false}
+
+      assert_raise ArgumentError,
+                   "a changeset that is not valid has no error to answer with",
+                   fn -> Errors.problem(changeset) end
     end
 
     test "answers 422 invalid with a taken entry when the only error is taken, whether a unique constraint or an application check found it" do

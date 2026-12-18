@@ -816,6 +816,23 @@ defmodule Lightning.Workflows do
   end
 
   @doc """
+  The changeset for a new workflow in `project`, under `id` when the caller
+  chose one, from `attrs` with string keys: the workflow's fields and its
+  `triggers`, `jobs` and `edges`, each under the id the caller gave it.
+
+  Built once, for its errors and then for `save_workflow/3`, which takes it as
+  it is. An `id` another request takes first fails the insert with a
+  `unique` error on `:id`.
+  """
+  @spec change_new_workflow(Project.t(), Ecto.UUID.t() | nil, map()) ::
+          Ecto.Changeset.t(Workflow.t())
+  def change_new_workflow(%Project{id: project_id}, id, attrs) do
+    %Workflow{id: id}
+    |> Workflow.changeset(Map.put(attrs, "project_id", project_id))
+    |> Ecto.Changeset.unique_constraint(:id, name: "workflows_pkey")
+  end
+
+  @doc """
   Returns a list of workflows for a project with optional filtering, sorting, and preloading.
 
   ## Parameters

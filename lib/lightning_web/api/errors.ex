@@ -39,7 +39,11 @@ defmodule LightningWeb.API.Errors do
     number: :out_of_range,
     confirmation: :mismatch,
     acceptance: :must_accept,
-    unsafe_unique: :taken
+    unsafe_unique: :taken,
+    # cast_embed and cast_assoc's "is invalid", for a value that isn't an
+    # object, or a list of objects, where the schema holds one.
+    embed: :type,
+    assoc: :type
   }
 
   @length_codes %{min: :too_short, max: :too_long, is: :wrong_length}
@@ -119,6 +123,12 @@ defmodule LightningWeb.API.Errors do
 
       :not_ready in codes ->
         Problem.new(:not_ready, retry_after: 5)
+
+      # A changeset refused without a single error it can place: guessing a
+      # status would tell the client something untrue, as a 402 for a typo.
+      codes == [] ->
+        raise ArgumentError,
+              "a changeset that is not valid has no error to answer with"
 
       Enum.all?(codes, &(&1 == :exceeds_limit)) ->
         Problem.new(:exceeds_limit, errors: entries)

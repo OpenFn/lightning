@@ -82,14 +82,19 @@ and this project adheres to
   sending the value it already has changes nothing. The answer is the workflow
   as the list gives it. Editors and above may, under their own permission, which
   the list's toggle now asks too.
+  [#5321](https://github.com/OpenFn/lightning/pull/5321)
 - `DELETE /api/projects/:project_id/workflows/:id`, from `2026-12-01`, deletes a
   workflow as the workflow list does, for editors and above, and answers 204.
+  [#5321](https://github.com/OpenFn/lightning/pull/5321)
 - `POST /api/projects/:project_id/workflows` at `2026-12-01` takes a JSON:API
   resource document whose attributes carry the workflow's fields and its
   `triggers`, `jobs` and `edges`. Every id in it, the workflow's included, is
-  the client's own UUID and is stored as sent; a workflow id already in use is
-  409 `id_taken`. It answers 201 with the workflow as the list gives it and a
-  `Location` header. `2022-03-01` reads the flat body as before.
+  the client's own UUID, in lower case, and is stored as sent; no two records in
+  the document may share one, and a workflow id already in use is 409
+  `id_taken`. A key it doesn't take is refused at any depth, and a boolean or
+  integer must be a JSON one. It answers 201 with the workflow as the list gives
+  it and a `Location` header. `2022-03-01` reads the flat body as before.
+  [#5321](https://github.com/OpenFn/lightning/pull/5321)
 - `GET /api/projects` also takes `include=stats`: what each project's card shows
   (`project-stats`), its workflow and collaborator counts and when its workflows
   were last changed, as the dashboard's project table counts them. Projects
@@ -198,6 +203,14 @@ and this project adheres to
 
 ### Fixed
 
+- A workflow write whose trigger sends a `webhook_response_config` that isn't an
+  object of integers now answers 422 with a `type` entry at the field. It
+  answered 402 `exceeds_limit`, as if the plan's limit were reached, when the
+  trigger didn't reply after completion.
+  [#5321](https://github.com/OpenFn/lightning/pull/5321)
+- A workflow write that sends `jobs`, `triggers` or `edges` as something other
+  than a list now answers 422 with a `type` entry, not 500.
+  [#5321](https://github.com/OpenFn/lightning/pull/5321)
 - `GET /api/projects/:project_id/workflows` and `GET /api/workflows?project_id=`
   no longer list deleted workflows, which reading one already answered 404 for.
   [#5310](https://github.com/OpenFn/lightning/pull/5310)

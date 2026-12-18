@@ -485,7 +485,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/CreateWorkflowDocument'
+              $ref: '#/components/schemas/NewWorkflowDocument'
             example:
               data:
                 type: workflows
@@ -801,7 +801,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/PutWorkflowEnabledDocument'
+              $ref: '#/components/schemas/WorkflowEnabledDocument'
             example:
               data:
                 type: workflows
@@ -5321,8 +5321,11 @@ components:
               - $ref: '#/components/schemas/Job'
               - $ref: '#/components/schemas/Edge'
 
-    CreateWorkflowDocument:
+    NewWorkflowDocument:
       type: object
+      description: >
+        A new workflow. A key that may be left out may also be null, which reads
+        the same as leaving it out. Every id is a UUID in lower case.
       additionalProperties: false
       required: [data]
       properties:
@@ -5337,6 +5340,7 @@ components:
             id:
               type: string
               format: uuid
+              pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
               description: >
                 The new workflow's id, of the client's choosing. Left out,
                 Lightning picks one.
@@ -5344,9 +5348,10 @@ components:
               type: object
               description: >
                 The whole workflow. Its state isn't sent: a new workflow is a
-                draft.
+                draft. No two of the workflow, its triggers, jobs and edges
+                share an id.
               additionalProperties: false
-              required: [name, triggers, jobs, edges]
+              required: [name]
               properties:
                 name:
                   type: string
@@ -5359,10 +5364,11 @@ components:
                   nullable: true
                   minimum: 1
                   description: >
-                    How many of its runs may run at once; null for no limit of
-                    its own.
+                    How many of its runs may run at once; left out for no limit
+                    of its own.
                 enable_job_logs:
                   type: boolean
+                  nullable: true
                   default: true
                 positions:
                   type: object
@@ -5380,24 +5386,27 @@ components:
                         type: number
                 triggers:
                   type: array
+                  nullable: true
                   description: >
                     At most one enabled, with exactly one enabled edge leaving
-                    it.
+                    it. A workflow needs one.
                   items:
                     $ref: '#/components/schemas/NewTrigger'
                 jobs:
                   type: array
+                  nullable: true
                   items:
                     $ref: '#/components/schemas/NewJob'
                 edges:
                   type: array
+                  nullable: true
                   description: >
                     Each leaves a trigger or a job of this document and leads to
                     a job of it, and they form no cycle.
                   items:
                     $ref: '#/components/schemas/NewEdge'
 
-    PutWorkflowEnabledDocument:
+    WorkflowEnabledDocument:
       type: object
       additionalProperties: false
       required: [data]
@@ -5429,26 +5438,31 @@ components:
       type: object
       description: A trigger of a workflow being created.
       additionalProperties: false
-      required: [id, type]
+      required: [id]
       properties:
         id:
           type: string
           format: uuid
+          pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
           description: Of the client's choosing; edges name the trigger by it.
         type:
           type: string
+          nullable: true
           enum: [webhook, cron]
+          default: webhook
         enabled:
           type: boolean
+          nullable: true
           default: false
         cron_expression:
           type: string
           nullable: true
-          description:
+          description: >
             A cron trigger's schedule; every day at midnight if left out.
         cron_cursor_job_id:
           type: string
           format: uuid
+          pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
           nullable: true
           description: >
             A cron trigger's job whose last output starts its next run.
@@ -5463,14 +5477,15 @@ components:
           type: string
           nullable: true
           enum: [before_start, after_completion, custom]
-          description:
+          description: >
             When a webhook trigger answers its caller; before_start if left out.
         webhook_response_config:
           type: object
           nullable: true
           description: >
             Only with webhook_reply after_completion: the statuses the webhook
-            answers with when the run ends.
+            answers with when the run ends. Dropped with any other
+            webhook_reply.
           additionalProperties: false
           properties:
             success_code:
@@ -5489,6 +5504,7 @@ components:
         id:
           type: string
           format: uuid
+          pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
           description: Of the client's choosing; edges name the job by it.
         name:
           type: string
@@ -5496,6 +5512,7 @@ components:
           description: Unique within the workflow.
         adaptor:
           type: string
+          nullable: true
           default: '@openfn/language-common@latest'
         body:
           type: string
@@ -5503,13 +5520,15 @@ components:
         project_credential_id:
           type: string
           format: uuid
+          pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
           nullable: true
           description: A credential of this project the job runs with.
         keychain_credential_id:
           type: string
           format: uuid
+          pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
           nullable: true
-          description:
+          description: >
             A keychain credential of this project; not with a project
             credential.
 
@@ -5519,23 +5538,28 @@ components:
         An edge of a workflow being created. It leaves a trigger
         (source_trigger_id) or a job (source_job_id), never both.
       additionalProperties: false
-      required: [condition_type, target_job_id]
+      required: [target_job_id, condition_type]
       properties:
         id:
           type: string
           format: uuid
+          pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+          nullable: true
           description: Of the client's choosing; left out, Lightning picks one.
         source_trigger_id:
           type: string
           format: uuid
+          pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
           nullable: true
         source_job_id:
           type: string
           format: uuid
+          pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
           nullable: true
         target_job_id:
           type: string
           format: uuid
+          pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
         condition_type:
           type: string
           enum: [on_job_success, on_job_failure, always, js_expression]
@@ -5543,13 +5567,14 @@ components:
         condition_expression:
           type: string
           nullable: true
-          description:
+          description: >
             The JavaScript a js_expression edge tests; required for one.
         condition_label:
           type: string
           nullable: true
         enabled:
           type: boolean
+          nullable: true
           default: true
           description: An edge from a trigger is always enabled.
 

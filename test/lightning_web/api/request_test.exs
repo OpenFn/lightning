@@ -257,14 +257,16 @@ defmodule LightningWeb.API.RequestTest do
       assert entries == [unknown("#/meta"), unknown("#/data/id")]
     end
 
-    test "reads a create's id of the client's choosing, left out or a UUID" do
+    test "reads a create's id of the client's choosing, left out or a UUID in lower case" do
       client_id = Ecto.UUID.generate()
 
       for {data, id, entries} <- [
             {%{"type" => "workflows"}, nil, []},
             {%{"type" => "workflows", "id" => client_id}, client_id, []},
-            {%{"type" => "workflows", "id" => String.upcase(client_id)},
-             client_id, []},
+            # Lightning never rewrites the client's id, so an id it would
+            # lower is refused.
+            {%{"type" => "workflows", "id" => String.upcase(client_id)}, nil,
+             [entry("#/data/id", :format, "must be written in lower case")]},
             {%{"type" => "workflows", "id" => "wf-1"}, nil,
              [entry("#/data/id", :type, "is not a UUID")]},
             {%{"type" => "workflows", "id" => 1}, nil,

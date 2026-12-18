@@ -385,6 +385,34 @@ defmodule LightningWeb.API.Workflows.PatchingTest do
       |> assert_problem(402, :exceeds_limit, [])
     end
 
+    test "a trigger's webhook_response_config that doesn't cast is a type entry, not a plan limit",
+         %{conn: conn, project: project} do
+      workflow =
+        insert(:simple_workflow, project: project)
+        |> Repo.preload([:edges, :jobs, :triggers])
+
+      [trigger] = workflow.triggers
+
+      patch = %{
+        triggers: [
+          %{id: trigger.id, webhook_response_config: %{success_code: "abc"}}
+        ]
+      }
+
+      conn
+      |> patch(
+        ~p"/api/projects/#{project.id}/workflows/#{workflow.id}",
+        Jason.encode!(patch)
+      )
+      |> assert_problem(422, :invalid, [
+        %{
+          "pointer" => "#/triggers/0/webhook_response_config/success_code",
+          "code" => "type",
+          "detail" => "is invalid"
+        }
+      ])
+    end
+
     test "an invalid update that enables a trigger over the workflow limit answers 422, not 402",
          %{conn: conn, project: project} do
       workflow =

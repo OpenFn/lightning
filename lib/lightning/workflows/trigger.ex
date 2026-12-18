@@ -385,9 +385,18 @@ defmodule Lightning.Workflows.Trigger do
   end
 
   defp maybe_clear_webhook_response_config(changeset) do
-    case fetch_field!(changeset, :webhook_reply) do
-      :after_completion -> changeset
-      _ -> put_change(changeset, :webhook_response_config, nil)
+    case {fetch_field!(changeset, :webhook_reply),
+          fetch_change(changeset, :webhook_response_config)} do
+      {:after_completion, _config} ->
+        changeset
+
+      # A config that didn't cast is reported, not cleared: clearing it would
+      # leave the trigger refused with no error to say why.
+      {_reply, {:ok, %Ecto.Changeset{valid?: false}}} ->
+        changeset
+
+      _not_replying_after_completion ->
+        put_change(changeset, :webhook_response_config, nil)
     end
   end
 
