@@ -116,6 +116,23 @@ defmodule LightningWeb.API.RequestSpecTest do
              ])
   end
 
+  test "holds each value of a map keyed by the client, as positions is by id, to its schema" do
+    attributes = %{
+      "name" => "w",
+      "positions" => %{
+        @uuid => %{"x" => 1},
+        "other" => %{"x" => 1, "y" => "two", "z" => 3}
+      }
+    }
+
+    assert Enum.sort(validate(attributes)) ==
+             Enum.sort([
+               entry("/positions/#{@uuid}/y", :required, "can't be blank"),
+               entry("/positions/other/z", :unknown_key, "is not accepted"),
+               entry("/positions/other/y", :type, "is invalid")
+             ])
+  end
+
   test "a value that isn't the object or list the spec holds is a type entry where it was sent" do
     for {attributes, expected} <- [
           {%{"jobs" => "x"}, entry("/jobs", :type, "is invalid")},

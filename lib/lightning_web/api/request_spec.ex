@@ -169,8 +169,10 @@ defmodule LightningWeb.API.RequestSpec do
   defp at(schema, path),
     do: Enum.reduce(path, schema, &Map.fetch!(&2.properties, &1))
 
-  defp structure(%Schema{properties: properties} = schema, value, path)
-       when is_map(properties) and is_map(value) do
+  defp structure(%Schema{type: :object} = schema, value, path)
+       when is_map(value) do
+    properties = schema.properties || %{}
+
     unknown =
       if schema.additionalProperties == false,
         do: Request.unknown_keys(value, path, Map.keys(properties)),
@@ -181,13 +183,25 @@ defmodule LightningWeb.API.RequestSpec do
           not Map.has_key?(value, Atom.to_string(key)),
           do: Errors.entry(path ++ [key], {"can't be blank", code: :required})
 
-    nested =
+    named =
       for {key, property} <- properties,
           {:ok, child} <- [Map.fetch(value, Atom.to_string(key))],
           entry <- structure(property, child, path ++ [key]),
           do: entry
 
-    unknown ++ missing ++ nested
+    # A map keyed by the client, as positions is by id: each value is held to
+    # the additionalProperties schema.
+    named_keys =
+      Enum.map(properties, fn {key, _property} -> Atom.to_string(key) end)
+
+    keyed =
+      for %Schema{} = values <- [schema.additionalProperties],
+          {key, child} <- value,
+          key not in named_keys,
+          entry <- structure(values, child, path ++ [key]),
+          do: entry
+
+    unknown ++ missing ++ named ++ keyed
   end
 
   defp structure(%Schema{items: %Schema{} = items}, value, path)
