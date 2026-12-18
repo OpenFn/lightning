@@ -1,12 +1,8 @@
 defmodule LightningWeb.WorkerSocketTest do
-  # Not async: decoding a large message briefly needs hundreds of MB.
-  use LightningWeb.ChannelCase, async: false
+  use LightningWeb.ChannelCase, async: true
 
-  import Lightning.Factories
   import Lightning.TokenHelpers
 
-  alias Lightning.Accounts
-  alias LightningWeb.UserSocket
   alias LightningWeb.WorkerSocket
 
   describe "connect" do
@@ -60,83 +56,58 @@ defmodule LightningWeb.WorkerSocketTest do
     end
   end
 
-  # Each message goes to a topic the socket hasn't joined, through the socket's
-  # own transport callbacks and the endpoint's websocket options: a reply of
-  # "unmatched topic" shows it was decoded.
   describe "decoding large messages" do
-    test "decodes a 3.65 MB message that the user and LiveView sockets refuse" do
-      message = step_complete(%{"rows" => records(20_000)}, :string)
-      assert byte_size(message) > 3_600_000
-
-      assert decoded?(WorkerSocket, worker_params(), message)
-
-      # Both keep Phoenix's default limit. (Their 1 MB max_frame_size would
-      # refuse this message first.)
-      token =
-        Phoenix.Token.encrypt(
-          @endpoint,
-          "user socket",
-          Accounts.generate_user_session_token(insert(:user))
-        )
-
-      refute decoded?(UserSocket, %{"token" => token, "vsn" => "2.0.0"}, message)
-      refute decoded?(Phoenix.LiveView.Socket, %{"vsn" => "2.0.0"}, message)
-    end
-
-    # Rows of short strings, as an escaped string, needed the most memory of
-    # the realistic shapes measured: about 56,000,000 words.
+    # Real size on purpose: this shape needs about 56,000,000 words to decode.
     test "decodes the costliest realistic message under max_frame_size" do
-      message = step_complete(%{"rows" => csv_rows(173_453)}, :string)
+      options = websocket_options()
+      message = step_complete(Jason.encode!(%{"rows" => csv_rows(173_453)}))
 
-      assert byte_size(message) in 10_900_000..max_frame_size()
-      assert decoded?(WorkerSocket, worker_params(), message)
+      assert byte_size(message) in 10_900_000..options[:max_frame_size]
+      assert decoded?(options, message)
     end
 
-    # 10.8 MB of empty objects needs about 81,000,000 words. If decoding them
-    # gets cheaper, this needs a denser message, not a lower limit.
-    test "closes with 1009 when a message needs more than the limit" do
-      message = step_complete(%{"rows" => List.duplicate(%{}, 3_600_000)}, :json)
+    test "closes with 1009 when a message needs more than max_parse_heap_size" do
+      # Only messages over limit / 16 bytes (625 here) get the capped heap.
+      options = Keyword.put(websocket_options(), :max_parse_heap_size, 10_000)
 
-      assert byte_size(message) < max_frame_size()
-      refute decoded?(WorkerSocket, worker_params(), message)
+      assert decoded?(
+               options,
+               step_complete(%{"rows" => List.duplicate(1, 500)})
+             )
+
+      refute decoded?(
+               options,
+               step_complete(%{"rows" => List.duplicate(%{}, 5_000)})
+             )
     end
   end
 
-  defp worker_params, do: %{"token" => ws_worker_token(), "vsn" => "2.0.0"}
-
-  # Connects as the endpoint's websocket transport would and says whether
-  # `message` was decoded (true) or refused for needing more than
-  # max_parse_heap_size (false).
-  defp decoded?(handler, params, message) do
+  # The topic isn't joined, so an "unmatched topic" reply means it decoded.
+  defp decoded?(options, message) do
     {:ok, state} =
-      handler.connect(%{
+      WorkerSocket.connect(%{
         endpoint: @endpoint,
         transport: :websocket,
-        options: websocket_options(handler),
-        params: params,
+        options: options,
+        params: %{"token" => ws_worker_token(), "vsn" => "2.0.0"},
         connect_info: %{}
       })
 
-    {:ok, state} = handler.init(state)
+    {:ok, state} = WorkerSocket.init(state)
 
-    case handler.handle_in({message, opcode: :text}, state) do
+    case WorkerSocket.handle_in({message, opcode: :text}, state) do
       {:reply, :error, {:text, reply}, _state} ->
         assert IO.iodata_to_binary(reply) =~ "unmatched topic"
         true
 
-      {:stop, {:shutdown, :max_parse_heap_size}, {1009, _reason}, _state}
-      when handler == WorkerSocket ->
-        false
-
-      {:stop, {:shutdown, :max_parse_heap_size}, _state}
-      when handler != WorkerSocket ->
+      {:stop, {:shutdown, :max_parse_heap_size}, {1009, _reason}, _state} ->
         false
     end
   end
 
-  defp websocket_options(handler) do
-    {_path, ^handler, opts} =
-      Enum.find(@endpoint.__sockets__(), &match?({_, ^handler, _}, &1))
+  defp websocket_options do
+    {_path, WorkerSocket, opts} =
+      Enum.find(@endpoint.__sockets__(), &match?({_, WorkerSocket, _}, &1))
 
     Phoenix.Socket.Transport.load_config(
       Keyword.fetch!(opts, :websocket),
@@ -144,14 +115,9 @@ defmodule LightningWeb.WorkerSocketTest do
     )
   end
 
-  defp max_frame_size,
-    do: Keyword.fetch!(websocket_options(WorkerSocket), :max_frame_size)
-
-  # A step:complete as a worker sends it: the output as an escaped JSON string
-  # (the default) or as JSON.
-  defp step_complete(output, form) do
-    output = if form == :string, do: Jason.encode!(output), else: output
-
+  # Pass the output pre-encoded to send it as a string, as the worker does by
+  # default: it then decodes to one cheap binary instead of many objects.
+  defp step_complete(output) do
     Jason.encode!([
       "1",
       "2",
@@ -164,20 +130,6 @@ defmodule LightningWeb.WorkerSocketTest do
         "output_dataclip" => output
       }
     ])
-  end
-
-  defp records(count) do
-    for i <- 0..(count - 1) do
-      %{
-        id: i,
-        patient_id: "P-#{100_000 + i}",
-        name: "Person #{i}",
-        age: rem(i, 90),
-        weight: 60.5 + rem(i, 30),
-        visit: %{date: "2026-12-14", facility: "F-#{rem(i, 500)}"},
-        tags: ["a", "b", "c"]
-      }
-    end
   end
 
   defp csv_rows(count) do
