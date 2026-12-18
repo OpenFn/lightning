@@ -124,7 +124,7 @@ defmodule LightningWeb.ApiWorkflowsHelpers do
               "enable_job_logs" => true,
               "positions" => %{},
               "triggers" => [
-                %{"id" => trigger_id, "type" => "webhook", "enabled" => true}
+                %{"id" => trigger_id, "type" => "webhook"}
               ],
               "jobs" => [
                 %{

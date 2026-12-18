@@ -56,7 +56,7 @@ defmodule LightningWeb.API.Workflows.CreatingDocumentsTest do
   end
 
   describe "creating" do
-    test "stores the workflow, its trigger, job and edge under the ids sent, a draft as the workflow editor saves a new one, and answers it as the list gives it",
+    test "stores the workflow, its trigger, job and edge under the ids sent, a draft with its trigger off, and answers it as the list gives it",
          %{conn: conn, project: project} do
       body =
         workflow_document(%{
@@ -89,7 +89,7 @@ defmodule LightningWeb.API.Workflows.CreatingDocumentsTest do
 
       assert project_id == project.id
 
-      assert %Trigger{type: :webhook, enabled: true, workflow_id: ^id} =
+      assert %Trigger{type: :webhook, enabled: false, workflow_id: ^id} =
                Repo.get!(Trigger, t["id"])
 
       assert %Job{
@@ -121,7 +121,7 @@ defmodule LightningWeb.API.Workflows.CreatingDocumentsTest do
                "included" => listed["included"]
              }
 
-      assert "enabled" in Repo.all(
+      refute "enabled" in Repo.all(
                from a in Audit, where: a.item_id == ^workflow.id, select: a.event
              )
     end
@@ -338,25 +338,22 @@ defmodule LightningWeb.API.Workflows.CreatingDocumentsTest do
       |> assert_problem(400, :malformed, [])
     end
 
-    test "is refused 402 at the plan's limit once the body is valid, and creates nothing",
+    test "never asks the plan's limit, since a new workflow's triggers start off",
          %{conn: conn, project: project} do
-      for reason <- [:exceeds_limit, :too_many_workflows] do
-        Mox.stub(
-          Lightning.Extensions.MockUsageLimiter,
-          :limit_action,
-          fn %{type: :activate_workflow}, _context ->
-            {:error, reason, %Message{text: "upgrade"}}
-          end
-        )
+      test = self()
 
-        body = workflow_document()
+      Mox.stub(
+        Lightning.Extensions.MockUsageLimiter,
+        :limit_action,
+        fn action, _context ->
+          send(test, {:limit_asked, action.type})
+          {:error, :too_many_workflows, %Message{text: "upgrade"}}
+        end
+      )
 
-        conn
-        |> create(project, body)
-        |> assert_problem(402, :exceeds_limit, [])
+      conn |> create(project, workflow_document()) |> json_response(201)
 
-        assert stored_rows(body) == []
-      end
+      refute_received {:limit_asked, _type}
     end
   end
 

@@ -92,9 +92,17 @@ and this project adheres to
   the client's own UUID, in lower case, and is stored as sent; no two records in
   the document may share one, and a workflow id already in use is 409
   `id_taken`. The document is checked against the OpenAPI spec, which refuses a
-  key it doesn't take at any depth. It answers 201 with the workflow as the list
-  gives it and a `Location` header. `2022-03-01` reads the flat body as before.
+  key it doesn't take at any depth. A new workflow's triggers start off: a
+  trigger's `enabled` isn't taken, and only
+  `PUT /api/projects/:project_id/workflows/:id/enabled` turns a workflow on. It
+  answers 201 with the workflow as the list gives it and a `Location` header.
+  `2022-03-01` reads the flat body as before, enabling under the plan's limit.
   [#5321](https://github.com/OpenFn/lightning/pull/5321)
+- `PATCH` and `PUT /api/projects/:project_id/workflows/:id` at `2026-12-01`
+  check the body against the OpenAPI spec, refusing a key it doesn't describe,
+  and a save never turns a workflow on: a trigger's `enabled` and the workflow's
+  `state` are refused, and `PUT .../enabled` turns it on. `2022-03-01` is
+  unchanged. [#5321](https://github.com/OpenFn/lightning/pull/5321)
 - `GET /api/projects` also takes `include=stats`: what each project's card shows
   (`project-stats`), its workflow and collaborator counts and when its workflows
   were last changed, as the dashboard's project table counts them. Projects

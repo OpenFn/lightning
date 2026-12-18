@@ -468,15 +468,15 @@ paths:
         resource document carrying the whole workflow, as the workflow editor's
         first save does; Lightning fills nothing in beyond each field's default.
         Every id is the client's own UUID and is stored as sent, and edges name
-        their trigger and jobs by those ids. The workflow is created a draft,
-        its triggers enabled as sent. A workflow id in use anywhere is 409
-        id_taken, never an update; a trigger, job or edge id in use is a taken
-        entry. Errors point into the document, such as
-        #/data/attributes/jobs/0/name, and a key the route doesn't take is an
-        unknown_key entry. The plan's limit on enabled triggers is checked once
-        the document is valid. To editors, admins and owners of the project,
-        support staff it allows support access and has no other role for, and
-        the service account.
+        their trigger and jobs by those ids. The workflow is created a draft
+        with its triggers off: a save never turns a workflow on, and PUT
+        /api/projects/{project_id}/workflows/{id}/enabled does, under the plan's
+        limit. A workflow id in use anywhere is 409 id_taken, never an update; a
+        trigger, job or edge id in use is a taken entry. Errors point into the
+        document, such as #/data/attributes/jobs/0/name, and a key the route
+        doesn't take is an unknown_key entry, a trigger's enabled included. To
+        editors, admins and owners of the project, support staff it allows
+        support access and has no other role for, and the service account.
       parameters:
         - $ref: '#/components/parameters/ApiVersion'
         - $ref: '#/components/parameters/ProjectIdInPath'
@@ -495,7 +495,6 @@ paths:
                   triggers:
                     - id: 0b8f8a3e-6a63-4a4f-8f43-4b9f0f6d2c11
                       type: webhook
-                      enabled: true
                   jobs:
                     - id: 4f0e3a6c-2d9b-4c51-9a3e-7a1e5b6c8d12
                       name: Extract
@@ -538,8 +537,6 @@ paths:
                 $ref: '#/components/schemas/Problem'
         '401':
           $ref: '#/components/responses/Unauthenticated'
-        '402':
-          $ref: '#/components/responses/WorkflowExceedsLimit'
         '403':
           description: >
             insufficient_scope for a token without projects:write; forbidden for
@@ -650,8 +647,6 @@ paths:
           $ref: '#/components/responses/ProjectWorkflowWriteBadRequest'
         '401':
           $ref: '#/components/responses/Unauthenticated'
-        '402':
-          $ref: '#/components/responses/WorkflowExceedsLimit'
         '403':
           $ref: '#/components/responses/ProjectWorkflowWriteForbidden'
         '404':
@@ -686,10 +681,11 @@ paths:
         trigger needs an id, a new UUID), and a stored job or edge the list
         leaves out is deleted. A trigger may be changed or added but never left
         out. A workflow open in the editor is 409 being_edited before the body
-        is read. Every broken rule in the body comes back in one 422, and the
-        plan's limit on enabled triggers is checked only once the body is valid,
-        and only when the change enables one. A key the route doesn't read is
-        ignored.
+        is read. Every broken rule in the body comes back in one 422. A save
+        never turns a workflow on: a trigger's enabled is not taken, and PUT
+        /api/projects/{project_id}/workflows/{id}/enabled turns a workflow on,
+        under the plan's limit. A key the body doesn't describe is an
+        unknown_key entry.
       parameters:
         - $ref: '#/components/parameters/ApiVersion'
         - $ref: '#/components/parameters/ProjectIdInPath'
@@ -709,8 +705,6 @@ paths:
           $ref: '#/components/responses/ProjectWorkflowWriteBadRequest'
         '401':
           $ref: '#/components/responses/Unauthenticated'
-        '402':
-          $ref: '#/components/responses/WorkflowExceedsLimit'
         '403':
           $ref: '#/components/responses/ProjectWorkflowWriteForbidden'
         '404':
@@ -5387,8 +5381,8 @@ components:
                   type: array
                   nullable: true
                   description: >
-                    At most one enabled, with exactly one enabled edge leaving
-                    it. A workflow needs one.
+                    A workflow needs one, with exactly one enabled edge leaving
+                    it. Each starts off.
                   items:
                     $ref: '#/components/schemas/NewTrigger'
                 jobs:
@@ -5448,10 +5442,6 @@ components:
           nullable: true
           enum: [webhook, cron]
           default: webhook
-        enabled:
-          type: boolean
-          nullable: true
-          default: false
         cron_expression:
           type: string
           nullable: true
@@ -5570,10 +5560,11 @@ components:
 
     UpdateWorkflowBody:
       type: object
+      additionalProperties: false
       description: >
         Any of the workflow's keys. Every job and trigger sent carries its
-        stored id, or a new UUID to add one. A key not listed here is ignored,
-        not refused: lock_version among them, so a write makes no check that the
+        stored id, or a new UUID to add one. A key not listed here is refused,
+        state and lock_version among them; a write makes no check that the
         workflow is unchanged since it was read.
       properties:
         id:
@@ -5612,11 +5603,12 @@ components:
 
     JobBody:
       type: object
+      additionalProperties: false
       description: >
         On a create, id is the client's own name for the job, which edges and a
         cron trigger's cron_cursor_job_id use; the server replaces it with a
         UUID. On an update it is the job's UUID. A new job needs name and body.
-        workflow_id, and any key not listed here, is ignored.
+        workflow_id is ignored, and any key not listed here refused.
       required: [id]
       properties:
         id:
@@ -5650,8 +5642,10 @@ components:
 
     TriggerBody:
       type: object
+      additionalProperties: false
       description: >
-        id as for a job. workflow_id, and any key not listed here, is ignored.
+        id as for a job. workflow_id is ignored, and any key not listed here
+        refused, enabled among them: a save never turns a trigger on.
       required: [id]
       properties:
         id:
@@ -5660,9 +5654,6 @@ components:
           type: string
           enum: [webhook, cron]
           default: webhook
-        enabled:
-          type: boolean
-          default: false
         cron_expression:
           type: string
           nullable: true
@@ -5695,10 +5686,11 @@ components:
 
     EdgeBody:
       type: object
+      additionalProperties: false
       description: >
         Names its source and target by the ids the body gives them, or by stored
         ids on an update. An edge leaving a trigger is always enabled.
-        workflow_id, and any key not listed here, is ignored.
+        workflow_id is ignored, and any key not listed here refused.
       required: [condition_type]
       properties:
         id:

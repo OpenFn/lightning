@@ -112,7 +112,6 @@ defmodule LightningWeb.API.Workflows.CreatingDocumentShapeTest do
 
       body =
         workflow_document(%{"enable_job_logs" => "false", "concurrency" => "5"})
-        |> put_at(first("triggers") ++ ["enabled"], "false")
         |> put_at(first("edges") ++ ["enabled"], "true")
 
       conn |> create(project, body) |> json_response(201)
@@ -185,11 +184,30 @@ defmodule LightningWeb.API.Workflows.CreatingDocumentShapeTest do
       end
     end
 
+    test "takes no trigger enabled: a save never turns a workflow on",
+         %{conn: conn, project: project} do
+      for value <- [true, false] do
+        body =
+          put_at(workflow_document(), first("triggers") ++ ["enabled"], value)
+
+        conn
+        |> create(project, body)
+        |> assert_problem(422, :invalid, [
+          entry(
+            "#/data/attributes/triggers/0/enabled",
+            "unknown_key",
+            "is not accepted"
+          )
+        ])
+
+        refute Repo.get(Workflow, body["data"]["id"])
+      end
+    end
+
     test "a key sent as null reads as left out, so its default applies",
          %{conn: conn, project: project} do
       body =
         workflow_document(%{"enable_job_logs" => nil, "concurrency" => nil})
-        |> put_at(first("triggers") ++ ["enabled"], nil)
         |> put_at(first("jobs") ++ ["adaptor"], nil)
         |> put_at(first("edges") ++ ["enabled"], nil)
 

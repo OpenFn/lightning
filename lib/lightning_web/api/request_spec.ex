@@ -115,7 +115,12 @@ defmodule LightningWeb.API.RequestSpec do
   # The operations whose bodies are validated against the spec. A route moves
   # onto the spec by adding its operation here and passing `spec:` to
   # `Request.document/3`.
-  @operation_ids ["createProjectWorkflow", "putProjectWorkflowEnabled"]
+  @operation_ids [
+    "createProjectWorkflow",
+    "putProjectWorkflowEnabled",
+    "patchProjectWorkflow",
+    "putProjectWorkflow"
+  ]
 
   # Every UUID a request sends, written in lower case, as Lightning stores it.
   @uuid_pattern "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"

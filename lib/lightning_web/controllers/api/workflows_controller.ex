@@ -185,7 +185,7 @@ defmodule LightningWeb.API.WorkflowsController do
   all in one transaction.
 
   The body is read as the request's version reads it
-  (`LightningWeb.API.WorkflowRequests.new_workflow/2`).
+  (`LightningWeb.API.WorkflowRequests.new_workflow/1`).
   `2022-03-01` takes the workflow's fields flat, and replaces the ids of jobs
   and triggers, which edges name them by, with new UUIDs. From `2026-12-01` it
   is a resource document whose attributes carry the fields and the `triggers`,
@@ -226,10 +226,14 @@ defmodule LightningWeb.API.WorkflowsController do
              Request.param(conn, "project_id"),
              {:project_users, :create_workflow}
            ),
-         {:ok, attrs, errors_at} <- WorkflowRequests.new_workflow(conn),
+         {:ok, attrs, opts, errors_at} <- WorkflowRequests.new_workflow(conn),
          {:ok, workflow} <-
            project
-           |> Workflows.create_workflow(attrs, conn.assigns.current_resource)
+           |> Workflows.create_workflow(
+             attrs,
+             conn.assigns.current_resource,
+             opts
+           )
            |> answer(errors_at) do
       conn
       |> put_status(:created)
@@ -310,10 +314,14 @@ defmodule LightningWeb.API.WorkflowsController do
              )
            ),
          :ok <- refuse_being_edited(workflow),
-         {:ok, attrs, errors_at} <- WorkflowRequests.changes(conn),
+         {:ok, attrs, opts, errors_at} <- WorkflowRequests.changes(conn),
          {:ok, workflow} <-
            workflow
-           |> Workflows.update_workflow(attrs, conn.assigns.current_resource)
+           |> Workflows.update_workflow(
+             attrs,
+             conn.assigns.current_resource,
+             opts
+           )
            |> answer(errors_at) do
       json(conn, %{workflow: WorkflowsJSON.workflow(workflow)})
     end
