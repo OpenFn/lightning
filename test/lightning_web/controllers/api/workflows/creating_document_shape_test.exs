@@ -98,25 +98,34 @@ defmodule LightningWeb.API.Workflows.CreatingDocumentShapeTest do
       refute Repo.get(Workflow, body["data"]["id"])
     end
 
-    test "takes only JSON types: a boolean or an integer sent as a string is a type entry",
+    test "a value of another type is a type entry; a boolean or an integer written as a string reads as one, as the spec casts it",
          %{conn: conn, project: project} do
-      for {path, value, pointer} <- [
-            {first("triggers") ++ ["enabled"], "true", "triggers/0/enabled"},
-            {first("edges") ++ ["enabled"], "false", "edges/0/enabled"},
-            {["enable_job_logs"], "true", "enable_job_logs"},
-            {["concurrency"], "5", "concurrency"},
-            {["name"], 5, "name"}
-          ] do
-        body = put_at(workflow_document(), path, value)
+      body = put_at(workflow_document(), ["name"], 5)
 
-        conn
-        |> create(project, body)
-        |> assert_problem(422, :invalid, [
-          entry("#/data/attributes/" <> pointer, "type", "is invalid")
-        ])
+      conn
+      |> create(project, body)
+      |> assert_problem(422, :invalid, [
+        entry("#/data/attributes/name", "type", "is invalid")
+      ])
 
-        refute Repo.get(Workflow, body["data"]["id"])
-      end
+      refute Repo.get(Workflow, body["data"]["id"])
+
+      body =
+        workflow_document(%{"enable_job_logs" => "false", "concurrency" => "5"})
+        |> put_at(first("triggers") ++ ["enabled"], "false")
+        |> put_at(first("edges") ++ ["enabled"], "true")
+
+      conn |> create(project, body) |> json_response(201)
+
+      assert %Workflow{
+               enable_job_logs: false,
+               concurrency: 5,
+               triggers: [%{enabled: false}],
+               edges: [%{enabled: true}]
+             } =
+               Workflow
+               |> Repo.get!(body["data"]["id"])
+               |> Repo.preload([:triggers, :edges])
     end
 
     test "an id in upper case is refused where it was sent, since Lightning would store it lowered",

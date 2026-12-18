@@ -18,10 +18,10 @@ defmodule LightningWeb.API.WorkflowsController do
   an id, the edges form no cycle, one enabled edge leaves the one enabled
   trigger, and an update removes no trigger. On create at `2022-03-01`, the ids
   of jobs and triggers are the client's own and are replaced with new UUIDs;
-  from `2026-12-01` they are stored as sent. From `2026-12-01` a body is read
-  by its request schema in `LightningWeb.API.Requests`, which refuses a key it
-  doesn't take at any depth and a value that isn't the JSON type it holds,
-  before the domain's rules are asked. A workflow open in the editor
+  from `2026-12-01` they are stored as sent. From `2026-12-01` a body is
+  validated against its operation in the OpenAPI spec, which refuses a key it
+  doesn't take at any depth and a value of the wrong type, before the domain's
+  rules are asked. A workflow open in the editor
   can't be updated, but it can be turned on or off and deleted, as the
   workflow list allows.
 
@@ -105,8 +105,6 @@ defmodule LightningWeb.API.WorkflowsController do
   alias LightningWeb.API.FallbackController
   alias LightningWeb.API.Filters
   alias LightningWeb.API.Request
-  alias LightningWeb.API.Requests.NewWorkflowDocument
-  alias LightningWeb.API.Requests.WorkflowEnabledDocument
   alias LightningWeb.API.Target
   alias LightningWeb.API.Version
   alias LightningWeb.API.WorkflowsJSON
@@ -193,8 +191,8 @@ defmodule LightningWeb.API.WorkflowsController do
   `2022-03-01` takes the workflow's fields flat, and replaces the ids of jobs
   and triggers, which edges name them by, with new UUIDs. From `2026-12-01` it
   is a resource document whose attributes carry the fields and the `triggers`,
-  `jobs` and `edges` lists, read by its request schema,
-  `LightningWeb.API.Requests.NewWorkflowDocument`; every id in it, `data.id`
+  `jobs` and `edges` lists, validated against the operation's request body in
+  the OpenAPI spec (`LightningWeb.API.RequestSpec`); every id in it, `data.id`
   included, is the client's own UUID in lower case and is stored as sent, and
   no two records share one. A workflow id already in use is 409 `id_taken`; a
   job, trigger or edge id already in use is a `taken` entry.
@@ -269,17 +267,17 @@ defmodule LightningWeb.API.WorkflowsController do
     end
   end
 
-  # The body's shape is checked whole before the domain sees it, so a
-  # domain error never comes from a value the request schema refused. A
-  # workflow id in use is 409, before either.
+  # The body is checked whole against the spec before the domain sees it, so
+  # a domain error never comes from a value the spec refuses. A workflow id
+  # in use is 409, before either.
   defp read_document(conn, project) do
     with {:ok, body} <-
            Request.document(conn, "workflows",
              client_id: true,
-             schema: NewWorkflowDocument
+             spec: "createProjectWorkflow"
            ),
          :ok <- refuse_taken(body.id),
-         :ok <- Errors.refuse(body.entries) do
+         :ok <- Errors.refuse(body.entries ++ duplicate_ids(body)) do
       {:ok,
        %{
          changeset:
@@ -288,6 +286,43 @@ defmodule LightningWeb.API.WorkflowsController do
        }}
     end
   end
+
+  # One id names one record across the document, which OpenAPI can't say.
+  # Each table's key alone would let a job take a trigger's id, and the
+  # workflow editor keys nodes and positions by id, so it couldn't draw it.
+  # The later use is a `duplicate` entry, worded as for two jobs with one id.
+  defp duplicate_ids(%Request.Body{id: id, attributes: attributes}) do
+    first = if id, do: %{id => [:data, :id]}, else: %{}
+
+    {entries, _seen} =
+      for key <- ["triggers", "jobs", "edges"],
+          items = attributes[key],
+          is_list(items),
+          {%{"id" => item_id}, index} when is_binary(item_id) <-
+            Enum.with_index(items),
+          reduce: {[], first} do
+        {entries, seen} ->
+          place = [:data, :attributes, key, index]
+
+          case seen do
+            %{^item_id => earlier} ->
+              {[duplicate(place, earlier) | entries], seen}
+
+            _first_use ->
+              {entries, Map.put(seen, item_id, place)}
+          end
+      end
+
+    Enum.reverse(entries)
+  end
+
+  defp duplicate(place, earlier),
+    do:
+      Errors.entry(
+        place ++ ["id"],
+        {"names the same id as %{earlier}",
+         code: :duplicate, earlier: Errors.pointer(earlier)}
+      )
 
   # A workflow id in use anywhere, a deleted workflow's too, is never an
   # update.
@@ -419,17 +454,24 @@ defmodule LightningWeb.API.WorkflowsController do
          {:ok, body} <-
            Request.document(conn, "workflows",
              id: workflow.id,
-             schema: WorkflowEnabledDocument
+             spec: "putProjectWorkflowEnabled"
            ),
          :ok <- Errors.refuse(body.entries),
          {:ok, workflow} <-
            Workflows.transition_state(
              workflow,
-             if(body.attributes["enabled"], do: :live, else: :draft),
+             if(enabled?(body.attributes), do: :live, else: :draft),
              conn.assigns.current_resource
            ) do
       render(conn, "show.json", workflow: workflow, include: @whole)
     end
+  end
+
+  # The spec takes a JSON boolean or its string, as Ecto's :boolean reads it.
+  defp enabled?(attributes) do
+    {%{}, %{enabled: :boolean}}
+    |> Changeset.cast(attributes, [:enabled])
+    |> Changeset.get_field(:enabled)
   end
 
   @doc """

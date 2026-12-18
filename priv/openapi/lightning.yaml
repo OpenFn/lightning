@@ -5339,7 +5339,6 @@ components:
               enum: [workflows]
             id:
               type: string
-              format: uuid
               pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
               description: >
                 The new workflow's id, of the client's choosing. Left out,
@@ -5442,7 +5441,6 @@ components:
       properties:
         id:
           type: string
-          format: uuid
           pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
           description: Of the client's choosing; edges name the trigger by it.
         type:
@@ -5461,7 +5459,6 @@ components:
             A cron trigger's schedule; every day at midnight if left out.
         cron_cursor_job_id:
           type: string
-          format: uuid
           pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
           nullable: true
           description: >
@@ -5503,7 +5500,6 @@ components:
       properties:
         id:
           type: string
-          format: uuid
           pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
           description: Of the client's choosing; edges name the job by it.
         name:
@@ -5519,13 +5515,11 @@ components:
           description: The job's code.
         project_credential_id:
           type: string
-          format: uuid
           pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
           nullable: true
           description: A credential of this project the job runs with.
         keychain_credential_id:
           type: string
-          format: uuid
           pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
           nullable: true
           description: >
@@ -5542,23 +5536,19 @@ components:
       properties:
         id:
           type: string
-          format: uuid
           pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
           nullable: true
           description: Of the client's choosing; left out, Lightning picks one.
         source_trigger_id:
           type: string
-          format: uuid
           pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
           nullable: true
         source_job_id:
           type: string
-          format: uuid
           pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
           nullable: true
         target_job_id:
           type: string
-          format: uuid
           pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
         condition_type:
           type: string

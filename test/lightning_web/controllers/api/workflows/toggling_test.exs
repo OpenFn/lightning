@@ -223,7 +223,7 @@ defmodule LightningWeb.API.Workflows.TogglingTest do
       assert %{state: :live, triggers: [%{enabled: true}]} = stored(workflow)
     end
 
-    test "a missing or non-boolean enabled is 422 at #/data/attributes/enabled, and changes nothing",
+    test "a missing enabled, or one that isn't a boolean or its string, is 422 at #/data/attributes/enabled, and changes nothing",
          %{conn: conn, project: project} do
       workflow = workflow_with_trigger(project, :draft, false)
       before = stored(workflow)
@@ -242,7 +242,7 @@ defmodule LightningWeb.API.Workflows.TogglingTest do
                "code" => "required",
                "detail" => "can't be blank"
              }},
-            {"true",
+            {"yes",
              %{"pointer" => pointer, "code" => "type", "detail" => "is invalid"}},
             {1,
              %{"pointer" => pointer, "code" => "type", "detail" => "is invalid"}},
@@ -255,6 +255,17 @@ defmodule LightningWeb.API.Workflows.TogglingTest do
       end
 
       assert stored(workflow) == before
+    end
+
+    test "reads enabled written as a string as the boolean it names, as the spec casts it",
+         %{conn: conn, project: project} do
+      workflow = workflow_with_trigger(project, :live, true)
+
+      conn |> toggle(project, workflow, "false") |> json_response(200)
+      assert %{state: :draft, triggers: [%{enabled: false}]} = stored(workflow)
+
+      conn |> toggle(project, workflow, "true") |> json_response(200)
+      assert %{state: :live, triggers: [%{enabled: true}]} = stored(workflow)
     end
 
     test "refuses the document's other errors with enabled's, in one 422",

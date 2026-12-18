@@ -91,9 +91,9 @@ and this project adheres to
   `triggers`, `jobs` and `edges`. Every id in it, the workflow's included, is
   the client's own UUID, in lower case, and is stored as sent; no two records in
   the document may share one, and a workflow id already in use is 409
-  `id_taken`. A key it doesn't take is refused at any depth, and a boolean or
-  integer must be a JSON one. It answers 201 with the workflow as the list gives
-  it and a `Location` header. `2022-03-01` reads the flat body as before.
+  `id_taken`. The document is checked against the OpenAPI spec, which refuses a
+  key it doesn't take at any depth. It answers 201 with the workflow as the list
+  gives it and a `Location` header. `2022-03-01` reads the flat body as before.
   [#5321](https://github.com/OpenFn/lightning/pull/5321)
 - `GET /api/projects` also takes `include=stats`: what each project's card shows
   (`project-stats`), its workflow and collaborator counts and when its workflows

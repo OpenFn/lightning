@@ -307,11 +307,7 @@ defmodule LightningWeb.API.Workflows.CreatingDocumentsTest do
           "is not accepted"
         ),
         entry("#/data/attributes/name", "required", "can't be blank"),
-        entry(
-          "#/data/attributes/jobs/0/body",
-          "required",
-          "job body can't be blank"
-        )
+        entry("#/data/attributes/jobs/0/body", "required", "can't be blank")
       ])
 
       assert stored_rows(body) == []
