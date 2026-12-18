@@ -5,7 +5,14 @@ defmodule LightningWeb.API.Workflows.TogglingTest do
   import LightningWeb.API.ProblemHelpers
   import Lightning.Factories
   import LightningWeb.API.SpecHelpers
-  import LightningWeb.ApiWorkflowsHelpers, only: [put_enabled: 4]
+
+  import LightningWeb.ApiWorkflowsHelpers,
+    only: [
+      put_enabled: 4,
+      write_callers: 1,
+      write_refusals: 1,
+      assert_workflows_unchanged: 1
+    ]
 
   alias Lightning.Auditing.Audit
   alias Lightning.Extensions.Message
@@ -306,6 +313,36 @@ defmodule LightningWeb.API.Workflows.TogglingTest do
       ])
 
       assert %{state: :draft} = stored(workflow)
+    end
+  end
+
+  describe "who may reach it" do
+    setup :write_callers
+
+    test "a refused caller gets 403 for every id, a permitted one 404 for a workflow the project hasn't got and 400 for a malformed id, and nothing changes",
+         context do
+      for {caller, pid, id, {status, code, entries}} <- write_refusals(context),
+          enabled <- [true, false] do
+        caller
+        |> put_enabled(pid, id, enabled)
+        |> assert_problem(status, code, entries)
+      end
+
+      assert_workflows_unchanged(context)
+    end
+
+    test "admins, editors, owners, support staff with no membership and the service account may",
+         %{project: project, permitted: permitted} do
+      for {who, caller} <- permitted do
+        workflow = insert(:simple_workflow, project: project)
+
+        for enabled <- [false, true] do
+          assert caller
+                 |> put_enabled(project.id, workflow.id, enabled)
+                 |> json_response(200),
+                 "#{who} couldn't turn it #{if enabled, do: "on", else: "off"}"
+        end
+      end
     end
   end
 

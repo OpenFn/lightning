@@ -5,7 +5,14 @@ defmodule LightningWeb.API.Workflows.DeletingTest do
   import LightningWeb.API.ProblemHelpers
   import LightningWeb.API.SpecHelpers
   import Lightning.Factories
-  import LightningWeb.ApiWorkflowsHelpers, only: [put_enabled: 4]
+
+  import LightningWeb.ApiWorkflowsHelpers,
+    only: [
+      put_enabled: 4,
+      write_callers: 1,
+      write_refusals: 1,
+      assert_workflows_unchanged: 1
+    ]
 
   alias Lightning.Auditing.Audit
   alias Lightning.Workflows.Presence
@@ -79,6 +86,37 @@ defmodule LightningWeb.API.Workflows.DeletingTest do
       |> response(204)
 
       assert Repo.reload!(workflow).deleted_at
+    end
+  end
+
+  describe "who may reach it" do
+    setup :write_callers
+
+    test "a refused caller gets 403 for every id, a permitted one 404 for a workflow the project hasn't got and 400 for a malformed id, and nothing is deleted",
+         context do
+      for {caller, pid, id, {status, code, entries}} <- write_refusals(context) do
+        caller
+        |> delete(~p"/api/projects/#{pid}/workflows/#{id}")
+        |> assert_problem(status, code, entries)
+      end
+
+      assert_workflows_unchanged(context)
+    end
+
+    test "admins, editors, owners, support staff with no membership and the service account may",
+         %{project: project, permitted: permitted} do
+      for {who, caller} <- permitted do
+        workflow = insert(:simple_workflow, project: project)
+
+        assert caller
+               |> delete(
+                 ~p"/api/projects/#{project.id}/workflows/#{workflow.id}"
+               )
+               |> response(204),
+               "#{who} couldn't delete"
+
+        assert Repo.reload!(workflow).deleted_at, "#{who} didn't delete"
+      end
     end
   end
 
