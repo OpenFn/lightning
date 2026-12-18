@@ -345,7 +345,7 @@ defmodule LightningWeb.API.WorkflowsController do
            Target.in_project(
              conn.assigns.scope,
              Request.param(conn, "project_id"),
-             {:project_users, :toggle_workflow_state},
+             {:project_users, :edit_workflow},
              Request.param(conn, "id"),
              &Workflows.get_workflow_for_project(&1, &2, include: [:triggers])
            ),

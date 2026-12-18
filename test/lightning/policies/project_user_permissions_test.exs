@@ -17,7 +17,6 @@ defmodule Lightning.Policies.ProjectUserPermissionsTest do
   @project_user_actions ~w(
     create_workflow
     edit_workflow
-    toggle_workflow_state
     delete_workflow
     run_workflow
     create_project_credential
@@ -143,7 +142,6 @@ defmodule Lightning.Policies.ProjectUserPermissionsTest do
         create_workflow
         delete_workflow
         edit_workflow
-        toggle_workflow_state
         edit_project
         write_webhook_auth_method
         create_project_credential
@@ -162,7 +160,6 @@ defmodule Lightning.Policies.ProjectUserPermissionsTest do
         create_workflow
         delete_workflow
         edit_workflow
-        toggle_workflow_state
         create_project_credential
         run_workflow
       )a |> (&assert_can(ProjectUsers, &1, editor, project)).()
@@ -190,7 +187,6 @@ defmodule Lightning.Policies.ProjectUserPermissionsTest do
           create_workflow
           delete_workflow
           edit_workflow
-          toggle_workflow_state
           edit_project
           write_webhook_auth_method
           create_project_credential
@@ -209,7 +205,6 @@ defmodule Lightning.Policies.ProjectUserPermissionsTest do
         create_workflow
         delete_workflow
         edit_workflow
-        toggle_workflow_state
         edit_project
         write_webhook_auth_method
         create_project_credential
@@ -493,7 +488,6 @@ defmodule Lightning.Policies.ProjectUserPermissionsTest do
           write_github_connection
           create_workflow
           edit_workflow
-          toggle_workflow_state
           delete_workflow
           run_workflow
           create_project_credential

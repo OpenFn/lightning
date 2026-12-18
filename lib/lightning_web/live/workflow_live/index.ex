@@ -231,8 +231,7 @@ defmodule LightningWeb.WorkflowLive.Index do
     query_params = build_query_params(search_term, sort_key, sort_direction)
     redirect = ~p"/projects/#{project}/w?#{query_params}"
 
-    with true <-
-           Permissions.can?(ProjectUsers, :toggle_workflow_state, actor, project),
+    with true <- Permissions.can?(ProjectUsers, :edit_workflow, actor, project),
          {:ok, workflow} <-
            Workflows.get_workflow_for_project(project.id, workflow_id,
              include: [:triggers]
