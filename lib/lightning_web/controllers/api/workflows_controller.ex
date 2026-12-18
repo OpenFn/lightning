@@ -118,10 +118,6 @@ defmodule LightningWeb.API.WorkflowsController do
 
   @access_project {:project_users, :access_project}
 
-  # What a single-workflow answer in the JSON:API view carries, so a caller
-  # sees the whole workflow it changed.
-  @whole [:triggers, :jobs, :edges]
-
   plug LightningWeb.Plugs.AuthorizeAction,
        {:project_users, :access_project}
 
@@ -238,7 +234,10 @@ defmodule LightningWeb.API.WorkflowsController do
         "location",
         ~p"/api/projects/#{project}/workflows/#{workflow}"
       )
-      |> render("show.json", workflow: workflow, include: @whole)
+      |> render("show.json",
+        workflow: workflow,
+        include: [:triggers, :jobs, :edges]
+      )
     end
   end
 
@@ -333,8 +332,8 @@ defmodule LightningWeb.API.WorkflowsController do
   and records nothing. A missing `enabled`, or one that isn't a boolean, is
   422 at `#/data/attributes/enabled`.
 
-  New in `2026-12-01`; answers the workflow, with its triggers, jobs and
-  edges.
+  New in `2026-12-01`; answers the workflow with its triggers, the only
+  records it changes.
 
   ## Examples
 
@@ -348,7 +347,7 @@ defmodule LightningWeb.API.WorkflowsController do
              Request.param(conn, "project_id"),
              {:project_users, :toggle_workflow_state},
              Request.param(conn, "id"),
-             &Workflows.get_workflow_for_project(&1, &2, include: @whole)
+             &Workflows.get_workflow_for_project(&1, &2, include: [:triggers])
            ),
          {:ok, state} <- WorkflowRequests.state(conn, workflow),
          {:ok, workflow} <-
@@ -357,7 +356,7 @@ defmodule LightningWeb.API.WorkflowsController do
              state,
              conn.assigns.current_resource
            ) do
-      render(conn, "show.json", workflow: workflow, include: @whole)
+      render(conn, "show.json", workflow: workflow, include: [:triggers])
     end
   end
 

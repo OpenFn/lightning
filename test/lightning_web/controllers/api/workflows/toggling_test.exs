@@ -32,14 +32,12 @@ defmodule LightningWeb.API.Workflows.TogglingTest do
     |> insert()
   end
 
-  # What the workflow list gives for the workflow, with its triggers, jobs and
-  # edges: the record a PUT of `enabled` answers with.
+  # What the workflow list gives for the workflow, with its triggers: the
+  # record a PUT of `enabled` answers with.
   defp as_listed(conn, workflow) do
     body =
       conn
-      |> get(
-        ~p"/api/projects/#{workflow.project_id}/workflows?include=triggers,jobs,edges"
-      )
+      |> get(~p"/api/projects/#{workflow.project_id}/workflows?include=triggers")
       |> json_response(200)
 
     %{

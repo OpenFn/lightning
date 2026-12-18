@@ -803,7 +803,7 @@ paths:
                   enabled: true
       responses:
         '200':
-          description: The workflow, with its triggers, jobs and edges.
+          description: The workflow, with its triggers.
           content:
             application/json:
               schema:
@@ -5299,8 +5299,8 @@ components:
     WorkflowDocument:
       type: object
       description: >
-        One workflow, as a write answers it: the record the workflow list gives
-        with include=triggers,jobs,edges.
+        One workflow, as a write answers it: the record the workflow list gives,
+        with the records the write names in included.
       additionalProperties: false
       required: [data, included]
       properties:
@@ -5308,7 +5308,9 @@ components:
           $ref: '#/components/schemas/Workflow'
         included:
           type: array
-          description: The workflow's triggers, jobs and edges.
+          description: >
+            The workflow's triggers, jobs and edges on create; its triggers
+            alone when it's turned on or off.
           items:
             oneOf:
               - $ref: '#/components/schemas/Trigger'
