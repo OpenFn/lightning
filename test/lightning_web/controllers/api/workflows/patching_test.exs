@@ -311,7 +311,7 @@ defmodule LightningWeb.API.Workflows.PatchingTest do
         %{
           "pointer" => "#/project_id",
           "code" => "mismatch",
-          "detail" => "does not match the id in the path"
+          "detail" => "does not match the project id of the workflow"
         }
       ])
     end
@@ -558,7 +558,7 @@ defmodule LightningWeb.API.Workflows.PatchingTest do
       assert get_saved_workflow(workflow) == before
     end
 
-    test "refuses a body that names another workflow with a problem the spec describes",
+    test "refuses a body that names an id, which the spec doesn't take, with a problem the spec describes",
          %{conn: conn, project: project} do
       workflow = insert(:simple_workflow, project: project)
 
@@ -572,8 +572,8 @@ defmodule LightningWeb.API.Workflows.PatchingTest do
       assert_problem(conn, 422, :invalid, [
         %{
           "pointer" => "#/id",
-          "code" => "mismatch",
-          "detail" => "does not match the id in the path"
+          "code" => "unknown_key",
+          "detail" => "is not accepted"
         }
       ])
 

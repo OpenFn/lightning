@@ -28,15 +28,25 @@ defmodule Lightning.Workflows.WritesTest do
     )
   end
 
-  # As the API hands a workflow to update_workflow/4: read again, with the
+  # As the API hands a workflow to update_workflow/3: read again, with the
   # lists a body may replace.
   defp loaded(workflow),
     do: workflow |> Repo.reload!() |> Repo.preload([:jobs, :triggers, :edges])
 
-  defp not_by_save,
-    do:
-      {"can't be turned on by saving the workflow; turn the workflow on instead",
-       [code: :not_allowed]}
+  # Answers `limit` and tells the test each time the limit is asked.
+  defp limit(answer) do
+    test = self()
+
+    Mox.stub(MockUsageLimiter, :limit_action, fn action, _context ->
+      send(test, {:limit_asked, action.type})
+      answer
+    end)
+  end
+
+  defp refused, do: {:error, :too_many_workflows, %Message{text: "upgrade"}}
+
+  defp enabled(%{"triggers" => [trigger]} = attrs),
+    do: Map.put(attrs, "triggers", [Map.put(trigger, "enabled", true)])
 
   setup do
     Mox.stub(MockUsageLimiter, :limit_action, fn _action, _context -> :ok end)
@@ -66,119 +76,104 @@ defmodule Lightning.Workflows.WritesTest do
 
       assert changeset.errors == [
                project_id:
-                 {"does not match the id in the path", [code: :mismatch]}
+                 {"does not match the id of the project", [code: :mismatch]}
              ]
 
       assert Repo.all(Workflow) == []
     end
 
-    test "refuses a trigger sent enabled, without asking the plan's limit",
+    test "a trigger sent enabled asks the plan's limit and makes the workflow live; none enabled leaves it a draft",
          %{project: project, user: user} do
-      test = self()
+      limit(:ok)
 
-      Mox.stub(MockUsageLimiter, :limit_action, fn action, _context ->
-        send(test, {:limit_asked, action.type})
-        :ok
-      end)
-
-      %{"triggers" => [trigger]} = attrs = attrs()
-
-      attrs =
-        Map.put(attrs, "triggers", [Map.put(trigger, "enabled", true)])
-
-      assert {:error, %Ecto.Changeset{changes: %{triggers: [refused]}}} =
-               Workflows.create_workflow(project, attrs, user)
-
-      assert refused.errors == [enabled: not_by_save()]
-      assert Repo.all(Workflow) == []
-
-      assert {:ok, %Workflow{}} =
+      assert {:ok, %Workflow{state: :draft}} =
                Workflows.create_workflow(project, attrs(), user)
 
       refute_received {:limit_asked, _type}
+
+      assert {:ok, %Workflow{state: :live} = workflow} =
+               Workflows.create_workflow(
+                 project,
+                 enabled(attrs(%{"name" => "on"})),
+                 user
+               )
+
+      assert_received {:limit_asked, :activate_workflow}
+      assert [%{enabled: true}] = Repo.preload(workflow, :triggers).triggers
     end
 
-    test "with may_enable, as the 2022-03-01 API saves, enables a trigger under the plan's limit, asked only of a valid changeset",
+    test "the plan's limit is asked only of a valid changeset, and its refusal writes nothing",
          %{project: project, user: user} do
-      test = self()
-
-      Mox.stub(MockUsageLimiter, :limit_action, fn action, _context ->
-        send(test, {:limit_asked, action.type})
-        {:error, :too_many_workflows, %Message{text: "upgrade"}}
-      end)
-
-      %{"triggers" => [trigger]} = attrs = attrs()
-
-      enabling =
-        Map.put(attrs, "triggers", [Map.put(trigger, "enabled", true)])
+      limit(refused())
 
       assert {:error, %Ecto.Changeset{valid?: false}} =
                Workflows.create_workflow(
                  project,
-                 Map.put(enabling, "name", ""),
-                 user,
-                 may_enable: true
+                 enabled(attrs(%{"name" => ""})),
+                 user
                )
 
       refute_received {:limit_asked, _type}
 
-      assert {:error, :too_many_workflows, %Message{}} =
-               Workflows.create_workflow(project, enabling, user,
-                 may_enable: true
-               )
+      assert refused() ==
+               Workflows.create_workflow(project, enabled(attrs()), user)
 
       assert_received {:limit_asked, :activate_workflow}
+      assert Repo.all(Workflow) == []
     end
   end
 
   describe "update_workflow/3" do
-    test "refuses turning a stored trigger on, sends a stored enabled one back unchanged, and lets one be turned off",
+    test "turning a stored trigger on asks the plan's limit and makes the workflow live; sending it back unchanged asks nothing; turning it off makes it a draft",
          %{project: project, user: user} do
-      off = insert(:simple_workflow, project: project) |> Repo.preload(:triggers)
-      [trigger] = off.triggers
+      limit(refused())
+
+      workflow =
+        insert(:simple_workflow, project: project) |> Repo.preload(:triggers)
+
+      [trigger] = workflow.triggers
       Repo.update!(Ecto.Changeset.change(trigger, enabled: false))
+      turn_on = %{"triggers" => [%{"id" => trigger.id, "enabled" => true}]}
 
-      assert {:error, %Ecto.Changeset{changes: %{triggers: [refused]}}} =
-               Workflows.update_workflow(
-                 loaded(off),
-                 %{"triggers" => [%{"id" => trigger.id, "enabled" => true}]},
-                 user
-               )
+      assert refused() ==
+               Workflows.update_workflow(loaded(workflow), turn_on, user)
 
-      assert refused.errors == [enabled: not_by_save()]
+      assert_received {:limit_asked, :activate_workflow}
 
       assert [%{enabled: false}] =
-               Repo.preload(Repo.reload!(off), :triggers).triggers
+               Repo.preload(Repo.reload!(workflow), :triggers).triggers
 
-      on = insert(:simple_workflow, project: project) |> Repo.preload(:triggers)
-      [enabled] = on.triggers
-      assert enabled.enabled
+      limit(:ok)
 
-      assert {:ok, _workflow} =
+      assert {:ok, %Workflow{state: :live}} =
+               Workflows.update_workflow(loaded(workflow), turn_on, user)
+
+      assert_received {:limit_asked, :activate_workflow}
+
+      assert {:ok, %Workflow{state: :live}} =
+               Workflows.update_workflow(loaded(workflow), turn_on, user)
+
+      refute_received {:limit_asked, _type}
+
+      assert {:ok, %Workflow{state: :draft}} =
                Workflows.update_workflow(
-                 on,
-                 %{"triggers" => [%{"id" => enabled.id, "enabled" => true}]},
-                 user
-               )
-
-      assert {:ok, _workflow} =
-               Workflows.update_workflow(
-                 loaded(on),
-                 %{"triggers" => [%{"id" => enabled.id, "enabled" => false}]},
+                 loaded(workflow),
+                 %{"triggers" => [%{"id" => trigger.id, "enabled" => false}]},
                  user
                )
 
       assert [%{enabled: false}] =
-               Repo.preload(Repo.reload!(on), :triggers).triggers
+               Repo.preload(Repo.reload!(workflow), :triggers).triggers
     end
 
     test "refuses a stated id or project other than the workflow's own, and leaves it as it was",
          %{project: project, user: user} do
       workflow = insert(:simple_workflow, project: project)
 
-      for {key, value} <- [
-            {"project_id", insert(:project).id},
-            {"id", Ecto.UUID.generate()}
+      for {key, value, message} <- [
+            {"project_id", insert(:project).id,
+             "does not match the project id of the workflow"},
+            {"id", Ecto.UUID.generate(), "does not match the id of the workflow"}
           ] do
         assert {:error, changeset} =
                  Workflows.update_workflow(
@@ -188,8 +183,7 @@ defmodule Lightning.Workflows.WritesTest do
                  )
 
         assert changeset.errors == [
-                 {String.to_existing_atom(key),
-                  {"does not match the id in the path", [code: :mismatch]}}
+                 {String.to_existing_atom(key), {message, [code: :mismatch]}}
                ]
 
         assert %Workflow{name: name, project_id: project_id} =
@@ -199,15 +193,22 @@ defmodule Lightning.Workflows.WritesTest do
       end
     end
 
-    test "takes a stated id or project that is the workflow's own, in any case",
+    test "takes a stated id or project that is the workflow's own, compared as sent, as v2.20.1 did",
          %{project: project, user: user} do
       workflow = insert(:simple_workflow, project: project)
+
+      assert {:error, %{errors: [id: {_message, [code: :mismatch]}]}} =
+               Workflows.update_workflow(
+                 workflow,
+                 %{"id" => String.upcase(workflow.id)},
+                 user
+               )
 
       assert {:ok, %Workflow{name: "renamed"}} =
                Workflows.update_workflow(
                  workflow,
                  %{
-                   "id" => String.upcase(workflow.id),
+                   "id" => workflow.id,
                    "project_id" => project.id,
                    "name" => "renamed"
                  },

@@ -318,6 +318,32 @@ defmodule Lightning.Validators do
   end
 
   @doc """
+  Validates that none of `fields` changes: any change to one is an error
+  there, coded `mismatch`.
+
+  Cast a field the caller may send back but never alter, such as a record's
+  own id, then check it here. A value equal to the stored one is no change,
+  so it passes.
+
+  ```
+  workflow
+  |> cast(attrs, [:id, :project_id])
+  |> validate_unchanged([:id, :project_id], "does not match the id in the path")
+  ```
+  """
+  @spec validate_unchanged(Ecto.Changeset.t(), atom() | [atom()], String.t()) ::
+          Ecto.Changeset.t()
+  def validate_unchanged(changeset, fields, message) when is_list(fields) do
+    Enum.reduce(fields, changeset, &validate_unchanged(&2, &1, message))
+  end
+
+  def validate_unchanged(changeset, field, message) when is_atom(field) do
+    validate_change(changeset, field, fn _, _value ->
+      [{field, {message, code: :mismatch}}]
+    end)
+  end
+
+  @doc """
   Validates a URL in a changeset field.
 
   Ensures that the URL:

@@ -24,18 +24,9 @@ defmodule LightningWeb.API.WorkflowRequests do
   @typedoc "Where a changeset's fields sit in the body, for `Errors.problem/3`."
   @type errors_at :: keyword()
 
-  @typedoc """
-  How the version writes, for the context's options: `2022-03-01` lets a save
-  enable a trigger under the plan's limit (`may_enable: true`); from
-  `2026-12-01` only `PUT .../enabled` turns a workflow on.
-  """
-  @type write_opts :: keyword()
-
-  @may_enable [may_enable: true]
-
   @doc """
   The attributes of the new workflow `POST /api/projects/:project_id/workflows`
-  sends, for `Lightning.Workflows.create_workflow/4`, read as its version
+  sends, for `Lightning.Workflows.create_workflow/3`, read as its version
   reads them, newest first:
 
     * `2026-12-01`: a resource document, checked against the OpenAPI spec
@@ -44,13 +35,11 @@ defmodule LightningWeb.API.WorkflowRequests do
       refusal of the body. It takes no trigger `enabled`: a new workflow's
       triggers start off.
     * `2022-03-01`: the flat body `v2.20.1` took, whose job and trigger ids
-      are the client's own and replaced with new UUIDs, and which may enable
-      a trigger under the plan's limit. Its own `id` was never read, so it's
-      left out.
+      are the client's own and replaced with new UUIDs. Its own `id` was
+      never read, so it's left out.
   """
   @spec new_workflow(Plug.Conn.t()) ::
-          {:ok, map(), write_opts(), errors_at()}
-          | {:error, Problem.t() | :id_taken}
+          {:ok, map(), errors_at()} | {:error, Problem.t() | :id_taken}
   def new_workflow(conn) do
     cond do
       Version.since?(conn, ~V[2026-12-01]) -> document(conn)
@@ -60,16 +49,15 @@ defmodule LightningWeb.API.WorkflowRequests do
 
   @doc """
   The changes `PATCH` or `PUT /api/projects/:project_id/workflows/:id` sends,
-  for `Lightning.Workflows.update_workflow/4`: a flat body at every version,
+  for `Lightning.Workflows.update_workflow/3`: a flat body at every version,
   passed as sent, a `null` included, since an update may clear a value.
 
     * `2026-12-01`: checked against the operation's request body in the
       OpenAPI spec first, which takes no trigger `enabled` and no `state`.
-    * `2022-03-01`: as `v2.20.1` read it, a trigger's `enabled` included,
-      under the plan's limit.
+    * `2022-03-01`: as `v2.20.1` read it, a trigger's `enabled` included.
   """
   @spec changes(Plug.Conn.t()) ::
-          {:ok, map(), write_opts(), errors_at()} | {:error, Problem.t()}
+          {:ok, map(), errors_at()} | {:error, Problem.t()}
   def changes(conn) do
     body = conn.body_params
 
@@ -80,10 +68,10 @@ defmodule LightningWeb.API.WorkflowRequests do
                  Errors.refuse(
                    RequestSpec.validate(update_operation(conn), body, [])
                  ),
-               do: {:ok, body, [], []}
+               do: {:ok, body, []}
 
         Version.since?(conn, ~V[2022-03-01]) ->
-          {:ok, body, @may_enable, []}
+          {:ok, body, []}
       end
     end
   end
@@ -130,7 +118,7 @@ defmodule LightningWeb.API.WorkflowRequests do
           do: Map.put(body.attributes, "id", body.id),
           else: body.attributes
 
-      {:ok, attrs, [],
+      {:ok, attrs,
        under: body.attributes_under, sent_at: %{[:id] => [:data, :id]}}
     end
   end
@@ -150,7 +138,7 @@ defmodule LightningWeb.API.WorkflowRequests do
     body = conn.body_params
 
     with :ok <- Request.check_object(body) do
-      {:ok, body |> Map.delete("id") |> remap_client_ids(), @may_enable, []}
+      {:ok, body |> Map.delete("id") |> remap_client_ids(), []}
     end
   end
 

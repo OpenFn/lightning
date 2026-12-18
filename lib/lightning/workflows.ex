@@ -8,6 +8,7 @@ defmodule Lightning.Workflows do
     max_attempts: 1
 
   import Ecto.Query
+  import Ecto.Changeset
 
   alias Ecto.Multi
   alias Lightning.Scope
@@ -16,6 +17,7 @@ defmodule Lightning.Workflows do
   alias Lightning.Credentials.Scoping
   alias Lightning.Projects.Project
   alias Lightning.Repo
+  alias Lightning.Validators
   alias Lightning.Workflows.Audit
   alias Lightning.Workflows.Edge
   alias Lightning.Workflows.Events
@@ -823,47 +825,55 @@ defmodule Lightning.Workflows do
 
   The changeset is checked against `Lightning.Workflows.GraphRules`, and a
   `"project_id"` in `attrs` must be `project`'s: a workflow lands in the
-  project it's created in. A save never turns a workflow on: a trigger sent
-  enabled is refused, and `transition_state/3` is how a workflow goes live,
-  under the plan's limit. An `"id"` another request takes first fails the
-  insert with a `unique` error on `:id`.
+  project it's created in. Its `state` follows its triggers
+  (`Workflow.sync_state/1`), and a valid changeset that enables a trigger asks
+  the plan's limit before it's saved. An `"id"` another request takes first
+  fails the insert with a `unique` error on `:id`.
 
-  Options:
-
-    * `:may_enable` - `true` for the `2022-03-01` API, which lets a save
-      enable a trigger: the plan's limit on enabled triggers is asked once the
-      changeset is valid, so an invalid one never meets the limit.
-
-  Returns `{:ok, workflow}`, `{:error, changeset}`, with `:may_enable` the
-  limiter's `{:error, reason, message}`, or `save_workflow/3`'s other
-  refusals.
+  Returns `{:ok, workflow}`, `{:error, changeset}`, the limiter's
+  `{:error, reason, message}`, or `save_workflow/3`'s other refusals.
   """
-  @spec create_workflow(Project.t(), map(), struct(), keyword()) ::
+  @spec create_workflow(Project.t(), map(), struct()) ::
           write_result()
-  def create_workflow(%Project{id: project_id}, attrs, actor, opts \\ []) do
-    %Workflow{id: attrs["id"]}
-    |> Workflow.changeset(Map.put(attrs, "project_id", project_id))
-    |> validate_stated(attrs, :project_id, project_id)
-    |> Ecto.Changeset.unique_constraint(:id, name: "workflows_pkey")
-    |> save_checked(actor, opts)
+  def create_workflow(%Project{id: project_id}, attrs, actor) do
+    %Workflow{project_id: project_id}
+    |> cast(attrs, [:id])
+    |> Workflow.changeset(attrs)
+    |> Validators.validate_unchanged(
+      :project_id,
+      "does not match the id of the project"
+    )
+    |> Workflow.sync_state()
+    |> GraphRules.validate()
+    |> save_within_limit(actor)
   end
 
   @doc """
-  Changes `workflow` by `attrs`, with string keys, as `create_workflow/4`
-  checks and saves a new one, with the same options. A list of `triggers`,
-  `jobs` or `edges` replaces the stored one; a trigger may be changed or
-  added, never left out, and a trigger sent back as it is stored, enabled or
-  not, changes nothing. An `"id"` or `"project_id"` in `attrs` must be the
-  workflow's own: an update never moves a workflow, or gives it another id.
+  Changes `workflow` by `attrs`, with string keys, as `create_workflow/3`
+  checks and saves a new one. A list of `triggers`, `jobs` or `edges` replaces
+  the stored one; a trigger may be changed or added, never left out. Enabling
+  a trigger asks the plan's limit; a trigger sent back as it is stored,
+  enabled or not, changes nothing. An `"id"` or `"project_id"` in `attrs` must
+  be the workflow's own: an update never moves a workflow, or gives it another
+  id.
   """
-  @spec update_workflow(Workflow.t(), map(), struct(), keyword()) ::
+  @spec update_workflow(Workflow.t(), map(), struct()) ::
           write_result()
-  def update_workflow(%Workflow{} = workflow, attrs, actor, opts \\ []) do
+  def update_workflow(%Workflow{} = workflow, attrs, actor) do
     workflow
     |> change_workflow(attrs)
-    |> validate_stated(attrs, :project_id, workflow.project_id)
-    |> validate_stated(attrs, :id, workflow.id)
-    |> save_checked(actor, opts)
+    |> cast(attrs, [:id])
+    |> Validators.validate_unchanged(
+      :id,
+      "does not match the id of the workflow"
+    )
+    |> Validators.validate_unchanged(
+      :project_id,
+      "does not match the project id of the workflow"
+    )
+    |> Workflow.sync_state()
+    |> GraphRules.validate()
+    |> save_within_limit(actor)
   end
 
   @type write_result ::
@@ -872,102 +882,14 @@ defmodule Lightning.Workflows do
           | {:error, atom()}
           | Lightning.Extensions.UsageLimiting.error()
 
-  defp save_checked(changeset, actor, opts) do
-    may_enable? = Keyword.get(opts, :may_enable, false)
-    changeset = GraphRules.validate(changeset)
+  # The limit is asked only of a valid changeset, so an invalid body is 422
+  # whatever the plan, as the API's order of checks has it.
+  defp save_within_limit(%Ecto.Changeset{valid?: false} = changeset, _actor),
+    do: {:error, changeset}
 
-    changeset =
-      if may_enable?, do: changeset, else: refuse_enabling(changeset)
-
-    with :ok <- refuse_invalid(changeset),
-         :ok <- limit_enabling(changeset, may_enable?) do
+  defp save_within_limit(changeset, actor) do
+    with :ok <- WorkflowUsageLimiter.limit_workflow_activation(changeset) do
       save_workflow(changeset, actor)
-    end
-  end
-
-  defp limit_enabling(_changeset, false), do: :ok
-
-  defp limit_enabling(changeset, true),
-    do: WorkflowUsageLimiter.limit_workflow_activation(changeset)
-
-  @not_by_save "can't be turned on by saving the workflow; turn the workflow on instead"
-
-  # Only transition_state/3 turns a workflow on, after asking the plan's
-  # limit. A save that would enable a trigger, a new one sent enabled
-  # included, or make the workflow live is refused at what it would turn on.
-  # Disabling, or leaving things as they are, is fine.
-  defp refuse_enabling(changeset) do
-    changeset =
-      if Ecto.Changeset.get_change(changeset, :state) == :live,
-        do:
-          Ecto.Changeset.add_error(changeset, :state, @not_by_save,
-            code: :not_allowed
-          ),
-        else: changeset
-
-    case Map.fetch(changeset.changes, :triggers) do
-      {:ok, triggers} ->
-        triggers =
-          Enum.map(triggers, fn trigger ->
-            if enabling?(trigger),
-              do:
-                Ecto.Changeset.add_error(trigger, :enabled, @not_by_save,
-                  code: :not_allowed
-                ),
-              else: trigger
-          end)
-
-        %{
-          changeset
-          | changes: Map.put(changeset.changes, :triggers, triggers),
-            valid?: changeset.valid? and Enum.all?(triggers, & &1.valid?)
-        }
-
-      :error ->
-        changeset
-    end
-  end
-
-  # As Workflow.workflow_activated?/1 reads a trigger: a new one enabled, or
-  # a stored one whose enabled changes to true.
-  defp enabling?(%Ecto.Changeset{action: :replace}), do: false
-
-  defp enabling?(%Ecto.Changeset{data: %{__meta__: %{state: :built}}} = trigger),
-    do: Ecto.Changeset.get_field(trigger, :enabled) == true
-
-  defp enabling?(trigger),
-    do: Ecto.Changeset.get_change(trigger, :enabled) == true
-
-  defp refuse_invalid(%Ecto.Changeset{valid?: true}), do: :ok
-  defp refuse_invalid(changeset), do: {:error, changeset}
-
-  # A caller that states `field` must state `value`, as a UUID in any form
-  # Ecto reads. Worded as the API has always answered it, since the API's
-  # path is where callers name the record.
-  defp validate_stated(changeset, attrs, field, value) do
-    case Map.fetch(attrs, Atom.to_string(field)) do
-      :error ->
-        changeset
-
-      {:ok, stated} ->
-        if same_uuid?(stated, value),
-          do: changeset,
-          else:
-            Ecto.Changeset.add_error(
-              changeset,
-              field,
-              "does not match the id in the path",
-              code: :mismatch
-            )
-    end
-  end
-
-  defp same_uuid?(stated, value) do
-    with {:ok, raw} <- Ecto.UUID.dump(stated),
-         {:ok, loaded} <- Ecto.UUID.load(raw) do
-      loaded == value
-    else
-      _not_a_uuid -> false
     end
   end
 

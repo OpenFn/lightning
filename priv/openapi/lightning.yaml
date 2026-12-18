@@ -5563,23 +5563,16 @@ components:
       additionalProperties: false
       description: >
         Any of the workflow's keys. Every job and trigger sent carries its
-        stored id, or a new UUID to add one. A key not listed here is refused,
-        state and lock_version among them; a write makes no check that the
-        workflow is unchanged since it was read.
+        stored id, or a new UUID to add one. The workflow and its project are
+        the path's. A key not listed here is refused, id, project_id, state and
+        lock_version among them; a write makes no check that the workflow is
+        unchanged since it was read.
       properties:
-        id:
-          type: string
-          format: uuid
-          description: Must be the path's id if sent.
         name:
           type: string
           maxLength: 255
           description: >
             Unique among the project's workflows, deleted ones included.
-        project_id:
-          type: string
-          format: uuid
-          description: Must be the path's project_id if sent.
         concurrency:
           type: integer
           minimum: 1

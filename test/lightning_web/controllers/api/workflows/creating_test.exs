@@ -355,7 +355,7 @@ defmodule LightningWeb.API.Workflows.CreatingTest do
         %{
           "pointer" => "#/project_id",
           "code" => "mismatch",
-          "detail" => "does not match the id in the path"
+          "detail" => "does not match the id of the project"
         }
       ])
     end

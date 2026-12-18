@@ -1531,17 +1531,13 @@ defmodule Lightning.WorkflowsTest do
     end
 
     @tag :capture_log
-    test "duplicate primary key is rescued as a changeset error, not a raise (subsumes #4830)" do
+    test "duplicate primary key is a changeset error on :id, not a raise (subsumes #4830)" do
       user = insert(:user)
       existing = insert(:simple_workflow)
 
       # A fresh (unpersisted) Workflow struct carrying an already-used id forces
-      # an INSERT that violates workflows_pkey. Workflow declares NO
-      # unique_constraint(:id), so Ecto raises Ecto.ConstraintError (undeclared
-      # constraint) inside the transaction — the exact crash class #4830 left
-      # deferred. The rescue must catch it. This is a STABLE rescue test: no
-      # validate_uuid path intercepts it, so it exercises the rescue regardless
-      # of which other PRs have landed.
+      # an INSERT that violates workflows_pkey. Workflow declares
+      # unique_constraint(:id), so Ecto turns it into an error on :id.
       built = %Lightning.Workflows.Workflow{id: existing.id}
       assert built.__meta__.state == :built
 
@@ -1556,11 +1552,12 @@ defmodule Lightning.WorkflowsTest do
                Workflows.save_workflow(changeset, user)
 
       refute cs.valid?
-      assert cs.errors[:base]
 
-      # workflows_pkey is allow-listed (#3) → friendly :base message, warning log.
-      assert {"could not be saved due to a conflicting or missing reference", _} =
-               cs.errors[:base]
+      assert cs.errors == [
+               id:
+                 {"has already been taken",
+                  [constraint: :unique, constraint_name: "workflows_pkey"]}
+             ]
     end
 
     @tag :capture_log
@@ -1569,12 +1566,9 @@ defmodule Lightning.WorkflowsTest do
       existing = insert(:simple_workflow)
 
       # INSERT PATH (:built → :insert). A fresh (unpersisted) Workflow struct
-      # carrying an already-used id forces a workflows_pkey duplicate INSERT →
-      # rescue. This is the #4830 new-workflow path (the attrs path builds the
-      # same :built changeset; :id is not castable from attrs, so we set it on
-      # the struct as the attrs path's changeset effectively does). The rescued
-      # changeset must report action: :insert (derive_action/1), not the old
-      # hard-coded :update.
+      # carrying an already-used id forces a workflows_pkey duplicate INSERT.
+      # Workflow declares unique_constraint(:id), so this comes back as an :id
+      # error rather than through the rescue, still with action: :insert.
       built = %Lightning.Workflows.Workflow{id: existing.id}
       assert built.__meta__.state == :built
 
@@ -1587,7 +1581,7 @@ defmodule Lightning.WorkflowsTest do
       assert {:error, %Ecto.Changeset{action: :insert} = insert_cs} =
                Workflows.save_workflow(insert_changeset, user)
 
-      assert insert_cs.errors[:base]
+      assert insert_cs.errors[:id]
 
       # UPDATE PATH (:loaded → :update). A changeset built from a persisted
       # (:loaded) workflow that rescues must report action: :update. A loaded

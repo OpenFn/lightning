@@ -195,10 +195,11 @@ defmodule LightningWeb.API.WorkflowsController do
   no two records share one. A workflow id already in use is 409 `id_taken`; a
   job, trigger or edge id already in use is a `taken` entry.
 
-  A refused body answers one 422 with every error in it, and the plan limit on
-  enabled triggers is checked only once the body is valid (402
-  `exceeds_limit`). The workflow is created a draft, its triggers enabled as
-  sent, as the workflow editor saves a new one.
+  A refused body answers one 422 with every error in it. `2022-03-01` may send
+  a trigger enabled: the plan limit is then asked only once the body is valid
+  (402 `exceeds_limit`), and the workflow is created live; otherwise it is
+  created a draft. `2026-12-01` takes no trigger `enabled`, so its workflows
+  start as drafts and go live through `PUT .../enabled`.
 
   ## Examples
 
@@ -226,14 +227,10 @@ defmodule LightningWeb.API.WorkflowsController do
              Request.param(conn, "project_id"),
              {:project_users, :create_workflow}
            ),
-         {:ok, attrs, opts, errors_at} <- WorkflowRequests.new_workflow(conn),
+         {:ok, attrs, errors_at} <- WorkflowRequests.new_workflow(conn),
          {:ok, workflow} <-
            project
-           |> Workflows.create_workflow(
-             attrs,
-             conn.assigns.current_resource,
-             opts
-           )
+           |> Workflows.create_workflow(attrs, conn.assigns.current_resource)
            |> answer(errors_at) do
       conn
       |> put_status(:created)
@@ -314,14 +311,10 @@ defmodule LightningWeb.API.WorkflowsController do
              )
            ),
          :ok <- refuse_being_edited(workflow),
-         {:ok, attrs, opts, errors_at} <- WorkflowRequests.changes(conn),
+         {:ok, attrs, errors_at} <- WorkflowRequests.changes(conn),
          {:ok, workflow} <-
            workflow
-           |> Workflows.update_workflow(
-             attrs,
-             conn.assigns.current_resource,
-             opts
-           )
+           |> Workflows.update_workflow(attrs, conn.assigns.current_resource)
            |> answer(errors_at) do
       json(conn, %{workflow: WorkflowsJSON.workflow(workflow)})
     end
