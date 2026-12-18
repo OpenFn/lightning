@@ -335,21 +335,6 @@ defmodule LightningWeb.API.Request do
     |> Enum.any?(fn {_message, opts} -> opts[:constraint] == :unique end)
   end
 
-  @doc """
-  `changeset` with a `mismatch` error on `field` when `body` names an id there
-  other than `id`.
-  """
-  @spec validate_matches_path(Changeset.t(), map(), atom(), Ecto.UUID.t()) ::
-          Changeset.t()
-  def validate_matches_path(changeset, body, field, id) do
-    if matches_path?(body, field, id) do
-      changeset
-    else
-      {message, opts} = @mismatch
-      Changeset.add_error(changeset, field, message, opts)
-    end
-  end
-
   defp id_mismatch(_object, _path, nil), do: []
 
   defp id_mismatch(object, path, id) do

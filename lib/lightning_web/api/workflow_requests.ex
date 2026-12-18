@@ -1,18 +1,18 @@
 defmodule LightningWeb.API.WorkflowRequests do
   @moduledoc """
   Reads the bodies of the workflow writes into what `Lightning.Workflows`
-  takes, as the request's version reads them, so
+  takes, as the request's version reads them: a plain map with string keys, in
+  the domain's terms, which the context builds its own changesets from.
   `LightningWeb.API.WorkflowsController` only asks permission, reads, calls the
   context and renders.
 
-  A changeset comes back with `errors_at`, the options
-  `LightningWeb.API.Errors.problem/3` needs to point its errors where the body
-  sent each field.
+  A map comes back with `errors_at`, the options
+  `LightningWeb.API.Errors.problem/3` needs to point the context's errors
+  where the body sent each field.
   """
   import LightningWeb.API.Version, only: [sigil_V: 2]
 
   alias Ecto.Changeset
-  alias Lightning.Projects.Project
   alias Lightning.Workflows
   alias Lightning.Workflows.Workflow
   alias LightningWeb.API.Errors
@@ -24,44 +24,38 @@ defmodule LightningWeb.API.WorkflowRequests do
   @type errors_at :: keyword()
 
   @doc """
-  The new workflow `POST /api/projects/:project_id/workflows` sends, as a
-  changeset in `project`, read as its version reads it, newest first:
+  The attributes of the new workflow `POST /api/projects/:project_id/workflows`
+  sends, for `Lightning.Workflows.create_workflow/3`, read as its version
+  reads them, newest first:
 
     * `2026-12-01`: a resource document, checked against the OpenAPI spec
-      before the domain sees it, every id of the client's choosing and kept. A
-      `data.id` in use is 409 `id_taken`, before any refusal of the body.
+      before the context sees it, every id of the client's choosing and kept,
+      `data.id` as `"id"`. A `data.id` in use is 409 `id_taken`, before any
+      refusal of the body.
     * `2022-03-01`: the flat body `v2.20.1` took, whose job and trigger ids
-      are the client's own and replaced with new UUIDs.
+      are the client's own and replaced with new UUIDs. Its own `id` was never
+      read, so it's left out.
   """
-  @spec new_workflow(Plug.Conn.t(), Project.t()) ::
-          {:ok, Changeset.t(Workflow.t()), errors_at()}
-          | {:error, Problem.t() | :id_taken}
-  def new_workflow(conn, project) do
+  @spec new_workflow(Plug.Conn.t()) ::
+          {:ok, map(), errors_at()} | {:error, Problem.t() | :id_taken}
+  def new_workflow(conn) do
     cond do
-      Version.since?(conn, ~V[2026-12-01]) -> document(conn, project)
-      Version.since?(conn, ~V[2022-03-01]) -> flat(conn, project)
+      Version.since?(conn, ~V[2026-12-01]) -> document(conn)
+      Version.since?(conn, ~V[2022-03-01]) -> flat(conn)
     end
   end
 
   @doc """
-  The changes `PATCH` or `PUT /api/projects/:project_id/workflows/:id` sends
-  to `workflow`, a flat body at every version. A `project_id` or `id` in it
-  must be the path's.
+  The changes `PATCH` or `PUT /api/projects/:project_id/workflows/:id` sends,
+  for `Lightning.Workflows.update_workflow/3`: a flat body at every version,
+  passed as sent.
   """
-  @spec changes(Plug.Conn.t(), Workflow.t()) ::
-          {:ok, Changeset.t(Workflow.t()), errors_at()} | {:error, Problem.t()}
-  def changes(conn, workflow) do
+  @spec changes(Plug.Conn.t()) ::
+          {:ok, map(), errors_at()} | {:error, Problem.t()}
+  def changes(conn) do
     body = conn.body_params
 
-    with :ok <- Request.check_object(body) do
-      changeset =
-        workflow
-        |> Workflows.change_workflow(body)
-        |> Request.validate_matches_path(body, :project_id, workflow.project_id)
-        |> Request.validate_matches_path(body, :id, workflow.id)
-
-      {:ok, changeset, []}
-    end
+    with :ok <- Request.check_object(body), do: {:ok, body, []}
   end
 
   @doc """
@@ -87,10 +81,10 @@ defmodule LightningWeb.API.WorkflowRequests do
     end
   end
 
-  # The body is checked whole against the spec before the domain sees it, so
+  # The body is checked whole against the spec before the context sees it, so
   # a domain error never comes from a value the spec refuses. A workflow id
   # in use is 409, before either.
-  defp document(conn, project) do
+  defp document(conn) do
     with {:ok, body} <-
            Request.document(conn, "workflows",
              client_id: true,
@@ -98,7 +92,12 @@ defmodule LightningWeb.API.WorkflowRequests do
            ),
          :ok <- refuse_taken(body.id),
          :ok <- Errors.refuse(body.entries) do
-      {:ok, Workflows.change_new_workflow(project, body.id, body.attributes),
+      attrs =
+        if body.id,
+          do: Map.put(body.attributes, "id", body.id),
+          else: body.attributes
+
+      {:ok, attrs,
        under: body.attributes_under, sent_at: %{[:id] => [:data, :id]}}
     end
   end
@@ -114,20 +113,11 @@ defmodule LightningWeb.API.WorkflowRequests do
     end
   end
 
-  defp flat(conn, project) do
+  defp flat(conn) do
     body = conn.body_params
 
     with :ok <- Request.check_object(body) do
-      changeset =
-        %Workflow{}
-        |> Workflow.changeset(
-          body
-          |> remap_client_ids()
-          |> Map.put("project_id", project.id)
-        )
-        |> Request.validate_matches_path(body, :project_id, project.id)
-
-      {:ok, changeset, []}
+      {:ok, body |> Map.delete("id") |> remap_client_ids(), []}
     end
   end
 

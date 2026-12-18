@@ -86,32 +86,6 @@ defmodule LightningWeb.API.RequestTest do
               ]}
   end
 
-  describe "validate_matches_path/4" do
-    defp matched(body, path_id) do
-      {%{}, %{project_id: :binary_id}}
-      |> Ecto.Changeset.change()
-      |> Request.validate_matches_path(body, :project_id, path_id)
-    end
-
-    test "adds a mismatch error on the field when the body names another id there" do
-      changeset = matched(%{"project_id" => Ecto.UUID.generate()}, @id)
-
-      assert changeset.errors == [
-               project_id: {"does not match the id in the path", code: :mismatch}
-             ]
-    end
-
-    test "leaves the changeset alone when the body names the path's id there, in any case, or names none" do
-      for body <- [
-            %{"project_id" => @id},
-            %{"project_id" => String.upcase(@id)},
-            %{}
-          ] do
-        assert matched(body, @id).errors == [], inspect(body)
-      end
-    end
-  end
-
   describe "id/1" do
     test "takes a UUID written out, in any case" do
       assert Request.id({{:path, "id"}, String.upcase(@id)}) == {:ok, @id}

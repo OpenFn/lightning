@@ -817,38 +817,52 @@ defmodule Lightning.Workflows do
   end
 
   @doc """
-  The changeset for a new workflow in `project`, under `id` when the caller
-  chose one, from `attrs` with string keys: the workflow's fields and its
-  `triggers`, `jobs` and `edges`, each under the id the caller gave it.
+  Creates a workflow in `project` from `attrs`, with string keys: its fields
+  and its `triggers`, `jobs` and `edges`, each under the id the caller gave it,
+  and `"id"` when the caller chose the workflow's own.
 
-  Built once, for its errors and then for `save_workflow/3`, which takes it as
-  it is. An `id` another request takes first fails the insert with a
-  `unique` error on `:id`.
+  The changeset is checked against `Lightning.Workflows.GraphRules`, and a
+  `"project_id"` in `attrs` must be `project`'s: a workflow lands in the
+  project it's created in. An invalid changeset is refused whole before the
+  plan's limit on enabled triggers is asked, so a refusal never mixes the two.
+  An `"id"` another request takes first fails the insert with a `unique`
+  error on `:id`.
+
+  Returns `{:ok, workflow}`, `{:error, changeset}`, the limiter's
+  `{:error, reason, message}`, or `save_workflow/3`'s other refusals.
   """
-  @spec change_new_workflow(Project.t(), Ecto.UUID.t() | nil, map()) ::
-          Ecto.Changeset.t(Workflow.t())
-  def change_new_workflow(%Project{id: project_id}, id, attrs) do
-    %Workflow{id: id}
+  @spec create_workflow(Project.t(), map(), struct()) :: write_result()
+  def create_workflow(%Project{id: project_id}, attrs, actor) do
+    %Workflow{id: attrs["id"]}
     |> Workflow.changeset(Map.put(attrs, "project_id", project_id))
+    |> validate_stated(attrs, :project_id, project_id)
     |> Ecto.Changeset.unique_constraint(:id, name: "workflows_pkey")
+    |> save_checked(actor)
   end
 
   @doc """
-  Checks `changeset` against `Lightning.Workflows.GraphRules`, then saves it
-  with `save_workflow/3`, as an API write does: a changeset that breaks a rule
-  is refused whole before the plan's limit on enabled triggers is asked, so a
-  refusal never mixes the two.
-
-  Returns `{:error, changeset}` for a changeset the rules or the save refuse,
-  the limiter's `{:error, reason, message}`, `save_workflow/3`'s other
-  refusals, or `{:ok, workflow}`.
+  Changes `workflow` by `attrs`, with string keys, as `create_workflow/3`
+  checks and saves a new one. A list of `triggers`, `jobs` or `edges` replaces
+  the stored one; a trigger may be changed or added, never left out. An
+  `"id"` or `"project_id"` in `attrs` must be the workflow's own: an update
+  never moves a workflow, or gives it another id.
   """
-  @spec validate_and_save(Ecto.Changeset.t(Workflow.t()), struct()) ::
+  @spec update_workflow(Workflow.t(), map(), struct()) :: write_result()
+  def update_workflow(%Workflow{} = workflow, attrs, actor) do
+    workflow
+    |> change_workflow(attrs)
+    |> validate_stated(attrs, :project_id, workflow.project_id)
+    |> validate_stated(attrs, :id, workflow.id)
+    |> save_checked(actor)
+  end
+
+  @type write_result ::
           {:ok, Workflow.t()}
           | {:error, Ecto.Changeset.t(Workflow.t())}
           | {:error, atom()}
           | Lightning.Extensions.UsageLimiting.error()
-  def validate_and_save(%Ecto.Changeset{data: %Workflow{}} = changeset, actor) do
+
+  defp save_checked(changeset, actor) do
     changeset = GraphRules.validate(changeset)
 
     with :ok <- refuse_invalid(changeset),
@@ -859,6 +873,36 @@ defmodule Lightning.Workflows do
 
   defp refuse_invalid(%Ecto.Changeset{valid?: true}), do: :ok
   defp refuse_invalid(changeset), do: {:error, changeset}
+
+  # A caller that states `field` must state `value`, as a UUID in any form
+  # Ecto reads. Worded as the API has always answered it, since the API's
+  # path is where callers name the record.
+  defp validate_stated(changeset, attrs, field, value) do
+    case Map.fetch(attrs, Atom.to_string(field)) do
+      :error ->
+        changeset
+
+      {:ok, stated} ->
+        if same_uuid?(stated, value),
+          do: changeset,
+          else:
+            Ecto.Changeset.add_error(
+              changeset,
+              field,
+              "does not match the id in the path",
+              code: :mismatch
+            )
+    end
+  end
+
+  defp same_uuid?(stated, value) do
+    with {:ok, raw} <- Ecto.UUID.dump(stated),
+         {:ok, loaded} <- Ecto.UUID.load(raw) do
+      loaded == value
+    else
+      _not_a_uuid -> false
+    end
+  end
 
   @doc """
   Returns a list of workflows for a project with optional filtering, sorting, and preloading.

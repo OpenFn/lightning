@@ -226,11 +226,10 @@ defmodule LightningWeb.API.WorkflowsController do
              Request.param(conn, "project_id"),
              {:project_users, :create_workflow}
            ),
-         {:ok, changeset, errors_at} <-
-           WorkflowRequests.new_workflow(conn, project),
+         {:ok, attrs, errors_at} <- WorkflowRequests.new_workflow(conn),
          {:ok, workflow} <-
-           changeset
-           |> Workflows.validate_and_save(conn.assigns.current_resource)
+           project
+           |> Workflows.create_workflow(attrs, conn.assigns.current_resource)
            |> answer(errors_at) do
       conn
       |> put_status(:created)
@@ -311,10 +310,10 @@ defmodule LightningWeb.API.WorkflowsController do
              )
            ),
          :ok <- refuse_being_edited(workflow),
-         {:ok, changeset, errors_at} <- WorkflowRequests.changes(conn, workflow),
+         {:ok, attrs, errors_at} <- WorkflowRequests.changes(conn),
          {:ok, workflow} <-
-           changeset
-           |> Workflows.validate_and_save(conn.assigns.current_resource)
+           workflow
+           |> Workflows.update_workflow(attrs, conn.assigns.current_resource)
            |> answer(errors_at) do
       json(conn, %{workflow: WorkflowsJSON.workflow(workflow)})
     end
