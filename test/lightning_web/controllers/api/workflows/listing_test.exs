@@ -2,6 +2,7 @@ defmodule LightningWeb.API.Workflows.ListingTest do
   use LightningWeb.ConnCase, async: true
 
   import Lightning.Factories
+  import LightningWeb.API.SpecHelpers
   import Lightning.QueryCountHelpers
 
   @moduletag api_version: "2026-12-01"
@@ -113,7 +114,7 @@ defmodule LightningWeb.API.Workflows.ListingTest do
 
       conn = get(conn, ~p"/api/projects/#{project}/workflows")
 
-      assert json_response(conn, 200)["data"] == [record(bare)]
+      assert assert_spec_response(conn, 200)["data"] == [record(bare)]
       refute conn.resp_body =~ deleted.id
       refute conn.resp_body =~ elsewhere.id
     end
@@ -211,7 +212,7 @@ defmodule LightningWeb.API.Workflows.ListingTest do
   defp list(conn, project, query \\ []) do
     conn
     |> get(~p"/api/projects/#{project}/workflows?#{query}")
-    |> json_response(200)
+    |> assert_spec_response(200)
   end
 
   defp record(workflow, relationships \\ %{}) do

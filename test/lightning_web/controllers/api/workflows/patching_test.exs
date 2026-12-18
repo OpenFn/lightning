@@ -3,6 +3,7 @@ defmodule LightningWeb.API.Workflows.PatchingTest do
 
   import LightningWeb.API.ProblemHelpers
   import Lightning.Factories
+  import LightningWeb.API.SpecHelpers
   import LightningWeb.ApiWorkflowsHelpers
 
   alias Lightning.Extensions.Message
@@ -465,6 +466,54 @@ defmodule LightningWeb.API.Workflows.PatchingTest do
         )
         |> assert_problem(404, :not_found, [])
       end
+    end
+  end
+
+  describe "PATCH at 2026-12-01" do
+    @describetag api_version: "2026-12-01"
+    setup [:assign_bearer_for_api, :create_project_for_current_user]
+
+    test "changes only the keys sent and answers the flat workflow, as at 2022-03-01",
+         %{conn: conn, project: project} do
+      workflow = insert(:simple_workflow, name: "before", project: project)
+
+      conn =
+        patch(
+          conn,
+          ~p"/api/projects/#{project.id}/workflows/#{workflow.id}",
+          Jason.encode!(%{name: "after"})
+        )
+
+      response = assert_spec_response(conn, 200)
+      saved = get_saved_workflow(workflow)
+
+      assert saved.name == "after"
+
+      assert Map.update!(response, "workflow", &sort_children/1) == %{
+               "workflow" => saved |> encode_decode() |> sort_children()
+             }
+    end
+
+    test "refuses a body that names another workflow with a problem the spec describes",
+         %{conn: conn, project: project} do
+      workflow = insert(:simple_workflow, project: project)
+
+      conn =
+        patch(
+          conn,
+          ~p"/api/projects/#{project.id}/workflows/#{workflow.id}",
+          Jason.encode!(%{id: Ecto.UUID.generate()})
+        )
+
+      assert_problem(conn, 422, :invalid, [
+        %{
+          "pointer" => "#/id",
+          "code" => "mismatch",
+          "detail" => "does not match the id in the path"
+        }
+      ])
+
+      assert_spec_response(conn, 422)
     end
   end
 end

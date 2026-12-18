@@ -4,6 +4,7 @@ defmodule LightningWeb.API.UsersCreatingTest do
   import LightningWeb.API.ProblemHelpers
   import Lightning.Factories
   import LightningWeb.ApiUsersHelpers
+  import LightningWeb.API.SpecHelpers
   import Lightning.ServiceAccountHelpers, only: [with_scopes: 3]
 
   alias Lightning.Accounts
@@ -41,6 +42,65 @@ defmodule LightningWeb.API.UsersCreatingTest do
 
       assert %User{role: :user, confirmed_at: nil} =
                Accounts.get_user_by_email("ada@example.com")
+    end
+
+    @tag api_version: "2026-12-01"
+    test "answers the new user as the spec describes it", %{conn: conn} do
+      conn =
+        post(conn, ~p"/api/users", %{
+          email: "grace@example.com",
+          password: password(),
+          first_name: "Grace",
+          last_name: "Hopper",
+          role: "superuser",
+          confirmed: true
+        })
+
+      body = assert_spec_response(conn, 201)
+      id = body["data"]["id"]
+
+      assert body == %{
+               "data" => %{
+                 "type" => "users",
+                 "id" => id,
+                 "attributes" => %{
+                   "email" => "grace@example.com",
+                   "first_name" => "Grace",
+                   "last_name" => "Hopper",
+                   "role" => "superuser"
+                 },
+                 "links" => %{"self" => user_url(id)}
+               }
+             }
+    end
+
+    @tag api_version: "2026-12-01"
+    test "refuses an invalid body as the spec describes it", %{conn: conn} do
+      insert(:user, email: "taken@example.com")
+
+      conn =
+        post(conn, ~p"/api/users", %{
+          email: "taken@example.com",
+          password: password(),
+          first_name: "Other",
+          last_name: "Person",
+          colour: "blue"
+        })
+
+      assert_problem(conn, 422, :invalid, [
+        %{
+          "pointer" => "#/colour",
+          "code" => "unknown_key",
+          "detail" => "is not accepted"
+        },
+        %{
+          "pointer" => "#/email",
+          "code" => "taken",
+          "detail" => "has already been taken"
+        }
+      ])
+
+      assert_spec_response(conn, 422)
     end
 
     test "creates a confirmed superuser", %{conn: conn} do

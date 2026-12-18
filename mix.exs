@@ -145,6 +145,7 @@ defmodule Lightning.MixProject do
       {:mix_audit, "~> 2.1", only: [:dev, :test], runtime: false},
       {:mock, "~> 0.3.8", only: :test},
       {:mox, "~> 1.2.0", only: :test},
+      {:open_api_spex, "~> 3.22.0", only: :test},
       {:oauth2, "~> 2.1"},
       {:oban, "~> 2.19"},
       {:phoenix, "~> 1.7.26"},

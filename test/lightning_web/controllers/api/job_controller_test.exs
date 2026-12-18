@@ -1,7 +1,7 @@
 defmodule LightningWeb.API.JobControllerTest do
   use LightningWeb.ConnCase, async: true
 
-  import LightningWeb.API.ProblemHelpers
+  import LightningWeb.API.SpecHelpers
   import LightningWeb.ApiReadHelpers
   import Lightning.Factories
   import Lightning.JobsFixtures
@@ -80,6 +80,78 @@ defmodule LightningWeb.API.JobControllerTest do
     end
   end
 
+  describe "at 2026-12-01" do
+    @describetag api_version: "2026-12-01"
+    setup [:assign_bearer_for_api, :create_project_for_current_user, :create_job]
+
+    test "lists the project's jobs, with page links and no meta", %{
+      conn: conn,
+      job: job,
+      project: project
+    } do
+      url = LightningWeb.Endpoint.url()
+
+      for {path, page} <- [
+            {~p"/api/projects/#{project.id}/jobs",
+             "#{url}/api/projects/#{project.id}/jobs?page=1&page_size=10"},
+            {~p"/api/jobs", "#{url}/api/jobs?page=1&page_size=10"}
+          ] do
+        conn = get(conn, path)
+
+        assert json_response(conn, 200) == %{
+                 "data" => [
+                   %{
+                     "type" => "jobs",
+                     "id" => job.id,
+                     "attributes" => %{"name" => "some name"},
+                     "relationships" => %{},
+                     "links" => %{"self" => "#{url}/api/jobs/#{job.id}"}
+                   }
+                 ],
+                 "included" => [],
+                 "links" => %{
+                   "self" => page,
+                   "first" => page,
+                   "last" => page,
+                   "next" => nil,
+                   "prev" => nil
+                 }
+               }
+
+        assert_spec_response(conn, 200)
+      end
+    end
+
+    test "answers the job on its own route and the project's", %{
+      conn: conn,
+      job: job,
+      project: project
+    } do
+      url = LightningWeb.Endpoint.url()
+
+      for path <- [
+            ~p"/api/jobs/#{job}",
+            ~p"/api/projects/#{project.id}/jobs/#{job}"
+          ] do
+        conn = get(conn, path)
+
+        assert json_response(conn, 200) == %{
+                 "data" => %{
+                   "type" => "jobs",
+                   "id" => job.id,
+                   "attributes" => %{"name" => "some name"},
+                   "relationships" => %{},
+                   "links" => %{"self" => "#{url}/api/jobs/#{job.id}"}
+                 },
+                 "included" => [],
+                 "links" => %{"self" => url <> path}
+               }
+
+        assert_spec_response(conn, 200)
+      end
+    end
+  end
+
   describe "show" do
     setup [:assign_bearer_for_api, :create_project_for_current_user, :create_job]
 
@@ -107,17 +179,11 @@ defmodule LightningWeb.API.JobControllerTest do
   describe "who may reach it" do
     setup [:assign_bearer_for_api, :create_project_for_current_user]
 
-    test "a caller without permission gets the same 403 whether or not the job exists, and a permitted one 404 or 400",
+    test "a caller without permission gets the same 403 whether or not the job exists, a permitted one 404 or 400, and a member of a project scheduled for deletion 409",
          %{conn: member, project: project} do
-      for {caller, path, status, code, entries} <-
-            who_may_read(
-              member,
-              project,
-              "jobs",
-              &create_job(%{project: &1}).job
-            ) do
-        caller |> get(path) |> assert_problem(status, code, entries)
-      end
+      member
+      |> who_may_read(project, "jobs", &create_job(%{project: &1}).job)
+      |> assert_refusals()
     end
   end
 

@@ -6,6 +6,7 @@ paths:
   - "lib/lightning_web/plugs/authorize_action.ex"
   - "lib/lightning_web/auth.ex"
   - "lib/lightning_web/router.ex"
+  - "priv/openapi/**"
 ---
 
 # API controllers and errors
@@ -23,7 +24,7 @@ Tests for these files follow `.claude/rules/api-tests.md`. Policies and `Lightni
 - Write a version in code as `~V[2026-12-01]`, imported from `Version`, never `~D`: the sigil fails the build for a date that isn't in `@released`.
 - What a change needs, by what it does:
   - an addition (an attribute, a relationship, an include, an optional input): nothing. It goes into every version, `2022-03-01` included. A new input must not refuse what the version used to ignore, though: `v2.20.1` ignored `include` on `GET /api/projects`, so `Filters.projects/1` drops unknown names at `2022-03-01` and reads the rest, and refuses them from `2026-12-01`, as JSON:API has it.
-  - a route a version adds: `plug :require_since, ~V[date] when action in [...]` answers 404 `not_found` to an earlier date, as if the route weren't there, after the token is checked and before the grant. `ProjectController.create` and `update` and every `MeController` action do this. Give the route its `@added` row in `sentinel_sweep_test.exs` and its date in its `API.md` row.
+  - a route a version adds: `plug :require_since, ~V[date] when action in [...]` answers 404 `not_found` to an earlier date, as if the route weren't there, after the token is checked and before the grant. `ProjectController.create` and `update` and every `MeController` action do this. Mark its operation in the spec with `x-added-in: '<date>'`, and open its description with "New in <date>. An earlier version answers 404 not_found." `sentinel_sweep_test.exs` and `versions_test.exs` read the added routes from that marker, through `SpecHelpers.added_routes/0`, and the sweep fails for a route whose marker is missing or wrong.
   - a field renamed or moved in a response: the view asks `Version.since?(conn, ~V[date])` where it builds that field. No new view.
   - the whole document changing shape, as flat to JSON:API: a new view, named for its format, never for a version. The controller keeps Phoenix's default view for the oldest shape, and `plug :put_view_since, %{~V[date] => View}` as its first plug answers with the newest view on or before the request's date, refusals included. `WorkflowsController` answers its list with `WorkflowsJSON` (`{"workflows": [...]}`) before `2026-12-01` and `WorkflowsJSONAPI` since.
   - a request read differently (its body, its query parameters or their defaults): its reader asks `Version.since?/2` in a `cond`, newest date first, as `Filters.workflows/1` and `Filters.projects/1` do. `Request.document/3` reads a resource document and `Request.check/3` a flat body; neither asks the version, since every route that takes a document is new in `2026-12-01`.
@@ -80,16 +81,19 @@ Tests for these files follow `.claude/rules/api-tests.md`. Policies and `Lightni
 
 ## A new endpoint
 
-- Five steps:
+- Six steps:
   1. Choose the pipeline; for people and the service account, `person_or_service_account_api`.
   2. Give the action a token grant and a rule in a policy (see `policies.md`). A new resource API brings its own write grant, added to `Lightning.ServiceAccount.AccessToken`'s list; a write grant also covers reads of that resource, unless the resource has its own read grant, as users have `users:read`.
   3. Add `plug AuthorizeAction, {policy, action}` per action.
   4. Name the route's parent, the instance or a project. On `conn.assigns.scope`, use `Target.project/3` for a project, `Target.in_project/5` for a record in the path's project, `Target.in_project_of/5` for a top-level record whose project comes from the record, and `Target.record/4` for a top-level record with no project, such as a credential. Delete hand-written not-found branches. A lookup outside `Target` asks the policy before it answers `:not_found`.
   5. Leave every status to `FallbackController`.
+  6. Describe it in the OpenAPI spec, with its `security` (see Docs). `API.md` doesn't change.
 
 ## Docs
 
-- Adding, removing or changing a route, or the token grant it needs, updates its row in `API.md`'s route table in the same commit. `test/lightning_web/api/api_doc_routes_test.exs` fails when the table's methods and paths differ from the router's `/api` routes; it doesn't check the grant column.
-- `API.md` holds only what every route shares and the route table. Request and response bodies, field lists and per-route errors stay out of it.
+- `API.md` is the general guide to using the API: tokens, versions, the error format, paging. It lists no routes. Nothing about one route or one resource goes in it, in prose or in a table: no paths, bodies, fields, parameters, include names, grants, behaviour or errors. Add a rule to `API.md` only when it holds for every route, or every route of a kind (every list, every write).
+- `priv/openapi/lightning.yaml` is the OpenAPI spec for `2026-12-01`, written by hand and served at `GET /api/openapi.yaml`. It is the only record of which routes exist, what each takes and answers at `2026-12-01`, and which tokens it accepts. Adding a route, changing what one takes or answers at `2026-12-01`, or changing who may call it updates the spec in the same commit. Route tests hold success responses to it (see `api-tests.md`), so an out-of-date schema fails them.
+- Each operation's `security` lists the credentials it takes, one alternative each: `personalAccessToken`, `session`, `serviceAccount` with the one grant it needs as its scope, and `repoConnection` on the provisioning routes. A route closed to the service account leaves `serviceAccount` out; a session-only route lists only `session`; an open route is `security: []` (or `[{}]` beside `session` when it reads one if sent). There is no top-level default, so every operation carries its own. The `serviceAccount` scheme's scopes are `AccessToken.scopes/0`, worded as `SERVICE_ACCOUNTS.md`'s grants table.
+- `test/lightning_web/api/openapi_routes_test.exs` fails when the spec and the router's `/api` routes differ either way, when an operation has no `security`, or when the `serviceAccount` scopes differ from `AccessToken.scopes/0`. `test/lightning_web/api/spec_security_test.exs` holds each operation's `security` both ways, on records the caller may use: each credential listed gets in (not 401 or 403), each one left out is refused (401 or 403), an open operation lets in a request with no credentials, and a service account without the named grant gets 403 `insufficient_scope`. The credentials are a superuser owner's personal access token, their session from Lightning's own page with its CSRF token, the service account (holding only the named grant, or every grant where `serviceAccount` is absent) and the project's own repo connection.
 - `SERVICE_ACCOUNTS.md` is not API documentation. It covers the service account, its token endpoint and its token grants, and the two requests that set up a new instance (the first superuser and a first project). It links to `API.md` for everything else.
 - `test/lightning_web/api/service_accounts_doc_test.exs` runs the Node scripts in `SERVICE_ACCOUNTS.md` and holds its token grants and refusal tables to the code. Keep each script's first-line `// <file>.mjs:` comment.

@@ -6,6 +6,7 @@ defmodule LightningWeb.API.Me.ReadingTest do
   import LightningWeb.ConnHelpers, only: [assign_bearer: 2]
   import Lightning.Factories
   import Lightning.ServiceAccountHelpers
+  import LightningWeb.API.SpecHelpers
 
   alias Lightning.ServiceAccount.AccessToken
 
@@ -33,7 +34,7 @@ defmodule LightningWeb.API.Me.ReadingTest do
         conn
         |> session_conn(user)
         |> get(~p"/api/me")
-        |> json_response(200)
+        |> assert_spec_response(200)
 
       assert response == %{
                "data" => %{
@@ -75,7 +76,7 @@ defmodule LightningWeb.API.Me.ReadingTest do
         conn
         |> assign_bearer(Lightning.Accounts.generate_api_token(user))
         |> get(~p"/api/me")
-        |> json_response(200)
+        |> assert_spec_response(200)
 
       assert response["data"]["id"] == user.id
 

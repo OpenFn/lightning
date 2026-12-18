@@ -3,6 +3,7 @@ defmodule LightningWeb.API.Credentials.WritingTest do
 
   import Lightning.Factories
   import LightningWeb.API.ProblemHelpers
+  import LightningWeb.API.SpecHelpers
   import LightningWeb.ApiCredentialsHelpers
   import Lightning.ServiceAccountHelpers
 
@@ -18,6 +19,33 @@ defmodule LightningWeb.API.Credentials.WritingTest do
 
   describe "creating with POST" do
     setup [:assign_bearer_for_api]
+
+    @tag api_version: "2026-12-01"
+    test "answers the credential it creates whole, without its secret values",
+         %{conn: conn, user: user} do
+      project =
+        insert(:project,
+          name: "clinic",
+          project_users: [%{user_id: user.id, role: :owner}]
+        )
+
+      conn =
+        post(
+          conn,
+          ~p"/api/credentials",
+          credential_body(%{"project_credentials" => links([project.id])})
+        )
+
+      %{"credential" => %{"id" => id}} =
+        response = assert_spec_response(conn, 201)
+
+      assert response == %{
+               "credential" => credential_json(id, [project]),
+               "errors" => %{}
+             }
+
+      refute conn.resp_body =~ @secret
+    end
 
     test "creates a basic credential without project associations", %{
       conn: conn,
@@ -266,6 +294,31 @@ defmodule LightningWeb.API.Credentials.WritingTest do
       %{conn: conn, account: account}
     end
 
+    @tag api_version: "2026-12-01"
+    test "answers the credential it creates or replaces whole, without its secret values",
+         %{conn: conn} do
+      owner = insert(:user)
+      project = insert(:project, project_users: [%{user: owner}])
+      id = Ecto.UUID.generate()
+
+      body =
+        credential_body(%{
+          "owner" => owner.email,
+          "project_credentials" => links([project.id])
+        })
+
+      for status <- [201, 200] do
+        conn = put_credential(conn, id, body)
+
+        assert assert_spec_response(conn, status) == %{
+                 "credential" => credential_json(id, []),
+                 "errors" => %{}
+               }
+
+        refute conn.resp_body =~ @secret
+      end
+    end
+
     test "creates the credential under the path id for the owner it names", %{
       conn: conn
     } do
@@ -472,6 +525,16 @@ defmodule LightningWeb.API.Credentials.WritingTest do
 
   describe "deleting what the caller owns" do
     setup [:assign_bearer_for_api]
+
+    @tag api_version: "2026-12-01"
+    test "answers 204 with no body", %{conn: conn, user: user} do
+      credential = insert(:credential, user: user, schema: "raw")
+
+      conn = delete(conn, ~p"/api/credentials/#{credential.id}")
+
+      assert assert_spec_response(conn, 204) == nil
+      refute Credentials.get_credential(credential.id)
+    end
 
     test "deletes a credential the caller owns, with its project links", %{
       conn: conn,

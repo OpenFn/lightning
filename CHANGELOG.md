@@ -43,6 +43,9 @@ and this project adheres to
 
 ### Added
 
+- `GET /api/openapi.yaml` answers the OpenAPI spec for API version `2026-12-01`,
+  with no token. In development, `/dev/api-docs` shows it in a browsable
+  reference.
 - API versions as release dates, sent in the `Lightning-API-Version` header:
   `2022-03-01`, what `/api` has always answered and what a request without the
   header gets, and `2026-12-01`. Any other value is a 400 `invalid_header`
@@ -132,10 +135,11 @@ and this project adheres to
   requests again sets up the same instance. The service account can use them,
   and run history, through three new grants: `projects:write`,
   `credentials:write` and `collections:write`. For now, reading needs the write
-  grant. [API.md](API.md) lists every route and the grant it needs, and
-  [SERVICE_ACCOUNTS.md](SERVICE_ACCOUNTS.md) walks through setting up the
-  service account and using it to create the first superuser and project on a
-  new instance. [#5272](https://github.com/OpenFn/lightning/pull/5272)
+  grant. The OpenAPI spec at `GET /api/openapi.yaml` lists every route and the
+  grant it needs, and [SERVICE_ACCOUNTS.md](SERVICE_ACCOUNTS.md) walks through
+  setting up the service account and using it to create the first superuser and
+  project on a new instance.
+  [#5272](https://github.com/OpenFn/lightning/pull/5272)
 
 ### Changed
 

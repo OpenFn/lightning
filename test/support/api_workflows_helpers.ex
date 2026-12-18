@@ -34,6 +34,16 @@ defmodule LightningWeb.ApiWorkflowsHelpers do
     })
   end
 
+  @doc """
+  A flat workflow, decoded, with its jobs, edges and triggers sorted by id, so
+  two reads of one workflow compare equal whatever order the database gave.
+  """
+  def sort_children(workflow) do
+    Enum.reduce(["edges", "jobs", "triggers"], workflow, fn key, workflow ->
+      Map.update!(workflow, key, &Enum.sort_by(&1, fn child -> child["id"] end))
+    end)
+  end
+
   def get_saved_workflow(%{id: workflow_id}),
     do: get_saved_workflow(workflow_id)
 

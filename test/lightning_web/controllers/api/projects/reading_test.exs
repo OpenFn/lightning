@@ -3,6 +3,7 @@ defmodule LightningWeb.API.Projects.ReadingTest do
 
   import Lightning.Factories
   import Lightning.ServiceAccountHelpers
+  import LightningWeb.API.SpecHelpers
 
   setup %{conn: conn} do
     {:ok, conn: put_req_header(conn, "accept", "application/json")}
@@ -215,6 +216,48 @@ defmodule LightningWeb.API.Projects.ReadingTest do
     end
   end
 
+  describe "showing, at 2026-12-01" do
+    @describetag api_version: "2026-12-01"
+    setup [:assign_bearer_for_api]
+
+    test "shows the project with every attribute set", %{conn: conn, user: user} do
+      project =
+        insert(:project,
+          description: "Patient intake to DHIS2",
+          env: "production",
+          retention_policy: :retain_with_errors,
+          project_users: [%{user: user, role: :owner}]
+        )
+
+      url = "#{LightningWeb.Endpoint.url()}/api/projects/#{project.id}"
+
+      response =
+        conn
+        |> get(~p"/api/projects/#{project.id}")
+        |> assert_spec_response(200)
+
+      assert response == %{
+               "data" => %{
+                 "type" => "projects",
+                 "id" => project.id,
+                 "attributes" => %{
+                   "name" => project.name,
+                   "description" => "Patient intake to DHIS2",
+                   "env" => "production",
+                   "requires_mfa" => false,
+                   "retention_policy" => "retain_with_errors",
+                   "inserted_at" => DateTime.to_iso8601(project.inserted_at),
+                   "updated_at" => DateTime.to_iso8601(project.updated_at)
+                 },
+                 "relationships" => %{},
+                 "links" => %{"self" => url}
+               },
+               "included" => [],
+               "links" => %{"self" => url}
+             }
+    end
+  end
+
   describe "listing, at 2026-12-01" do
     @describetag api_version: "2026-12-01"
     setup [:assign_bearer_for_api]
@@ -234,7 +277,7 @@ defmodule LightningWeb.API.Projects.ReadingTest do
       response =
         conn
         |> get(~p"/api/projects?include=members")
-        |> json_response(200)
+        |> assert_spec_response(200)
 
       assert response == %{
                "data" => [
@@ -322,7 +365,7 @@ defmodule LightningWeb.API.Projects.ReadingTest do
       response =
         conn
         |> get(~p"/api/projects?include=workflows")
-        |> json_response(200)
+        |> assert_spec_response(200)
 
       assert response["included"] == [
                %{
@@ -349,7 +392,7 @@ defmodule LightningWeb.API.Projects.ReadingTest do
       assert response["included"] ==
                conn
                |> get(~p"/api/projects/#{project}/workflows")
-               |> json_response(200)
+               |> assert_spec_response(200)
                |> Map.fetch!("data")
     end
   end
@@ -397,7 +440,7 @@ defmodule LightningWeb.API.Projects.ReadingTest do
         conn
         |> assign_bearer(support)
         |> get(~p"/api/projects?include=members,stats")
-        |> json_response(200)
+        |> assert_spec_response(200)
 
       assert Enum.map(data, & &1["id"]) == [own.id, supported.id]
 
@@ -425,7 +468,7 @@ defmodule LightningWeb.API.Projects.ReadingTest do
       insert(:project, allow_support_access: true)
 
       assert %{"data" => []} =
-               conn |> get(~p"/api/projects") |> json_response(200)
+               conn |> get(~p"/api/projects") |> assert_spec_response(200)
     end
   end
 end

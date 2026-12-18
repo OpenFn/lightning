@@ -1,10 +1,11 @@
 defmodule LightningWeb.API.AiAssistantWorkflowTemplateSessionsTest do
   use LightningWeb.ConnCase, async: true
 
-  @moduletag :capture_log
-
   import Lightning.Factories
+  import LightningWeb.API.SpecHelpers
   import LightningWeb.ApiAiAssistantHelpers
+
+  @moduletag :capture_log
 
   setup %{conn: conn} do
     {:ok, conn: put_req_header(conn, "accept", "application/json")}
@@ -37,7 +38,7 @@ defmodule LightningWeb.API.AiAssistantWorkflowTemplateSessionsTest do
             ~p"/api/ai_assistant/sessions?session_type=workflow_template&project_id=#{project.id}"
           )
 
-        assert json_response(conn, 200) == %{
+        assert assert_spec_response(conn, 200) == %{
                  "sessions" => [
                    %{
                      "id" => session.id,
@@ -74,7 +75,7 @@ defmodule LightningWeb.API.AiAssistantWorkflowTemplateSessionsTest do
         )
 
       assert %{"sessions" => returned_sessions, "pagination" => page} =
-               json_response(conn, 200)
+               assert_spec_response(conn, 200)
 
       assert MapSet.new(returned_sessions, & &1["id"]) ==
                MapSet.new(sessions, & &1.id)
@@ -116,7 +117,7 @@ defmodule LightningWeb.API.AiAssistantWorkflowTemplateSessionsTest do
           ~p"/api/ai_assistant/sessions?session_type=workflow_template&project_id=#{project.id}&workflow_id=#{workflow1.id}"
         )
 
-      assert json_response(conn, 200) == %{
+      assert assert_spec_response(conn, 200) == %{
                "sessions" => [
                  %{
                    "id" => session1.id,
@@ -144,7 +145,7 @@ defmodule LightningWeb.API.AiAssistantWorkflowTemplateSessionsTest do
           ~p"/api/ai_assistant/sessions?session_type=workflow_template&project_id=#{project.id}"
         )
 
-      assert json_response(conn, 200) == %{
+      assert assert_spec_response(conn, 200) == %{
                "sessions" => [],
                "pagination" => pagination(0)
              }
