@@ -104,6 +104,59 @@ case you don't want to have your worker started in `dev`, set `RTM=false`:
 RTM=false mix phx.server
 ```
 
+## Google OAuth for local development
+
+Google Sheets credentials, and signing in to Lightning with Google, need a
+Google OAuth client of your own. You enter it in the Lightning UI, not in
+environment variables.
+
+### Create the client
+
+OpenFn staff create the client in the OpenFn dev OAuth project in Google Cloud.
+Its consent screen is internal, so only openfn.org accounts can sign in through
+it. Outside contributors create their own Google Cloud project, configure an
+OAuth consent screen, and add themselves as a test user.
+
+In **APIs & Services → Credentials → Create credentials → OAuth client ID**:
+
+- **Application type:** Web application
+- **Name:** `lightning-local-<your-name>`
+- **Authorised JavaScript origins:** `http://localhost:4000`
+- **Authorised redirect URIs:**
+  - `http://localhost:4000/authenticate/callback`, used by credentials
+  - `http://localhost:4000/authenticate/google/callback`, used to sign in
+
+If you run Lightning on another host or port, add the same origin and both
+redirect URIs for it too. Google treats `localhost` and `127.0.0.1` as different
+hosts, so add whichever one you actually type in the browser, or both. A missing
+entry shows up as `redirect_uri_mismatch` when you try to sign in.
+
+Google shows the client secret only once. Paste it into your local Lightning and
+nowhere else. Don't put it in `.env` or in any file in this repo.
+
+### Add it to Lightning
+
+For Google Sheets and other Google credentials, go to **Credentials → OAuth
+clients** and add a client:
+
+- **Client ID / Client secret:** from Google
+- **Authorization endpoint:** `https://accounts.google.com/o/oauth2/v2/auth`
+- **Token endpoint:** `https://oauth2.googleapis.com/token`
+- **Userinfo endpoint:** `https://openidconnect.googleapis.com/v1/userinfo`
+- **Revocation endpoint:** `https://oauth2.googleapis.com/revoke`
+- **Mandatory scopes:** `openid`, `email`, `profile`
+- **Optional scopes:** what your jobs need, for example
+  `https://www.googleapis.com/auth/spreadsheets`
+
+Then create a credential that uses this client and sign in with your Google
+account when prompted.
+
+To sign in to Lightning with Google, a superuser adds an authentication provider
+under **Settings → Authentication**, named `google`, with the same client ID and
+secret and the discovery URL
+`https://accounts.google.com/.well-known/openid-configuration`. Signing in only
+works for a Google account whose email matches an existing Lightning user.
+
 ## Using Docker
 
 There is an existing `docker-compose.yaml` file in the project's root which has
