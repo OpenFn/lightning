@@ -215,6 +215,8 @@ config :philter,
   allowed_hosts: []
 
 config :lightning, :is_resettable_demo, false
+config :lightning, :billing_enabled, false
+
 config :lightning, :default_retention_period, nil
 
 config :lightning, :claim_work_mem, nil

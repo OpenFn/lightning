@@ -50,7 +50,7 @@ defmodule Lightning do
         branch: nil
       )
       |> Keyword.update!(:image_tag, &normalize_image_tag/1)
-      |> Keyword.merge(vsn: Application.spec(:lightning, :vsn))
+      |> Keyword.merge(vsn: to_string(Application.spec(:lightning, :vsn)))
       |> Map.new()
     end
 

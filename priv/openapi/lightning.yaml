@@ -76,6 +76,9 @@ tags:
       The AI assistant's sessions, for Lightning's own app. They take only
       Lightning's session (or its remember-me cookie), without the session
       scheme's check that the request came from Lightning's own pages.
+  - name: capabilities
+    description: >
+      What this Lightning offers, for a client to read before anyone signs in.
   - name: spec
     description: This spec.
 
@@ -3565,6 +3568,33 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
+        '406':
+          $ref: '#/components/responses/NotAcceptable'
+        default:
+          $ref: '#/components/responses/Unexpected'
+
+  /api/capabilities:
+    get:
+      tags: [capabilities]
+      operationId: getCapabilities
+      security: []
+      summary: Read what this Lightning offers before anyone signs in
+      x-added-in: '2026-12-01'
+      description: >
+        New in 2026-12-01. An earlier version answers 404 not_found. Takes no
+        sign-in and answers everyone the same. A key a client doesn't find is
+        off.
+      parameters:
+        - $ref: '#/components/parameters/ApiVersion'
+      responses:
+        '200':
+          description: What this Lightning offers.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CapabilitiesDocument'
+        '400':
+          $ref: '#/components/responses/UnreleasedVersion'
         '406':
           $ref: '#/components/responses/NotAcceptable'
         default:
@@ -7107,6 +7137,78 @@ components:
             updated_at:
               type: string
               format: date-time
+
+    CapabilitiesDocument:
+      type: object
+      additionalProperties: false
+      required: [data, links]
+      properties:
+        data:
+          $ref: '#/components/schemas/Capabilities'
+        links:
+          $ref: '#/components/schemas/SelfLink'
+
+    Capabilities:
+      type: object
+      additionalProperties: false
+      required: [type, id, attributes, links]
+      properties:
+        type:
+          type: string
+          enum: [capabilities]
+        id:
+          type: string
+          enum: [server]
+        attributes:
+          type: object
+          additionalProperties: false
+          required: [server, auth_methods, features]
+          properties:
+            server:
+              type: object
+              additionalProperties: false
+              required: [version, first_setup_required]
+              properties:
+                version:
+                  type: string
+                  description: Lightning's release, such as 2.16.0.
+                first_setup_required:
+                  type: boolean
+                  description: >
+                    Whether Lightning is waiting for its first superuser. Until
+                    then nobody can sign in.
+            auth_methods:
+              type: object
+              additionalProperties: false
+              required:
+                [cookie_session, personal_access_token, service_account, mfa]
+              properties:
+                cookie_session:
+                  type: boolean
+                  description: The session scheme, for Lightning's own app.
+                personal_access_token:
+                  type: boolean
+                service_account:
+                  type: boolean
+                  description: Whether a service account is set up.
+                mfa:
+                  type: boolean
+                  description: Whether a sign-in may ask for an MFA code.
+            features:
+              type: object
+              additionalProperties: false
+              required: [billing, signup]
+              properties:
+                billing:
+                  type: boolean
+                  description: Whether billing is enabled
+                signup:
+                  type: boolean
+                  description: >
+                    Whether people may create their own accounts on Lightning's
+                    sign-up page.
+        links:
+          $ref: '#/components/schemas/SelfLink'
 
     SessionDocument:
       type: object
