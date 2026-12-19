@@ -376,6 +376,40 @@ defmodule LightningWeb.ProjectMFAEnforcementControllerTest do
                [200, 200, 204, 201]
     end
 
+    test "refuses the project settings writes new in 2026-12-01, which an enrolled admin may make",
+         %{
+           conn: conn,
+           project: project,
+           enrolled_user: user,
+           enrolled_project: enrolled
+         } do
+      writes = fn conn, project ->
+        for {setting, attributes} <- [
+              patch: %{"description" => "new"},
+              data_retention: %{
+                "retention_policy" => "retain_all",
+                "history_retention_period" => 7,
+                "dataclip_retention_period" => nil
+              },
+              support_access: %{"allow_support_access" => true}
+            ] do
+          LightningWeb.ApiProjectsHelpers.change_setting(
+            conn,
+            setting,
+            project.id,
+            attributes
+          )
+        end
+      end
+
+      for refused <- writes.(conn, project) do
+        assert_problem(refused, 403, :forbidden, [])
+      end
+
+      assert Enum.map(writes.(bearer_conn(user), enrolled), & &1.status) ==
+               [200, 200, 200]
+    end
+
     # The unfiltered lists don't apply a project's MFA requirement yet (SEC-440).
     test "does not yet filter the un-nested list endpoints", %{
       conn: conn,

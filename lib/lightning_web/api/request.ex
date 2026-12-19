@@ -99,8 +99,10 @@ defmodule LightningWeb.API.Request do
     * `:spec` - the operation id whose request body in the OpenAPI spec the
       attributes are validated against, by `LightningWeb.API.RequestSpec`:
       keys at any depth, types, enums, formats and what the spec requires. The
-      attributes come back as sent, a `null` left out, for the context's
-      changesets to read. A new route uses this.
+      attributes come back as sent, for the context's changesets to read. A
+      `null` is left out on a create, so the changeset's default applies, and
+      kept on an update (`:id` given), where it clears the value; the spec
+      refuses a `null` wherever one can't clear. A new route uses this.
     * `:attributes` - for a route not yet validated against the spec, the
       attribute keys it accepts, checked one level deep and returned as sent.
     * `:id` - the id the URL names, already known to be a UUID.
@@ -183,7 +185,7 @@ defmodule LightningWeb.API.Request do
   defp read_attributes(attributes, opts) do
     case Keyword.fetch(opts, :spec) do
       {:ok, operation_id} ->
-        {without_nulls(attributes),
+        {if(opts[:id], do: attributes, else: without_nulls(attributes)),
          RequestSpec.validate(operation_id, attributes, [:data, :attributes])}
 
       :error ->
@@ -196,8 +198,8 @@ defmodule LightningWeb.API.Request do
     end
   end
 
-  # A null reads as left out, at every depth, so a changeset's default
-  # applies, as the spec says of every key that may be left out.
+  # On a create a null reads as left out, at every depth, so a changeset's
+  # default applies, as the spec says of every key that may be left out.
   defp without_nulls(%{} = map),
     do:
       for(

@@ -90,7 +90,7 @@ defmodule LightningWeb.API.Projects.WhoMayReachItTest do
 
         conn
         |> with_pat(user)
-        |> put_project_attributes(project.id, %{"name" => "after"})
+        |> put_project_attributes(project.id, settings(%{"name" => "after"}))
         |> json_response(200)
 
         assert Lightning.Repo.reload!(project).name == "after"
@@ -156,5 +156,10 @@ defmodule LightningWeb.API.Projects.WhoMayReachItTest do
   end
 
   defp reach(conn, :put, id),
-    do: put_project_attributes(conn, id, %{"name" => "renamed", "nonsense" => 1})
+    do:
+      put_project_attributes(
+        conn,
+        id,
+        settings(%{"name" => "renamed", "nonsense" => 1})
+      )
 end

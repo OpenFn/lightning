@@ -43,6 +43,17 @@ and this project adheres to
 
 ### Added
 
+- Change a project's settings on the `2026-12-01` API, with the permissions the
+  settings page checks: `PATCH /api/projects/:id` for the name, description and
+  concurrency limit, `PUT /api/projects/:id/data_retention` for the retention
+  policy and periods, and `PUT /api/projects/:id/support_access` to turn support
+  access on or off. At `2026-12-01`, `PUT /api/projects/:id` now replaces every
+  one of those settings and requires them all, so a body with only a name and a
+  description answers 422; a replace needs the data retention permission too.
+  Each membership's abilities now include `can_edit_data_retention`. Saving
+  `erase_all` now always clears the dataclip retention period, on the settings
+  page too, where a disabled period field used to leave the old one stored.
+  [#5325](https://github.com/OpenFn/lightning/pull/5325)
 - `GET /api/openapi.yaml` answers the OpenAPI spec for API version `2026-12-01`,
   with no token. In development, `/dev/api-docs` shows it in a browsable
   reference.

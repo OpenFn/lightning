@@ -25,6 +25,7 @@ defmodule LightningWeb.API.MeJSON do
   # actions can be renamed freely, as long as this list follows.
   @abilities [
     can_edit_project: :edit_project,
+    can_edit_data_retention: :edit_data_retention,
     can_edit_workflows: :edit_workflow,
     can_create_workflows: :create_workflow,
     can_delete_workflows: :delete_workflow,

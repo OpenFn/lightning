@@ -36,11 +36,11 @@ defmodule LightningWeb.API.Projects.ReplacingTest do
           ~p"/api/projects/#{id}?foo=bar",
           Jason.encode!(
             document(
-              %{
+              settings(%{
                 "name" => "acme",
                 "description" => "The acme project",
                 "members" => members
-              },
+              }),
               %{"notify" => false}
             )
           )
@@ -105,17 +105,18 @@ defmodule LightningWeb.API.Projects.ReplacingTest do
         put_project_attributes(
           conn,
           quiet_id,
-          %{"name" => "quiet", "members" => four_members()},
+          settings(%{"name" => "quiet", "members" => four_members()}),
           %{"notify" => false}
         )
         |> assert_spec_response(201)
 
         assert all_enqueued(worker: Lightning.Accounts.UserNotifier) == []
 
-        put_project_attributes(conn, Ecto.UUID.generate(), %{
-          "name" => "loud",
-          "members" => four_members()
-        })
+        put_project_attributes(
+          conn,
+          Ecto.UUID.generate(),
+          settings(%{"name" => "loud", "members" => four_members()})
+        )
         |> assert_spec_response(201)
 
         assert length(all_enqueued(worker: Lightning.Accounts.UserNotifier)) ==
@@ -128,12 +129,15 @@ defmodule LightningWeb.API.Projects.ReplacingTest do
       id = Ecto.UUID.generate()
 
       conn =
-        put_project_attributes(conn, id, %{
-          "name" => "acme",
-          "members" => [
-            %{"email" => "Mixed.CASE@example.com", "role" => "owner"}
-          ]
-        })
+        put_project_attributes(
+          conn,
+          id,
+          settings(%{
+            "members" => [
+              %{"email" => "Mixed.CASE@example.com", "role" => "owner"}
+            ]
+          })
+        )
 
       assert_spec_response(conn, 201)
       assert members_of(id) == [{owner.email, :owner}]
@@ -152,10 +156,13 @@ defmodule LightningWeb.API.Projects.ReplacingTest do
       delete_project_mid_save(project.id)
 
       conn
-      |> put_project_attributes(project.id, %{
-        "name" => "after",
-        "members" => [%{"email" => owner.email, "role" => "owner"}]
-      })
+      |> put_project_attributes(
+        project.id,
+        settings(%{
+          "name" => "after",
+          "members" => [%{"email" => owner.email, "role" => "owner"}]
+        })
+      )
       |> assert_problem(409, :concurrent_edit, [])
 
       refute Lightning.Repo.reload(project)
@@ -174,11 +181,15 @@ defmodule LightningWeb.API.Projects.ReplacingTest do
         )
 
       conn =
-        put_project_attributes(conn, project.id, %{
-          "name" => "after",
-          "description" => "new",
-          "members" => [%{"email" => insert(:user).email, "role" => "owner"}]
-        })
+        put_project_attributes(
+          conn,
+          project.id,
+          settings(%{
+            "name" => "after",
+            "description" => "new",
+            "members" => [%{"email" => insert(:user).email, "role" => "owner"}]
+          })
+        )
 
       response =
         conn |> assert_spec_response(200)
@@ -214,10 +225,11 @@ defmodule LightningWeb.API.Projects.ReplacingTest do
       id = Ecto.UUID.generate()
 
       conn =
-        put_project_attributes(conn, id, %{
-          "name" => "acme",
-          "members" => four_members()
-        })
+        put_project_attributes(
+          conn,
+          id,
+          settings(%{"members" => four_members()})
+        )
 
       assert %{"id" => ^id} = assert_spec_response(conn, 201)["data"]
     end

@@ -141,6 +141,15 @@ defmodule LightningWeb.Router do
 
     get "/projects/:id", API.ProjectController, :show
     put "/projects/:id", API.ProjectController, :update
+    patch "/projects/:id", API.ProjectController, :patch
+
+    put "/projects/:id/data_retention",
+        API.ProjectController,
+        :put_data_retention
+
+    put "/projects/:id/support_access",
+        API.ProjectController,
+        :put_support_access
 
     get "/provision/yaml", API.ProvisioningController, :show_yaml
     resources "/provision", API.ProvisioningController, only: [:create, :show]

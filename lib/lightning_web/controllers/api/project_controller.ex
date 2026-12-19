@@ -18,11 +18,20 @@ defmodule LightningWeb.API.ProjectController do
   `editor`, `admin` or `owner`. Exactly one member is the `owner`, and each
   email must belong to an existing user.
 
-  `members` and `notify` apply only when the `PUT` creates the project.
-  `notify` defaults to `true` and emails each member added.
+  The `PUT` sends every setting of the project, its retention and support
+  access included, and is checked against the OpenAPI spec. `members` and
+  `notify` apply only when it creates the project. `notify` defaults to
+  `true` and emails each member added.
 
   The `PUT` answers 201 when it creates the project and 200 when it replaces
   one.
+
+  `PATCH /api/projects/:id`, `PUT /api/projects/:id/data_retention` and
+  `PUT /api/projects/:id/support_access` change an existing project's
+  settings, as its settings page does, each under the permission the page
+  checks for it. New in `2026-12-01`. Each body is checked against its
+  request body in the OpenAPI spec, and each answers the project as `show/2`
+  does.
   """
   use LightningWeb, :controller
 
@@ -43,7 +52,15 @@ defmodule LightningWeb.API.ProjectController do
 
   action_fallback FallbackController
 
-  plug :require_since, ~V[2026-12-01] when action in [:create, :update]
+  plug :require_since,
+       ~V[2026-12-01]
+       when action in [
+              :create,
+              :update,
+              :patch,
+              :put_data_retention,
+              :put_support_access
+            ]
 
   plug AuthorizeAction,
        {:project_users, :access_project}
@@ -51,13 +68,16 @@ defmodule LightningWeb.API.ProjectController do
 
   plug AuthorizeAction,
        {:project_users, :edit_project}
-       when action == :update
+       when action in [:update, :patch, :put_support_access]
+
+  plug AuthorizeAction,
+       {:project_users, :edit_data_retention}
+       when action == :put_data_retention
 
   plug AuthorizeAction,
        {:provisioning, :create_own_project}
        when action == :create
 
-  @accepted [:name, :description, :members]
   @member_types %{email: :string, role: ProjectUser.RolesEnum}
 
   # The project changeset reports member errors under `owner` and
@@ -213,11 +233,18 @@ defmodule LightningWeb.API.ProjectController do
   end
 
   @doc """
-  Creates the project under the path's id, or replaces the name and description
-  of the one that has it.
+  Creates the project under the path's id, or replaces every setting of the
+  one that has it: `name`, `description`, `concurrency`, `retention_policy`,
+  `history_retention_period`, `dataclip_retention_period` and
+  `allow_support_access`, each required, `null` where it is a value.
 
-  A refused body answers one 422 with every error in it, the body's keys, its
-  members and the project's own fields together.
+  A replace needs `edit_data_retention` as well as `edit_project`, since it
+  writes the retention. It changes only what differs, so a repeat writes
+  nothing, records nothing, emails nobody and tells nobody. `erase_all`
+  clears the dataclip period.
+
+  The body is checked against the spec first. Then a refusal answers one 422
+  with the members' and the project's own errors together.
   """
   @spec update(Plug.Conn.t(), map()) :: Plug.Conn.t() | {:error, term()}
   def update(conn, _params) do
@@ -227,50 +254,118 @@ defmodule LightningWeb.API.ProjectController do
            Target.project_or_new(
              conn.assigns.scope,
              param,
-             {:project_users, :edit_project},
+             # A replace writes the retention too, so it asks that
+             # route's action as well.
+             [
+               {:project_users, :edit_project},
+               {:project_users, :edit_data_retention}
+             ],
              {:provisioning, :create_project}
            ),
          {:ok, body} <-
            Request.document(conn, "projects",
              id: id,
-             attributes: @accepted,
+             spec: "putProject",
              meta: [:notify]
+           ),
+         notify =
+           {%{notify: true}, %{notify: :boolean}}
+           |> cast(body.meta, [:notify])
+           |> validate_required(:notify),
+         :ok <-
+           Errors.refuse(
+             body.entries ++
+               Errors.from_changeset(notify, %{}, under: body.meta_under)
            ) do
       %{attributes: attributes, attributes_under: under} = body
+      {members, settings} = Map.pop(attributes, "members", [])
 
-      members = cast({%{}, %{members: {:array, :map}}}, attributes, [:members])
-
-      notify =
-        {%{notify: true}, %{notify: :boolean}}
-        |> cast(body.meta, [:notify])
-        |> validate_required(:notify)
-
-      fields = %{
-        name: attributes["name"],
-        description: attributes["description"]
-      }
-
-      entries =
-        body.entries ++
-          from_changeset(members, under) ++
-          Errors.from_changeset(notify, %{}, under: body.meta_under)
+      # The spec names every key, so each is one of the project's fields.
+      fields =
+        Map.new(settings, fn {key, value} ->
+          {String.to_existing_atom(key), value}
+        end)
 
       case target do
         %Project{__meta__: %{state: :built}} ->
           fields = Map.put(fields, :id, id)
-          notify = get_field(notify, :notify)
-          create_at(conn, fields, members, notify, entries, under)
+          create_at(conn, fields, members, get_field(notify, :notify), under)
 
         project ->
-          replace(conn, project, fields, entries, under)
+          replace(conn, project, fields, under)
       end
     end
   end
 
-  defp replace(conn, project, fields, entries, under) do
+  @doc """
+  Changes a project's `name`, `description` and `concurrency`, the settings
+  page's general save, for its owner or an admin. New in `2026-12-01`.
+
+  A key left out keeps its value; `null` clears `description` or
+  `concurrency`. An id that names no project is never a create.
+  """
+  @spec patch(Plug.Conn.t(), map()) :: Plug.Conn.t() | {:error, term()}
+  def patch(conn, _params),
+    do: change_settings(conn, :edit_project, "updateProject")
+
+  @doc """
+  Replaces a project's data retention: `retention_policy`,
+  `history_retention_period` and `dataclip_retention_period`, every one sent,
+  under `edit_data_retention`, as the settings page's data storage save.
+  New in `2026-12-01`.
+
+  `erase_all` clears the dataclip period, whatever was sent for it. A
+  change of period emails the project's owner and admins.
+  """
+  @spec put_data_retention(Plug.Conn.t(), map()) ::
+          Plug.Conn.t() | {:error, term()}
+  def put_data_retention(conn, _params),
+    do: change_settings(conn, :edit_data_retention, "putProjectDataRetention")
+
+  @doc """
+  Turns support access on or off, `allow_support_access`, under
+  `edit_project`, as the settings page's toggle. Kept out of `patch/2`, as
+  the page keeps it out of its general save. New in `2026-12-01`.
+
+  Sending the value the project has changes nothing and records nothing.
+  """
+  @spec put_support_access(Plug.Conn.t(), map()) ::
+          Plug.Conn.t() | {:error, term()}
+  def put_support_access(conn, _params),
+    do: change_settings(conn, :edit_project, "putProjectSupportAccess")
+
+  # The spec is the allowlist: each operation's attributes are a closed
+  # object of only the settings the route may change.
+  defp change_settings(conn, action, operation_id) do
+    with {:ok, project} <-
+           Target.project(
+             conn.assigns.scope,
+             Request.param(conn, "id"),
+             {:project_users, action}
+           ),
+         {:ok, body} <-
+           Request.document(conn, "projects", id: project.id, spec: operation_id),
+         :ok <- Errors.refuse(body.entries),
+         {:ok, project} <-
+           Projects.update_project(
+             project,
+             body.attributes,
+             conn.assigns.current_resource
+           ) do
+      render_project(conn, project)
+    else
+      {:error, %Ecto.Changeset{} = changeset} ->
+        {:error, Errors.problem(changeset, %{}, under: [:data, :attributes])}
+
+      error ->
+        error
+    end
+  end
+
+  defp replace(conn, project, fields, under) do
     changeset = Project.changeset(project, fields)
 
-    with :ok <- Errors.refuse(entries ++ from_changeset(changeset, under)),
+    with :ok <- Errors.refuse(from_changeset(changeset, under)),
          {:ok, project} <-
            Projects.update_project(
              project,
@@ -287,7 +382,7 @@ defmodule LightningWeb.API.ProjectController do
     end
   end
 
-  defp create_at(conn, fields, members, notify, entries, under) do
+  defp create_at(conn, fields, members, notify, under) do
     {member_entries, fields, changeset} =
       case resolve_members(members, under) do
         {:ok, project_users} ->
@@ -301,9 +396,7 @@ defmodule LightningWeb.API.ProjectController do
       end
 
     with :ok <-
-           Errors.refuse(
-             entries ++ member_entries ++ from_changeset(changeset, under)
-           ) do
+           Errors.refuse(member_entries ++ from_changeset(changeset, under)) do
       insert(conn, fields, notify, under)
     end
   end
@@ -332,26 +425,18 @@ defmodule LightningWeb.API.ProjectController do
   defp problem(changeset, under),
     do: Errors.problem(changeset, @renames, under: under)
 
-  # A members list of the wrong type is already among the request's entries.
-  # The match holds because that changeset casts `members` alone.
-  defp resolve_members(%{errors: [members: _error]}, _at), do: {:error, []}
-
   # Resolves each member's email to its user. Errors point at the member's
-  # position in the request, which the project changeset doesn't keep.
-  defp resolve_members(request, under) do
+  # position in the request, which the project changeset doesn't keep. The
+  # spec has already held each member to an email and a role.
+  defp resolve_members(members, under) do
     changesets =
-      (get_field(request, :members) || [])
-      |> Enum.map(fn member ->
-        {%{}, @member_types}
-        |> cast(member, Map.keys(@member_types))
-        |> validate_required(Map.keys(@member_types))
+      Enum.map(members, fn member ->
+        cast({%{}, @member_types}, member, Map.keys(@member_types))
       end)
 
     user_ids =
-      for(
-        %{valid?: true} = changeset <- changesets,
-        do: get_field(changeset, :email)
-      )
+      changesets
+      |> Enum.map(&get_field(&1, :email))
       |> Accounts.list_users_by_emails()
       |> Map.new(&{String.downcase(&1.email), &1.id})
 
@@ -365,16 +450,6 @@ defmodule LightningWeb.API.ProjectController do
     if entries == [],
       do: {:ok, Enum.reverse(project_users)},
       else: {:error, Enum.reverse(entries)}
-  end
-
-  defp resolve_member(%{valid?: false} = changeset, path, _user_ids, acc) do
-    {project_users, entries, firsts} = acc
-
-    member_entries =
-      for {field, error} <- changeset.errors,
-          do: Errors.entry(path ++ [field], error)
-
-    {project_users, member_entries ++ entries, firsts}
   end
 
   defp resolve_member(changeset, path, user_ids, acc) do

@@ -307,16 +307,24 @@ paths:
         - personalAccessToken: []
         - serviceAccount: ['projects:write']
         - session: []
-      summary: Create a project at an id, or replace one's name and description
+      summary: Create a project at an id, or replace all of one's settings
       x-added-in: '2026-12-01'
       description: >
         New in 2026-12-01. An earlier version answers 404 not_found.
 
-        Replaces the name and description of the project with this id, for its
-        owner or an admin. When no project has the id, a superuser or the
-        service account creates one there, with the members sent; members and
-        meta.notify apply only then. The name is taken as sent. Errors point
-        into the document, such as #/data/attributes/name.
+        Replaces every setting of the project with this id, for its owner or an
+        admin: its name, description, concurrency limit, data retention and
+        support access, every one sent. A setting it already has is left alone,
+        so sending the project as it is changes nothing and records nothing. A
+        changed retention period emails the project's owner and admins, and a
+        support access change reaches support staff at once. With
+        retention_policy erase_all the dataclip period is cleared, whatever was
+        sent for it. When no project has the id, a superuser or the service
+        account creates one there, with the settings and the members sent;
+        members and meta.notify apply only then. The name is taken as sent.
+        Errors point into the document, such as #/data/attributes/name. To
+        change some settings and leave the rest, use PATCH, or the data
+        retention and support access routes.
       parameters:
         - $ref: '#/components/parameters/ApiVersion'
         - $ref: '#/components/parameters/IdInPath'
@@ -363,8 +371,8 @@ paths:
         '403':
           description: >
             insufficient_scope for a token without projects:write; forbidden for
-            a caller who may not replace this project, or may not create one at
-            a free or malformed id.
+            a caller who may not change this project's settings and its data
+            retention, or may not create one at a free or malformed id.
           headers:
             WWW-Authenticate:
               description: Sent with insufficient_scope only.
@@ -394,6 +402,213 @@ paths:
           $ref: '#/components/responses/UnsupportedMediaType'
         '422':
           $ref: '#/components/responses/Invalid'
+        default:
+          $ref: '#/components/responses/Unexpected'
+
+    patch:
+      tags: [projects]
+      operationId: updateProject
+      security:
+        - personalAccessToken: []
+        - serviceAccount: ['projects:write']
+        - session: []
+      summary: Change a project's name, description or concurrency
+      x-added-in: '2026-12-01'
+      description: >
+        New in 2026-12-01. An earlier version answers 404 not_found.
+
+        Changes the settings the project's settings page saves together, for its
+        owner or an admin. Only the attributes sent change; null clears the
+        description or the concurrency limit; a document with no attributes
+        changes nothing. Data retention and support access each have a route of
+        their own. An id that names no project is never a create. A changed name
+        or description is audited with the caller as its actor. Errors point
+        into the document, such as #/data/attributes/name.
+      parameters:
+        - $ref: '#/components/parameters/ApiVersion'
+        - $ref: '#/components/parameters/IdInPath'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateProjectDocument'
+            example:
+              data:
+                type: projects
+                attributes:
+                  description: Clinic intake forms
+                  concurrency: 1
+      responses:
+        '200':
+          description: The changed project.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectDocument'
+        '400':
+          $ref: '#/components/responses/ProjectSettingsBadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/ProjectSettingsForbidden'
+        '404':
+          $ref: '#/components/responses/ProjectNotFound'
+        '406':
+          $ref: '#/components/responses/NotAcceptable'
+        '409':
+          $ref: '#/components/responses/ProjectSettingsConflict'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/Invalid'
+        default:
+          $ref: '#/components/responses/Unexpected'
+
+  /api/projects/{id}/data_retention:
+    put:
+      tags: [projects]
+      operationId: putProjectDataRetention
+      security:
+        - personalAccessToken: []
+        - serviceAccount: ['projects:write']
+        - session: []
+      summary: Replace a project's data retention
+      x-added-in: '2026-12-01'
+      description: >
+        New in 2026-12-01. An earlier version answers 404 not_found.
+
+        Sets what the project keeps of its runs and for how long, as the
+        settings page's data storage tab does, for its owner or an admin. Every
+        attribute is sent. With retention_policy erase_all the dataclip period
+        is cleared, whatever was sent for it. A dataclip period longer than the
+        history period is refused. A changed period emails the project's owner
+        and admins, and is audited with the caller as its actor. A sandbox's
+        retention is its own, and doesn't reach its parent on merge.
+      parameters:
+        - $ref: '#/components/parameters/ApiVersion'
+        - $ref: '#/components/parameters/IdInPath'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProjectDataRetentionDocument'
+            example:
+              data:
+                type: projects
+                attributes:
+                  retention_policy: retain_all
+                  history_retention_period: 90
+                  dataclip_retention_period: 30
+      responses:
+        '200':
+          description: The changed project.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectDocument'
+        '400':
+          $ref: '#/components/responses/ProjectSettingsBadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/ProjectSettingsForbidden'
+        '404':
+          $ref: '#/components/responses/ProjectNotFound'
+        '406':
+          $ref: '#/components/responses/NotAcceptable'
+        '409':
+          $ref: '#/components/responses/ProjectSettingsConflict'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          description: >
+            invalid, with an entry for each thing wrong with the document:
+            required for an attribute left out; not_allowed for a policy or
+            period the route doesn't offer; out_of_range at
+            #/data/attributes/dataclip_retention_period for a dataclip period
+            longer than the history period; unknown_key for a key the route
+            doesn't take; not_allowed at #/data/type; mismatch at #/data/id for
+            an id other than the path's.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+        default:
+          $ref: '#/components/responses/Unexpected'
+
+  /api/projects/{id}/support_access:
+    put:
+      tags: [projects]
+      operationId: putProjectSupportAccess
+      security:
+        - personalAccessToken: []
+        - serviceAccount: ['projects:write']
+        - session: []
+      summary: Turn support access to a project on or off
+      x-added-in: '2026-12-01'
+      description: >
+        New in 2026-12-01. An earlier version answers 404 not_found.
+
+        Lets the instance's support staff into the project as editors, or stops
+        letting them, as the settings page's toggle does, for its owner or an
+        admin. Support staff are told at once. Sending the value the project has
+        changes nothing and records nothing; a change is audited with the caller
+        as its actor. A sandbox's support access is its own: it neither follows
+        nor changes its parent's.
+      parameters:
+        - $ref: '#/components/parameters/ApiVersion'
+        - $ref: '#/components/parameters/IdInPath'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProjectSupportAccessDocument'
+            example:
+              data:
+                type: projects
+                attributes:
+                  allow_support_access: true
+      responses:
+        '200':
+          description: The project.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectDocument'
+        '400':
+          $ref: '#/components/responses/ProjectSettingsBadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthenticated'
+        '403':
+          $ref: '#/components/responses/ProjectSettingsForbidden'
+        '404':
+          $ref: '#/components/responses/ProjectNotFound'
+        '406':
+          $ref: '#/components/responses/NotAcceptable'
+        '409':
+          $ref: '#/components/responses/ProjectSettingsConflict'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          description: >
+            invalid, with an entry for each thing wrong with the document:
+            required or type at #/data/attributes/allow_support_access for one
+            that is missing, null, or neither a boolean nor "true" or "false";
+            unknown_key for a key the route doesn't take; not_allowed at
+            #/data/type; mismatch at #/data/id for an id other than the path's.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Problem'
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problem'
         default:
           $ref: '#/components/responses/Unexpected'
 
@@ -3972,6 +4187,51 @@ components:
         application/problem+json:
           schema:
             $ref: '#/components/schemas/Problem'
+    ProjectSettingsBadRequest:
+      description: >
+        invalid_parameter, with an entry at path id, when the id isn't a UUID
+        and the caller is a superuser or the service account; otherwise as for
+        any write (malformed, invalid_header, invalid_request).
+      headers:
+        WWW-Authenticate:
+          description: Sent with invalid_request only.
+          schema:
+            type: string
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    ProjectSettingsForbidden:
+      description: >
+        insufficient_scope for a token without projects:write; forbidden for a
+        caller who may not change this setting of the project, an editor or a
+        viewer included, whether or not the project exists.
+      headers:
+        WWW-Authenticate:
+          description: Sent with insufficient_scope only.
+          schema:
+            type: string
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+    ProjectSettingsConflict:
+      description: >
+        scheduled_for_deletion for a project scheduled for deletion;
+        concurrent_edit when another request deleted it mid-change.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Problem'
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problem'
     ProjectNotFound:
       description: >
         not_found, only to a superuser or the service account, for an id no
@@ -4763,7 +5023,14 @@ components:
             attributes:
               type: object
               additionalProperties: false
-              required: [name]
+              required:
+                - name
+                - description
+                - concurrency
+                - retention_policy
+                - history_retention_period
+                - dataclip_retention_period
+                - allow_support_access
               properties:
                 name:
                   type: string
@@ -4773,6 +5040,38 @@ components:
                   type: string
                   nullable: true
                   maxLength: 240
+                concurrency:
+                  type: integer
+                  nullable: true
+                  minimum: 1
+                  maximum: 2147483647
+                  description: >
+                    The most runs of the project's workflows that may run at
+                    once, or null for no project limit.
+                retention_policy:
+                  type: string
+                  enum: [retain_all, retain_with_errors, erase_all]
+                  description: >
+                    Which inputs and outputs of runs are kept: all of them, only
+                    those of runs that failed, or none.
+                history_retention_period:
+                  type: integer
+                  nullable: true
+                  enum: [7, 14, 30, 90, 180, 365]
+                  description: Days run history is kept; null keeps it for good.
+                dataclip_retention_period:
+                  type: integer
+                  nullable: true
+                  enum: [7, 14, 30, 90, 180, 365]
+                  description: >
+                    Days inputs and outputs are kept, at most the history
+                    period; null keeps them as long as the history. Cleared when
+                    retention_policy is erase_all.
+                allow_support_access:
+                  type: boolean
+                  description: >
+                    Whether the instance's support staff may enter the project
+                    as editors.
                 members:
                   type: array
                   description: >
@@ -4790,6 +5089,119 @@ components:
               description: >
                 Only when the PUT creates the project: whether to email each
                 member added.
+
+    UpdateProjectDocument:
+      type: object
+      additionalProperties: false
+      required: [data]
+      properties:
+        data:
+          type: object
+          additionalProperties: false
+          required: [type]
+          properties:
+            type:
+              type: string
+              enum: [projects]
+            id:
+              type: string
+              format: uuid
+              description: Must match the id in the path.
+            attributes:
+              type: object
+              additionalProperties: false
+              properties:
+                name:
+                  type: string
+                  pattern: '^[a-z0-9-]+$'
+                  maxLength: 255
+                description:
+                  type: string
+                  nullable: true
+                  maxLength: 240
+                  description: null clears it.
+                concurrency:
+                  type: integer
+                  nullable: true
+                  minimum: 1
+                  maximum: 2147483647
+                  description: >
+                    The most runs of the project's workflows that may run at
+                    once; null removes the project's limit.
+
+    ProjectDataRetentionDocument:
+      type: object
+      additionalProperties: false
+      required: [data]
+      properties:
+        data:
+          type: object
+          additionalProperties: false
+          required: [type, attributes]
+          properties:
+            type:
+              type: string
+              enum: [projects]
+            id:
+              type: string
+              format: uuid
+              description: Must match the id in the path.
+            attributes:
+              type: object
+              additionalProperties: false
+              required:
+                - retention_policy
+                - history_retention_period
+                - dataclip_retention_period
+              properties:
+                retention_policy:
+                  type: string
+                  enum: [retain_all, retain_with_errors, erase_all]
+                  description: >
+                    Which inputs and outputs of runs are kept: all of them, only
+                    those of runs that failed, or none.
+                history_retention_period:
+                  type: integer
+                  nullable: true
+                  enum: [7, 14, 30, 90, 180, 365]
+                  description: >
+                    Days run history is kept; null keeps it for good.
+                dataclip_retention_period:
+                  type: integer
+                  nullable: true
+                  enum: [7, 14, 30, 90, 180, 365]
+                  description: >
+                    Days inputs and outputs are kept, at most the history
+                    period; null keeps them as long as the history. Cleared when
+                    retention_policy is erase_all.
+
+    ProjectSupportAccessDocument:
+      type: object
+      additionalProperties: false
+      required: [data]
+      properties:
+        data:
+          type: object
+          additionalProperties: false
+          required: [type, attributes]
+          properties:
+            type:
+              type: string
+              enum: [projects]
+            id:
+              type: string
+              format: uuid
+              description: Must match the id in the path.
+            attributes:
+              type: object
+              additionalProperties: false
+              required: [allow_support_access]
+              properties:
+                allow_support_access:
+                  type: boolean
+                  description: >
+                    true to let support staff in, false to stop. The strings
+                    "true" and "false" read as the booleans they name.
 
     ProjectIdentifier:
       type: object
@@ -4950,6 +5362,7 @@ components:
       additionalProperties: false
       required:
         - can_edit_project
+        - can_edit_data_retention
         - can_edit_workflows
         - can_create_workflows
         - can_delete_workflows
@@ -4958,6 +5371,9 @@ components:
       properties:
         can_edit_project:
           type: boolean
+        can_edit_data_retention:
+          type: boolean
+          description: May change the project's data retention.
         can_edit_workflows:
           type: boolean
         can_create_workflows:

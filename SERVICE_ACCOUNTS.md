@@ -253,7 +253,21 @@ server it is `http://localhost:4000`.
      -H "Authorization: Bearer $TOKEN" \
      -H "Content-Type: application/json" \
      -H "Lightning-API-Version: 2026-12-01" \
-     -d '{"data":{"type":"projects","attributes":{"name":"intake","members":[{"email":"admin@example.org","role":"owner"}]}}}'
+     -d '{
+       "data": {
+         "type": "projects",
+         "attributes": {
+           "name": "intake",
+           "description": null,
+           "concurrency": null,
+           "retention_policy": "retain_all",
+           "history_retention_period": null,
+           "dataclip_retention_period": null,
+           "allow_support_access": false,
+           "members": [{"email": "admin@example.org", "role": "owner"}]
+         }
+       }
+     }'
    ```
 
    Lightning answers 201 the first time and 200 when you send it again, with:
@@ -288,8 +302,10 @@ server it is `http://localhost:4000`.
      step 5 comes first.
    - `uuidgen` ships with macOS and with most Linux desktops. Where it is
      missing, `cat /proc/sys/kernel/random/uuid` gives one.
+   - Send every setting shown: a `PUT` sets them all, so leaving one out
+     answers 422. `null` means none, as no description or no concurrency limit.
    - `members` and `notify` count only when the `PUT` creates the project. A
-     later `PUT` changes only `name` and `description`.
+     later `PUT` replaces every setting and leaves the members alone.
    - Lightning emails each member it adds unless the body has
      `"meta": {"notify": false}`.
    - Read the project back with `GET /api/projects/$PROJECT_ID`. That request

@@ -376,6 +376,11 @@ defmodule LightningWeb.API.SentinelSweepTest do
 
   defp by_parent(answer, _route, _attempt), do: answer
 
+  # A project's settings sit under it, so their parent is the project the
+  # path's `:id` names, as `/api/projects/:id`'s is.
+  defp no_standing_on_parent?(%{path: "/api/projects/:id/" <> _setting}, _),
+    do: true
+
   defp no_standing_on_parent?(%{path: path}, :array),
     do: path in ["/api/projects/:id", "/api/provision"]
 

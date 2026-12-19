@@ -107,6 +107,8 @@ defmodule Lightning.Projects.Project do
     |> validate_length(:description, max: 240)
     |> validate_length(:name, max: 255)
     |> validate_format(:name, ~r/^[a-z\-\d]+$/)
+    |> validate_number(:concurrency, greater_than_or_equal_to: 1)
+    |> clear_dataclip_retention_when_erasing_all()
     |> maybe_validate_dataclip_retention_period()
     |> validate_inclusion(:history_retention_period, data_retention_options())
     |> validate_inclusion(:dataclip_retention_period, data_retention_options())
@@ -230,6 +232,24 @@ defmodule Lightning.Projects.Project do
   def sandbox?(%__MODULE__{parent_id: pid}) when is_binary(pid), do: true
   def sandbox?(_), do: false
 
+  # A project that erases every input and output keeps no dataclips, so a
+  # dataclip period means nothing: whenever a retention setting changes and the
+  # policy is `erase_all`, the period is cleared rather than refused, as the
+  # settings page has always done. Only then, so a save that touches no
+  # retention setting never clears one, emails admins or records an event.
+  @retention_fields [
+    :retention_policy,
+    :history_retention_period,
+    :dataclip_retention_period
+  ]
+
+  defp clear_dataclip_retention_when_erasing_all(changeset) do
+    if get_field(changeset, :retention_policy) == :erase_all and
+         Enum.any?(@retention_fields, &Map.has_key?(changeset.changes, &1)),
+       do: put_change(changeset, :dataclip_retention_period, nil),
+       else: changeset
+  end
+
   defp maybe_validate_dataclip_retention_period(changeset) do
     if get_change(changeset, :history_retention_period) ||
          get_change(changeset, :dataclip_retention_period) do
@@ -243,8 +263,7 @@ defmodule Lightning.Projects.Project do
     history_retention_period = get_field(changeset, :history_retention_period)
 
     changeset =
-      if is_nil(history_retention_period) or
-           get_field(changeset, :retention_policy) == :erase_all do
+      if is_nil(history_retention_period) do
         put_change(changeset, :dataclip_retention_period, nil)
       else
         changeset
