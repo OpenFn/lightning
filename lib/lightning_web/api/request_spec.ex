@@ -119,7 +119,8 @@ defmodule LightningWeb.API.RequestSpec do
     "createProjectWorkflow",
     "putProjectWorkflowEnabled",
     "patchProjectWorkflow",
-    "putProjectWorkflow"
+    "putProjectWorkflow",
+    "updateMe"
   ]
 
   # Every UUID a request sends, written in lower case, as Lightning stores it.

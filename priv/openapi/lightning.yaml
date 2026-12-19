@@ -2824,6 +2824,8 @@ paths:
           $ref: '#/components/responses/NotAcceptable'
         default:
           $ref: '#/components/responses/Unexpected'
+
+  /api/me/account:
     patch:
       tags: [me]
       operationId: updateMe
@@ -2834,17 +2836,14 @@ paths:
       x-added-in: '2026-12-01'
       description: >
         New in 2026-12-01. An earlier version answers 404 not_found. Changes the
-        basic information on the person's settings page. Only the attributes
-        sent change; a document with no attributes changes nothing and answers
-        the account. Names are trimmed and must not be blank. A null contact
-        preference is refused; an empty one means the default, critical. As on
-        the settings page, every change also requires a stored first and last
-        name: an older account missing one gets 422 at that name, even for a
-        document with no attributes or one that only changes the contact
-        preference, until the request sends it. Email, password, MFA and
-        deletion have flows of their own, so their keys are refused as unknown.
-        Lightning's own app must send its session's x-csrf-token. Errors point
-        into the document, such as #/data/attributes/first_name.
+        basic information on the person's settings page, and answers the account
+        as GET /api/me does. Only the attributes sent change; a document with no
+        attributes changes nothing. Names are trimmed and must not be blank. As
+        on the settings page, every change needs a stored first name, last name
+        and contact preference: an older account missing one gets 422 at that
+        attribute until the request sends it. Email, password, MFA and deletion
+        have flows of their own, so their keys are refused as unknown.
+        Lightning's own app must send its session's x-csrf-token.
       parameters:
         - $ref: '#/components/parameters/ApiVersion'
       requestBody:

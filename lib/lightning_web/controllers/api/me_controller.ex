@@ -35,11 +35,6 @@ defmodule LightningWeb.API.MeController do
 
   plug AuthorizeAction, {:users, :delete_api_token} when action == :delete_token
 
-  # What `PATCH /api/me` may change: the settings page's basic information.
-  # Email, password, MFA and deletion have flows of their own, so a key for
-  # any of them is refused as unknown rather than ignored.
-  @updatable [:first_name, :last_name, :contact_preference]
-
   @doc """
   The caller's account: email, names, whether MFA is set up, the instance
   `role`, and what the settings page shows: when they joined, their contact
@@ -52,25 +47,17 @@ defmodule LightningWeb.API.MeController do
   @doc """
   Changes the caller's names and contact preference, the settings page's basic
   information, with the same rules, and answers the account as `show/2` does.
-  Only the attributes sent change. A refused body answers one 422 with every
-  error in it, the document's own and the fields' together. The change is
-  audited with the caller as its actor.
+  Only the attributes sent change. The body is checked against the spec before
+  the account's rules see it. The change is audited with the caller as its
+  actor.
   """
   @spec update(Plug.Conn.t(), map()) :: Plug.Conn.t() | {:error, term()}
   def update(conn, _params) do
     user = conn.assigns.scope.actor
 
     with {:ok, body} <-
-           Request.document(conn, "users", id: user.id, attributes: @updatable),
-         :ok <-
-           Errors.refuse(
-             body.entries ++
-               Errors.from_changeset(
-                 Accounts.change_user_info(user, body.attributes),
-                 %{},
-                 under: body.attributes_under
-               )
-           ),
+           Request.document(conn, "users", id: user.id, spec: "updateMe"),
+         :ok <- Errors.refuse(body.entries),
          {:ok, user} <- Accounts.update_user_info(user, body.attributes, user) do
       render(conn, "show.json", user: user, conn: conn)
     else

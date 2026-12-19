@@ -125,14 +125,14 @@ and this project adheres to
   404, like an id no token has. People only: the service account and a repo
   connection get 403, and Lightning's own app must send its session's CSRF
   token. [#5314](https://github.com/OpenFn/lightning/pull/5314)
-- `PATCH /api/me`, from `2026-12-01`, changes the signed-in person's first name,
-  last name and contact preference (`critical` or `any`), with the profile
-  page's rules: only the attributes sent change, names are trimmed and can't be
-  blank, a `null` contact preference is refused and an empty one means the
-  default, `critical`. Email, password, MFA and deletion keys are refused as
-  unknown. A change to a name is audited with the person as its actor. People
-  only: the service account and a repo connection get 403, and Lightning's own
-  app must send its session's CSRF token.
+- `PATCH /api/me/account`, from `2026-12-01`, changes the signed-in person's
+  first name, last name and contact preference (`critical` or `any`), with the
+  profile page's rules, and answers the account as `GET /api/me` does. Only the
+  attributes sent change, and names are trimmed and can't be blank. The body is
+  checked against the OpenAPI spec, so email, password, MFA and deletion keys
+  are refused as unknown. A change to a name is audited with the person as its
+  actor. People only: the service account and a repo connection get 403, and
+  Lightning's own app must send its session's CSRF token.
   [#5313](https://github.com/OpenFn/lightning/pull/5313)
 - The profile page tells the person their account changed elsewhere, instead of
   crashing, when it was deleted while they edited it.

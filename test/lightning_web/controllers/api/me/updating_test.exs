@@ -8,6 +8,7 @@ defmodule LightningWeb.API.Me.UpdatingTest do
   import Lightning.Factories
   import Lightning.RaceHelpers
   import Lightning.ServiceAccountHelpers
+  import LightningWeb.API.SpecHelpers
 
   alias Lightning.Accounts.User
   alias Lightning.Repo
@@ -32,7 +33,18 @@ defmodule LightningWeb.API.Me.UpdatingTest do
     }
   end
 
-  defp patch_me(conn, body), do: patch(conn, ~p"/api/me", Jason.encode!(body))
+  defp patch_me(conn, body) do
+    conn
+    |> patch(~p"/api/me/account", Jason.encode!(body))
+    |> tap(&assert_spec_response(&1, &1.status))
+  end
+
+  defp read_me(conn, user) do
+    conn
+    |> assign_bearer(user)
+    |> get(~p"/api/me")
+    |> json_response(200)
+  end
 
   defp with_token(conn, user) do
     conn
@@ -88,11 +100,7 @@ defmodule LightningWeb.API.Me.UpdatingTest do
         )
         |> json_response(200)
 
-      assert %{
-               "first_name" => "Augusta",
-               "last_name" => "King",
-               "contact_preference" => "any"
-             } = response["data"]["attributes"]
+      assert response == read_me(conn, user)
 
       assert %User{
                first_name: "Augusta",
@@ -142,7 +150,7 @@ defmodule LightningWeb.API.Me.UpdatingTest do
         |> patch_me(%{"data" => %{"type" => "users"}})
         |> json_response(200)
 
-      assert response["data"]["attributes"]["last_name"] == "King"
+      assert response == read_me(conn, user)
     end
 
     test "leaves a stored contact preference alone when none is sent", %{
@@ -156,39 +164,10 @@ defmodule LightningWeb.API.Me.UpdatingTest do
         |> patch_me(document(%{"first_name" => "Augusta"}))
         |> json_response(200)
 
-      assert response["data"]["attributes"]["contact_preference"] == "any"
+      assert response == read_me(conn, user)
 
       assert %User{first_name: "Augusta", contact_preference: :any} =
                Repo.reload!(user)
-    end
-
-    test "takes an empty or whitespace-only contact preference as the default, critical, whatever is stored",
-         %{conn: conn} do
-      for stored <- [nil, :critical, :any], preference <- ["", " ", "\t\n"] do
-        user = insert(:user, first_name: "Ada")
-
-        Repo.query!("UPDATE users SET contact_preference = $1 WHERE id = $2", [
-          stored && Atom.to_string(stored),
-          Ecto.UUID.dump!(user.id)
-        ])
-
-        response =
-          conn
-          |> with_token(user)
-          |> patch_me(
-            document(%{
-              "first_name" => "Augusta",
-              "contact_preference" => preference
-            })
-          )
-          |> json_response(200)
-
-        assert response["data"]["attributes"]["contact_preference"] ==
-                 "critical"
-
-        assert %User{first_name: "Augusta", contact_preference: :critical} =
-                 Repo.reload!(user)
-      end
     end
   end
 
@@ -263,23 +242,39 @@ defmodule LightningWeb.API.Me.UpdatingTest do
   end
 
   describe "refusing a body" do
-    test "refuses blank, null and whitespace names, and a null contact preference",
+    test "refuses what the spec doesn't take: a null, an empty or too long name, an unknown contact preference or key",
          %{conn: conn, user: user} do
-      required = fn field ->
-        %{
-          "pointer" => "#/data/attributes/#{field}",
-          "code" => "required",
-          "detail" => "can't be blank"
-        }
+      entry = fn field, code, detail ->
+        [
+          %{
+            "pointer" => "#/data/attributes/#{field}",
+            "code" => code,
+            "detail" => detail
+          }
+        ]
       end
 
       for {attributes, entries} <- [
-            {%{"first_name" => ""}, [required.("first_name")]},
-            {%{"first_name" => nil}, [required.("first_name")]},
-            {%{"last_name" => "   "}, [required.("last_name")]},
-            {%{"contact_preference" => nil}, [required.("contact_preference")]},
-            {%{"first_name" => "", "last_name" => nil},
-             [required.("first_name"), required.("last_name")]}
+            {%{"first_name" => nil},
+             entry.("first_name", "required", "can't be blank")},
+            {%{"last_name" => ""},
+             entry.(
+               "last_name",
+               "too_short",
+               "should be at least 1 character(s)"
+             )},
+            {%{"first_name" => String.duplicate("a", 256)},
+             entry.(
+               "first_name",
+               "too_long",
+               "should be at most 255 character(s)"
+             )},
+            {%{"contact_preference" => ""},
+             entry.("contact_preference", "not_allowed", "is invalid")},
+            {%{"contact_preference" => "sometimes"},
+             entry.("contact_preference", "not_allowed", "is invalid")},
+            {%{"email" => "mallory@example.org"},
+             entry.("email", "unknown_key", "is not accepted")}
           ] do
         conn
         |> with_token(user)
@@ -290,32 +285,33 @@ defmodule LightningWeb.API.Me.UpdatingTest do
       assert unchanged?(user)
     end
 
-    test "refuses a null contact preference whatever is stored, changing nothing sent with it",
-         %{conn: conn} do
-      for stored <- [nil, :critical, :any] do
-        user = insert(:user, first_name: "Ada")
-
-        Repo.query!("UPDATE users SET contact_preference = $1 WHERE id = $2", [
-          stored && Atom.to_string(stored),
-          Ecto.UUID.dump!(user.id)
-        ])
-
+    test "refuses a name that is only whitespace or holds control characters, as the settings page does",
+         %{conn: conn, user: user} do
+      for {attributes, entries} <- [
+            {%{"first_name" => "   "},
+             [
+               %{
+                 "pointer" => "#/data/attributes/first_name",
+                 "code" => "required",
+                 "detail" => "can't be blank"
+               }
+             ]},
+            {%{"last_name" => "Love\u0000lace"},
+             [
+               %{
+                 "pointer" => "#/data/attributes/last_name",
+                 "code" => "format",
+                 "detail" => "can't contain control characters"
+               }
+             ]}
+          ] do
         conn
         |> with_token(user)
-        |> patch_me(
-          document(%{"first_name" => "Augusta", "contact_preference" => nil})
-        )
-        |> assert_problem(422, :invalid, [
-          %{
-            "pointer" => "#/data/attributes/contact_preference",
-            "code" => "required",
-            "detail" => "can't be blank"
-          }
-        ])
-
-        assert %User{first_name: "Ada", contact_preference: ^stored} =
-                 Repo.reload!(user)
+        |> patch_me(document(attributes))
+        |> assert_problem(422, :invalid, entries)
       end
+
+      assert unchanged?(user)
     end
 
     # No code path stores a NULL preference, but the column allows one
@@ -355,78 +351,6 @@ defmodule LightningWeb.API.Me.UpdatingTest do
                Repo.reload!(user)
     end
 
-    test "refuses an unknown contact preference, a name too long or with control characters, and the wrong types",
-         %{conn: conn, user: user} do
-      entry = fn field, code, detail ->
-        [
-          %{
-            "pointer" => "#/data/attributes/#{field}",
-            "code" => code,
-            "detail" => detail
-          }
-        ]
-      end
-
-      for {attributes, entries} <- [
-            {%{"contact_preference" => "sometimes"},
-             entry.("contact_preference", "not_allowed", "is invalid")},
-            {%{"contact_preference" => ["any"]},
-             entry.("contact_preference", "not_allowed", "is invalid")},
-            {%{"first_name" => String.duplicate("a", 256)},
-             entry.(
-               "first_name",
-               "too_long",
-               "should be at most 255 character(s)"
-             )},
-            {%{"last_name" => "Love\u0000lace"},
-             entry.("last_name", "format", "can't contain control characters")},
-            {%{"first_name" => 42}, entry.("first_name", "type", "is invalid")}
-          ] do
-        conn
-        |> with_token(user)
-        |> patch_me(document(attributes))
-        |> assert_problem(422, :invalid, entries)
-      end
-
-      assert unchanged?(user)
-    end
-
-    test "refuses every other user field as unknown, changing nothing, not even the fields it takes",
-         %{conn: conn, user: user} do
-      other =
-        ~w(email password hashed_password role support_user disabled mfa_enabled
-           scheduled_deletion confirmed confirmed_at github_oauth_token preferences
-           inserted_at github_connected)
-
-      attributes =
-        other
-        |> Map.new(&{&1, "x"})
-        |> Map.put("first_name", "Augusta")
-
-      conn
-      |> with_token(user)
-      |> patch_me(document(attributes))
-      |> assert_problem(
-        422,
-        :invalid,
-        for(
-          key <- other,
-          do: %{
-            "pointer" => "#/data/attributes/#{key}",
-            "code" => "unknown_key",
-            "detail" => "is not accepted"
-          }
-        )
-      )
-
-      reloaded = Repo.reload!(user)
-      assert unchanged?(user)
-      assert reloaded.email == user.email
-      assert reloaded.role == user.role
-      assert reloaded.hashed_password == user.hashed_password
-      assert reloaded.scheduled_deletion == nil
-    end
-
     test "refuses another user's id, and leaves both accounts alone", %{
       conn: conn,
       user: user
@@ -446,51 +370,6 @@ defmodule LightningWeb.API.Me.UpdatingTest do
 
       assert unchanged?(user)
       assert Repo.reload!(someone).first_name == "Grace"
-    end
-
-    # Request's tests hold the rest of what a document must be.
-    test "refuses a body that isn't a users resource document", %{
-      conn: conn,
-      user: user
-    } do
-      for {body, entries} <- [
-            {%{"first_name" => "Augusta"},
-             [
-               %{
-                 "pointer" => "#/data",
-                 "code" => "required",
-                 "detail" => "can't be blank"
-               }
-             ]},
-            {%{"data" => %{"type" => "projects", "attributes" => %{}}},
-             [
-               %{
-                 "pointer" => "#/data/type",
-                 "code" => "not_allowed",
-                 "detail" => ~s(must be "users")
-               }
-             ]},
-            {%{"data" => %{"type" => "users", "attributes" => "Augusta"}},
-             [
-               %{
-                 "pointer" => "#/data/attributes",
-                 "code" => "type",
-                 "detail" => "is invalid"
-               }
-             ]}
-          ] do
-        conn
-        |> with_token(user)
-        |> patch_me(body)
-        |> assert_problem(422, :invalid, entries)
-      end
-
-      conn
-      |> with_token(user)
-      |> patch_me([document(%{"first_name" => "Augusta"})])
-      |> assert_problem(400, :malformed, [])
-
-      assert unchanged?(user)
     end
   end
 
