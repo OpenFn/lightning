@@ -47,6 +47,7 @@ and this project adheres to
   signs in, Lightning's version, whether first setup is waiting, how people may
   sign in, and whether billing and sign-up are on. Billing is the new
   `:billing_enabled` setting, off by default.
+  [#5326](https://github.com/OpenFn/lightning/pull/5326)
 
 - Change a project's settings on the `2026-12-01` API, with the permissions the
   settings page checks: `PATCH /api/projects/:id` for the name, description and
