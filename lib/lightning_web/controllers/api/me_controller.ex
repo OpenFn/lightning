@@ -32,7 +32,7 @@ defmodule LightningWeb.API.MeController do
        when action in [:show, :memberships, :tokens]
 
   plug AuthorizeAction,
-       {:users, :update_own_profile} when action == :update_profile
+       {:users, :update_own_account} when action == :update_profile
 
   plug AuthorizeAction, {:users, :delete_api_token} when action == :delete_token
 
