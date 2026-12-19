@@ -242,6 +242,95 @@ defmodule LightningWeb.RunChannelTest do
                  %{"token" => bearer}
                )
     end
+
+    test "clears claim_expires_at when joining with matching claimed_at token", %{
+      socket: socket
+    } do
+      claimed_at = DateTime.utc_now() |> DateTime.truncate(:microsecond)
+
+      run =
+        run_in(insert(:project),
+          state: :claimed,
+          claimed_at: claimed_at,
+          claim_expires_at: DateTime.add(claimed_at, 30, :second)
+        )
+
+      bearer =
+        Workers.generate_run_token(run, %Lightning.Runs.RunOptions{
+          run_timeout_ms: 60_000
+        })
+
+      assert {:ok, _reply, _socket} =
+               subscribe_and_join(
+                 socket,
+                 LightningWeb.RunChannel,
+                 "run:#{run.id}",
+                 %{"token" => bearer}
+               )
+
+      assert is_nil(Lightning.Repo.reload!(run).claim_expires_at)
+    end
+
+    test "rejects joining with a stale token after requeue or re-claim", %{
+      socket: socket
+    } do
+      old_claimed_at =
+        DateTime.utc_now()
+        |> DateTime.add(-60, :second)
+        |> DateTime.truncate(:microsecond)
+
+      new_claimed_at = DateTime.utc_now() |> DateTime.truncate(:microsecond)
+
+      run =
+        run_in(insert(:project),
+          state: :claimed,
+          claimed_at: new_claimed_at,
+          claim_expires_at: DateTime.add(new_claimed_at, 30, :second)
+        )
+
+      stale_token =
+        Workers.generate_run_token(
+          %{id: run.id, claimed_at: old_claimed_at},
+          %Lightning.Runs.RunOptions{run_timeout_ms: 60_000}
+        )
+
+      assert {:error, %{reason: "unauthorized"}} =
+               subscribe_and_join(
+                 socket,
+                 LightningWeb.RunChannel,
+                 "run:#{run.id}",
+                 %{"token" => stale_token}
+               )
+
+      # Claim lease must remain intact for the legitimate claiming worker.
+      refute is_nil(Lightning.Repo.reload!(run).claim_expires_at)
+    end
+
+    test "rejects joining with a token missing claimed_at when lease is active",
+         %{socket: socket} do
+      claimed_at = DateTime.utc_now() |> DateTime.truncate(:microsecond)
+
+      run =
+        run_in(insert(:project),
+          state: :claimed,
+          claimed_at: claimed_at,
+          claim_expires_at: DateTime.add(claimed_at, 30, :second)
+        )
+
+      bare_token =
+        Workers.generate_run_token(
+          %{id: run.id},
+          %Lightning.Runs.RunOptions{run_timeout_ms: 60_000}
+        )
+
+      assert {:error, %{reason: "unauthorized"}} =
+               subscribe_and_join(
+                 socket,
+                 LightningWeb.RunChannel,
+                 "run:#{run.id}",
+                 %{"token" => bare_token}
+               )
+    end
   end
 
   describe "fetching run data" do
@@ -3136,7 +3225,7 @@ defmodule LightningWeb.RunChannelTest do
   end
 
   # A run a worker can be handed, with the work order chain it needs.
-  defp run_in(project) do
+  defp run_in(project, opts \\ []) do
     %{triggers: [trigger]} =
       workflow = insert(:simple_workflow, project: project)
 
@@ -3151,12 +3240,14 @@ defmodule LightningWeb.RunChannelTest do
         snapshot: snapshot
       )
 
-    insert(:run,
+    [
       work_order: work_order,
       starting_trigger: trigger,
       dataclip: dataclip,
       snapshot: snapshot
-    )
+    ]
+    |> Keyword.merge(opts)
+    |> then(&insert(:run, &1))
   end
 
   # Browser client tests

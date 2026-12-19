@@ -34,6 +34,32 @@ defmodule Lightning.Janitor do
   unfinished runs, and marks them as lost.
   """
   def find_and_update_lost do
+    # Requeue expired, unjoined claims before sweeping lost runs so a run
+    # whose run_timeout_ms is shorter than the janitor interval is retried
+    # rather than marked lost. If requeuing fails, abort and let Oban retry
+    # rather than letting the lost sweep mark recoverable runs as lost.
+    case requeue_all_expired_claims() do
+      :ok ->
+        sweep_lost_runs()
+
+      {:error, reason} = error ->
+        Logger.error(
+          "Janitor Unexpected: could not requeue expired claims for #{inspect(reason)}"
+        )
+
+        error
+    end
+  end
+
+  defp requeue_all_expired_claims do
+    case Runs.requeue_expired_claims() do
+      {:ok, []} -> :ok
+      {:ok, _runs} -> requeue_all_expired_claims()
+      {:error, _reason} = error -> error
+    end
+  end
+
+  defp sweep_lost_runs do
     stream =
       Runs.Query.lost()
       |> Repo.stream()

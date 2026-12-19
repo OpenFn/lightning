@@ -57,11 +57,19 @@ defmodule Lightning.Runs.Queue do
         |> where([a, x], a.id == x.id)
         |> select([a, _], a)
 
+      # The claim is committed before the worker receives the reply, so a
+      # restart in between strands the run: claimed here, unknown to the
+      # worker. `claim_expires_at` gives the worker until then to join the run
+      # channel; see `Lightning.Runs.requeue_expired_claims/0`.
+      now = DateTime.utc_now()
+
       Runs.update_runs(
         query,
         set: [
           state: :claimed,
-          claimed_at: DateTime.utc_now(),
+          claimed_at: now,
+          claim_expires_at:
+            DateTime.add(now, Lightning.Config.claim_timeout(), :second),
           worker_name: worker_name
         ]
       )

@@ -1437,4 +1437,244 @@ defmodule Lightning.RunsTest do
       }
     end
   end
+
+  describe "requeue_expired_claims/1" do
+    @tag :capture_log
+    test "returns expired unjoined claims to the queue and broadcasts events" do
+      now = ~U[2026-12-17 10:00:00.000000Z]
+      Lightning.Stub.freeze_time(now)
+
+      requeued_event = [:lightning, :run, :requeued]
+      ref = :telemetry_test.attach_event_handlers(self(), [requeued_event])
+
+      project = insert(:project)
+      %{triggers: [trigger]} = workflow = insert(:simple_workflow, project: project)
+      dataclip = insert(:dataclip)
+
+      work_order =
+        insert(:workorder,
+          workflow: workflow,
+          trigger: trigger,
+          dataclip: dataclip,
+          state: :running
+        )
+
+      run =
+        insert(:run,
+          work_order: work_order,
+          starting_trigger: trigger,
+          dataclip: dataclip,
+          state: :claimed,
+          worker_name: "worker-1",
+          claimed_at: DateTime.add(now, -60, :second),
+          claim_expires_at: DateTime.add(now, -5, :second),
+          requeue_count: 0
+        )
+
+      Runs.subscribe(run)
+      Lightning.WorkOrders.subscribe()
+
+      assert {:ok, [requeued]} = Runs.requeue_expired_claims(3)
+      assert requeued.id == run.id
+
+      reloaded = Repo.reload!(run)
+      assert reloaded.state == :available
+      assert is_nil(reloaded.claimed_at)
+      assert is_nil(reloaded.claim_expires_at)
+      assert is_nil(reloaded.worker_name)
+      assert reloaded.requeue_count == 1
+
+      assert Repo.reload!(work_order).state == :pending
+
+      run_id = run.id
+
+      assert_received %Lightning.Runs.Events.RunUpdated{run: %{id: ^run_id}}
+
+      assert_received %Lightning.WorkOrders.Events.RunRequeued{
+        run: %{id: ^run_id}
+      }
+
+      assert_received {^requeued_event, ^ref, %{count: 1}, %{}}
+    end
+
+    @tag :capture_log
+    test "skips runs at max requeues and runs with wiped dataclips" do
+      now = ~U[2026-12-17 10:00:00.000000Z]
+      Lightning.Stub.freeze_time(now)
+
+      %{triggers: [trigger]} = workflow = insert(:simple_workflow)
+      dataclip = insert(:dataclip)
+
+      wiped_dataclip =
+        insert(:dataclip,
+          body: nil,
+          wiped_at: DateTime.truncate(now, :second)
+        )
+
+      work_order =
+        insert(:workorder,
+          workflow: workflow,
+          trigger: trigger,
+          dataclip: dataclip
+        )
+
+      capped_run =
+        insert(:run,
+          work_order: work_order,
+          starting_trigger: trigger,
+          dataclip: dataclip,
+          state: :claimed,
+          claimed_at: DateTime.add(now, -60, :second),
+          claim_expires_at: DateTime.add(now, -5, :second),
+          requeue_count: 2
+        )
+
+      wiped_run =
+        insert(:run,
+          work_order: work_order,
+          starting_trigger: trigger,
+          dataclip: wiped_dataclip,
+          state: :claimed,
+          claimed_at: DateTime.add(now, -60, :second),
+          claim_expires_at: DateTime.add(now, -5, :second),
+          requeue_count: 0
+        )
+
+      assert {:ok, []} = Runs.requeue_expired_claims(2)
+      assert Repo.reload!(capped_run).state == :claimed
+      assert Repo.reload!(wiped_run).state == :claimed
+    end
+  end
+
+  describe "acknowledge_claim/2" do
+    test "clears claim_expires_at when token claimed_at matches and keeps preloads" do
+      claimed_at = ~U[2026-12-17 10:00:00.123456Z]
+
+      %{triggers: [trigger]} = workflow = insert(:simple_workflow) |> with_snapshot()
+      dataclip = insert(:dataclip)
+
+      work_order =
+        insert(:workorder,
+          workflow: workflow,
+          trigger: trigger,
+          dataclip: dataclip
+        )
+
+      run =
+        insert(:run,
+          work_order: work_order,
+          starting_trigger: trigger,
+          dataclip: dataclip,
+          state: :claimed,
+          claimed_at: claimed_at,
+          claim_expires_at: DateTime.add(claimed_at, 30, :second)
+        )
+
+      loaded = Runs.get_for_worker(run.id)
+      claims = %{"claimed_at" => DateTime.to_unix(claimed_at, :microsecond)}
+
+      assert {:ok, acknowledged} = Runs.acknowledge_claim(loaded, claims)
+      assert is_nil(acknowledged.claim_expires_at)
+      assert Ecto.assoc_loaded?(acknowledged.snapshot)
+      assert is_nil(Repo.reload!(run).claim_expires_at)
+    end
+
+    test "allows reconnect when lease is already cleared and claimed_at matches" do
+      claimed_at = ~U[2026-12-17 10:00:00.123456Z]
+
+      %{triggers: [trigger]} = workflow = insert(:simple_workflow)
+      dataclip = insert(:dataclip)
+
+      run =
+        insert(:run,
+          work_order:
+            build(:workorder,
+              workflow: workflow,
+              trigger: trigger,
+              dataclip: dataclip
+            ),
+          starting_trigger: trigger,
+          dataclip: dataclip,
+          state: :started,
+          claimed_at: claimed_at,
+          claim_expires_at: nil
+        )
+
+      claims = %{"claimed_at" => DateTime.to_unix(claimed_at, :microsecond)}
+
+      assert {:ok, acknowledged} = Runs.acknowledge_claim(run, claims)
+      assert acknowledged.id == run.id
+    end
+
+    test "rejects stale, mismatched, or malformed claimed_at values" do
+      old_claim = ~U[2026-12-17 10:00:00.000001Z]
+      new_claim = ~U[2026-12-17 10:00:00.000002Z]
+
+      %{triggers: [trigger]} = workflow = insert(:simple_workflow)
+      dataclip = insert(:dataclip)
+
+      reclaimed_run =
+        insert(:run,
+          work_order:
+            build(:workorder,
+              workflow: workflow,
+              trigger: trigger,
+              dataclip: dataclip
+            ),
+          starting_trigger: trigger,
+          dataclip: dataclip,
+          state: :claimed,
+          claimed_at: new_claim,
+          claim_expires_at: DateTime.add(new_claim, 30, :second)
+        )
+
+      requeued_run =
+        insert(:run,
+          work_order:
+            build(:workorder,
+              workflow: workflow,
+              trigger: trigger,
+              dataclip: dataclip
+            ),
+          starting_trigger: trigger,
+          dataclip: dataclip,
+          state: :available,
+          claimed_at: nil,
+          claim_expires_at: nil
+        )
+
+      old_claims = %{"claimed_at" => DateTime.to_unix(old_claim, :microsecond)}
+
+      assert {:error, :stale_claim} =
+               Runs.acknowledge_claim(reclaimed_run, old_claims)
+
+      assert {:error, :stale_claim} =
+               Runs.acknowledge_claim(requeued_run, old_claims)
+
+      assert {:error, :stale_claim} =
+               Runs.acknowledge_claim(reclaimed_run, %{"claimed_at" => "bad"})
+
+      assert {:error, :stale_claim} = Runs.acknowledge_claim(reclaimed_run, %{})
+      assert {:ok, ^requeued_run} = Runs.acknowledge_claim(requeued_run, %{})
+
+      lost_run =
+        insert(:run,
+          work_order:
+            build(:workorder,
+              workflow: workflow,
+              trigger: trigger,
+              dataclip: dataclip
+            ),
+          starting_trigger: trigger,
+          dataclip: dataclip,
+          state: :lost,
+          claimed_at: old_claim,
+          claim_expires_at: DateTime.add(old_claim, 30, :second)
+        )
+
+      assert {:error, :stale_claim} =
+               Runs.acknowledge_claim(lost_run, old_claims)
+      refute is_nil(Repo.reload!(lost_run).claim_expires_at)
+    end
+  end
 end

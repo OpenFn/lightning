@@ -4,6 +4,7 @@ defmodule Lightning.Runs.Query do
   """
   import Ecto.Query
 
+  alias Lightning.Invocation.Dataclip
   alias Lightning.Invocation.Step
   alias Lightning.Run
 
@@ -71,6 +72,38 @@ defmodule Lightning.Runs.Query do
       on: r.state in ^final_states,
       where: is_nil(s.exit_reason) and is_nil(s.finished_at),
       where: r.finished_at < ^grace_cutoff
+  end
+
+  @doc """
+  Return claimed runs whose worker never joined the run channel before the
+  claim expired, and that have been put back on the queue fewer than
+  `max_requeues` times.
+
+  Joining clears `claim_expires_at`, so these are claims whose reply never
+  reached a worker: nothing has run, and they are safe to claim again.
+  """
+  @spec expired_claims(non_neg_integer(), pos_integer()) :: Ecto.Queryable.t()
+  def expired_claims(max_requeues, limit \\ 100) do
+    now = Lightning.current_time()
+
+    unwiped_dataclip =
+      from(d in Dataclip,
+        where: d.id == parent_as(:run).dataclip_id,
+        where: is_nil(d.wiped_at),
+        select: 1
+      )
+
+    from(r in Run,
+      as: :run,
+      where: r.state == :claimed,
+      where: is_nil(r.started_at),
+      where: r.claim_expires_at < ^now,
+      where: r.requeue_count < ^max_requeues,
+      where: exists(unwiped_dataclip),
+      order_by: [asc: r.claim_expires_at],
+      limit: ^limit,
+      lock: "FOR UPDATE SKIP LOCKED"
+    )
   end
 
   @doc """

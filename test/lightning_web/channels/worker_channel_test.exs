@@ -114,6 +114,12 @@ defmodule LightningWeb.WorkerChannelTest do
 
       assert claims["id"] == run_id
 
+      claimed_run = Repo.reload!(run)
+      refute is_nil(claimed_run.claim_expires_at)
+
+      assert claims["claimed_at"] ==
+               DateTime.to_unix(claimed_run.claimed_at, :microsecond)
+
       ref =
         push(socket, "claim", %{"demand" => 4, "worker_name" => "my.pod.name"})
 

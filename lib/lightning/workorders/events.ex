@@ -21,6 +21,11 @@ defmodule Lightning.WorkOrders.Events do
     defstruct run: nil
   end
 
+  defmodule RunRequeued do
+    @moduledoc false
+    defstruct run: nil
+  end
+
   def work_order_created(project_id, work_order) do
     Lightning.broadcast(
       topic(project_id),
@@ -46,6 +51,10 @@ defmodule Lightning.WorkOrders.Events do
       topic(project_id),
       %RunUpdated{run: run}
     )
+  end
+
+  def run_requeued(run) do
+    Lightning.broadcast(topic(), %RunRequeued{run: run})
   end
 
   def subscribe do

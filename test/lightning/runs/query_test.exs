@@ -1255,6 +1255,109 @@ defmodule Lightning.Runs.QueryTest do
     )
   end
 
+  describe "expired_claims/1" do
+    test "returns only unstarted claimed runs past claim_expires_at with unwiped input" do
+      now = ~U[2026-12-17 10:00:00.000000Z]
+      Lightning.Stub.freeze_time(now)
+
+      %{triggers: [trigger]} = workflow = insert(:simple_workflow)
+      dataclip = insert(:dataclip)
+
+      wiped_dataclip =
+        insert(:dataclip,
+          body: nil,
+          wiped_at: DateTime.truncate(now, :second)
+        )
+
+      work_order =
+        insert(:workorder,
+          workflow: workflow,
+          trigger: trigger,
+          dataclip: dataclip
+        )
+
+      expired_run =
+        insert(:run,
+          work_order: work_order,
+          starting_trigger: trigger,
+          dataclip: dataclip,
+          state: :claimed,
+          claimed_at: DateTime.add(now, -60, :second),
+          claim_expires_at: DateTime.add(now, -1, :second),
+          requeue_count: 0
+        )
+
+      # Still within lease window
+      insert(:run,
+        work_order: work_order,
+        starting_trigger: trigger,
+        dataclip: dataclip,
+        state: :claimed,
+        claimed_at: DateTime.add(now, -10, :second),
+        claim_expires_at: DateTime.add(now, 20, :second)
+      )
+
+      # Already started
+      insert(:run,
+        work_order: work_order,
+        starting_trigger: trigger,
+        dataclip: dataclip,
+        state: :claimed,
+        claimed_at: DateTime.add(now, -60, :second),
+        claim_expires_at: DateTime.add(now, -1, :second),
+        started_at: DateTime.add(now, -5, :second)
+      )
+
+      # No lease (legacy or already joined)
+      insert(:run,
+        work_order: work_order,
+        starting_trigger: trigger,
+        dataclip: dataclip,
+        state: :claimed,
+        claimed_at: DateTime.add(now, -60, :second),
+        claim_expires_at: nil
+      )
+
+      # Requeue cap reached
+      insert(:run,
+        work_order: work_order,
+        starting_trigger: trigger,
+        dataclip: dataclip,
+        state: :claimed,
+        claimed_at: DateTime.add(now, -60, :second),
+        claim_expires_at: DateTime.add(now, -1, :second),
+        requeue_count: 3
+      )
+
+      # Non-claimed state
+      insert(:run,
+        work_order: work_order,
+        starting_trigger: trigger,
+        dataclip: dataclip,
+        state: :started,
+        claimed_at: DateTime.add(now, -60, :second),
+        claim_expires_at: DateTime.add(now, -1, :second)
+      )
+
+      # Input dataclip already wiped
+      insert(:run,
+        work_order: work_order,
+        starting_trigger: trigger,
+        dataclip: wiped_dataclip,
+        state: :claimed,
+        claimed_at: DateTime.add(now, -60, :second),
+        claim_expires_at: DateTime.add(now, -1, :second)
+      )
+
+      expired_run_id = expired_run.id
+
+      assert [^expired_run_id] =
+               Query.expired_claims(3)
+               |> Repo.all()
+               |> Enum.map(& &1.id)
+    end
+  end
+
   defp insert_run(project_workflow_pair, state, workflow \\ nil, opts \\ []) do
     workflow = workflow || project_workflow_pair.workflow
 

@@ -41,6 +41,7 @@ defmodule LightningWeb.RunChannel do
       when not is_nil(worker_claims) do
     with {:ok, claims} <- Workers.verify_run_token(token, %{id: id}),
          run when is_map(run) <- Runs.get_for_worker(id) || {:error, :not_found},
+         {:ok, run} <- Runs.acknowledge_claim(run, claims),
          project_id when is_binary(project_id) <-
            Runs.get_project_id_for_run(run) do
       Observability.put_scope(run_id: id, project_id: project_id)
