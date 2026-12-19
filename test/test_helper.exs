@@ -52,6 +52,10 @@ Mox.defmock(Lightning.Extensions.MockProjectHook,
   for: Lightning.Extensions.ProjectHooking
 )
 
+Mox.defmock(Lightning.Extensions.MockEdition,
+  for: Lightning.Extensions.Edition
+)
+
 Mox.defmock(Lightning.MockConfig, for: Lightning.Config)
 Application.put_env(:lightning, Lightning.Config, Lightning.MockConfig)
 
@@ -76,7 +80,8 @@ Application.put_env(:lightning, Lightning.Extensions,
   account_hook: Lightning.Extensions.MockAccountHook,
   collection_hook: Lightning.Extensions.MockCollectionHook,
   project_hook: Lightning.Extensions.MockProjectHook,
-  external_metrics: Lightning.Extensions.ExternalMetrics
+  external_metrics: Lightning.Extensions.ExternalMetrics,
+  edition: Lightning.Extensions.MockEdition
 )
 
 # Pin the `Lightning.Adaptors.IconCache` on-disk path to a per-OS-PID

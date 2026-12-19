@@ -9,10 +9,21 @@ defmodule LightningWeb.Plugs.FirstSetup do
   def init(opts), do: opts
 
   def call(conn, _opts) do
-    if Lightning.Config.check_flag?(:allow_first_setup) do
-      redirect_to_first_setup(conn)
-    else
-      conn
+    case {required?(), conn.request_path} do
+      {true, "/first_setup"} ->
+        conn
+
+      {true, _path} ->
+        conn |> redirect(to: "/first_setup") |> halt()
+
+      # Allowed and done, so the page sends people on.
+      {false, "/first_setup"} ->
+        if Lightning.Config.check_flag?(:allow_first_setup) == true,
+          do: conn |> redirect(to: "/projects") |> halt(),
+          else: conn
+
+      {false, _path} ->
+        conn
     end
   end
 
@@ -25,21 +36,5 @@ defmodule LightningWeb.Plugs.FirstSetup do
   def required? do
     Lightning.Config.check_flag?(:allow_first_setup) == true and
       not Accounts.has_one_superuser?()
-  end
-
-  defp redirect_to_first_setup(%{request_path: "/first_setup"} = conn) do
-    if Accounts.has_one_superuser?() do
-      conn |> redirect(to: "/projects") |> halt()
-    else
-      conn
-    end
-  end
-
-  defp redirect_to_first_setup(conn) do
-    if Accounts.has_one_superuser?() do
-      conn
-    else
-      conn |> redirect(to: "/first_setup") |> halt()
-    end
   end
 end

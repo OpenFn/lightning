@@ -6,9 +6,11 @@ defmodule LightningWeb.API.CapabilitiesTest do
   import LightningWeb.API.SessionHelpers
   import LightningWeb.API.SpecHelpers
   import Lightning.Factories
+  import Lightning.ServiceAccountHelpers
 
   alias Lightning.AuthProviders
   alias Lightning.Config.API, as: ConfigAPI
+  alias Lightning.Extensions.MockEdition
 
   @version to_string(Application.spec(:lightning, :vsn))
 
@@ -50,25 +52,28 @@ defmodule LightningWeb.API.CapabilitiesTest do
       for allowed <- [true, false] do
         stub_flag(:allow_signup, allowed)
 
-        assert conn |> get(~p"/api/capabilities") |> json_response(200) ==
-                 body(signup_enabled: allowed)
+        assert read(conn) == body(auth_methods: [signup: allowed])
       end
     end
 
     test "says single sign-on is on once a provider is set up", %{conn: conn} do
-      assert conn |> get(~p"/api/capabilities") |> json_response(200) ==
-               body(single_sign_on_enabled: false)
+      assert read(conn) == body(auth_methods: [single_sign_on: false])
 
       handler = create_handler()
       on_exit(fn -> AuthProviders.remove_handler(handler) end)
 
-      assert conn |> get(~p"/api/capabilities") |> json_response(200) ==
-               body(single_sign_on_enabled: true)
+      assert read(conn) == body(auth_methods: [single_sign_on: true])
 
       AuthProviders.remove_handler(handler)
 
-      assert conn |> get(~p"/api/capabilities") |> json_response(200) ==
-               body(single_sign_on_enabled: false)
+      assert read(conn) == body(auth_methods: [single_sign_on: false])
+    end
+
+    test "says a service account is on once one is set up, to its own token too",
+         %{conn: conn} do
+      {conn, _account} = with_service_account(conn, ["projects:write"])
+
+      assert read(conn) == body(auth_methods: [service_account: true])
     end
 
     @tag create_initial_user: false
@@ -82,29 +87,72 @@ defmodule LightningWeb.API.CapabilitiesTest do
         stub_flag(:allow_first_setup, allowed)
         if superuser?, do: insert(:user, role: :superuser)
 
-        assert conn |> get(~p"/api/capabilities") |> json_response(200) ==
-                 body(first_setup_required: required),
+        assert read(conn) == body(server: [first_setup_required: required]),
                inspect({allowed, superuser?})
+      end
+    end
+
+    test "names the edition and features the edition extension gives, a feature it leaves out off",
+         %{conn: conn} do
+      for {edition, features, expected} <- [
+            {:saas, %{billing: true, billing_accounts: true},
+             [
+               server: [edition: "saas"],
+               features: [billing: true, billing_accounts: true]
+             ]},
+            {:saas, %{billing: true},
+             [server: [edition: "saas"], features: [billing: true]]},
+            {:open_source, %{}, []}
+          ] do
+        Mox.stub(MockEdition, :edition, fn -> edition end)
+        Mox.stub(MockEdition, :features, fn -> features end)
+
+        answer = get(conn, ~p"/api/capabilities")
+
+        assert assert_spec_response(answer, 200) == body(expected),
+               inspect({edition, features})
       end
     end
   end
 
-  # The test config: signup and first setup off, no provider.
-  defp body(attributes \\ []) do
+  defp read(conn), do: conn |> get(~p"/api/capabilities") |> json_response(200)
+
+  # The test config: no service account, no provider, signup and first setup
+  # off, and the open-source edition. `changes` names keys to change under
+  # each group of attributes.
+  defp body(changes \\ []) do
+    attributes =
+      Enum.reduce(
+        changes,
+        %{
+          "server" => %{
+            "name" => "lightning",
+            "version" => @version,
+            "edition" => "open-source",
+            "first_setup_required" => false
+          },
+          "auth_methods" => %{
+            "cookie_session" => true,
+            "personal_access_token" => true,
+            "service_account" => false,
+            "mfa" => true,
+            "single_sign_on" => false,
+            "signup" => false
+          },
+          "features" => %{"billing" => false, "billing_accounts" => false}
+        },
+        fn {group, keys}, attributes ->
+          Map.update!(attributes, to_string(group), fn values ->
+            Map.merge(values, Map.new(keys, fn {k, v} -> {to_string(k), v} end))
+          end)
+        end
+      )
+
     %{
       "data" => %{
         "type" => "capabilities",
-        "id" => "lightning",
-        "attributes" =>
-          Map.merge(
-            %{
-              "version" => @version,
-              "signup_enabled" => false,
-              "single_sign_on_enabled" => false,
-              "first_setup_required" => false
-            },
-            Map.new(attributes, fn {k, v} -> {to_string(k), v} end)
-          ),
+        "id" => "server",
+        "attributes" => attributes,
         "links" => %{"self" => url(~p"/api/capabilities")}
       },
       "links" => %{"self" => url(~p"/api/capabilities")}

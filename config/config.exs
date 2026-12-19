@@ -44,7 +44,8 @@ config :lightning, Lightning.Extensions,
   account_hook: Lightning.Extensions.AccountHook,
   collection_hook: Lightning.Extensions.CollectionHook,
   project_hook: Lightning.Extensions.ProjectHook,
-  external_metrics: Lightning.Extensions.ExternalMetrics
+  external_metrics: Lightning.Extensions.ExternalMetrics,
+  edition: Lightning.Extensions.OpenSourceEdition
 
 config :lightning, Lightning.Extensions.Routing,
   session_opts: [on_mount: LightningWeb.InitAssigns],
