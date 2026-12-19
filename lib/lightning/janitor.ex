@@ -28,6 +28,8 @@ defmodule Lightning.Janitor do
   @impl Oban.Worker
   def perform(%Oban.Job{}), do: find_and_update_lost()
 
+  @max_requeue_batches 10
+
   @doc """
   The find_and_update_lost function determines the current time, finds all
   runs that were claimed before the earliest allowable claim time for
@@ -37,10 +39,19 @@ defmodule Lightning.Janitor do
     # Requeue expired, unjoined claims before sweeping lost runs so a run
     # whose run_timeout_ms is shorter than the janitor interval is retried
     # rather than marked lost. If requeuing fails, abort and let Oban retry
-    # rather than letting the lost sweep mark recoverable runs as lost.
-    case requeue_all_expired_claims() do
+    # rather than letting the lost sweep mark recoverable runs as lost. If the
+    # batch cap is reached, yield the single :background slot and continue on
+    # the next tick without falsely marking the remaining runs lost.
+    case requeue_all_expired_claims(@max_requeue_batches) do
       :ok ->
         sweep_lost_runs()
+
+      :partial ->
+        Logger.warning(
+          "Janitor: reached requeue batch cap (#{@max_requeue_batches}); remaining expired claims will be retried on the next run"
+        )
+
+        :ok
 
       {:error, reason} = error ->
         Logger.error(
@@ -51,10 +62,12 @@ defmodule Lightning.Janitor do
     end
   end
 
-  defp requeue_all_expired_claims do
+  defp requeue_all_expired_claims(0), do: :partial
+
+  defp requeue_all_expired_claims(batches_left) do
     case Runs.requeue_expired_claims() do
       {:ok, []} -> :ok
-      {:ok, _runs} -> requeue_all_expired_claims()
+      {:ok, _runs} -> requeue_all_expired_claims(batches_left - 1)
       {:error, _reason} = error -> error
     end
   end

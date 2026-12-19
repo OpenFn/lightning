@@ -375,6 +375,15 @@ defmodule Lightning.Config.Bootstrap do
     config :lightning,
            :claim_timeout_seconds,
            env!("CLAIM_TIMEOUT_SECONDS", :integer, 30)
+           |> then(fn timeout ->
+             if timeout <= 0 do
+               raise """
+               CLAIM_TIMEOUT_SECONDS must be a positive integer.
+               """
+             end
+
+             timeout
+           end)
 
     config :lightning,
            :max_dataclip_size_bytes,
