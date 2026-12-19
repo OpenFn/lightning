@@ -76,6 +76,9 @@ tags:
       The AI assistant's sessions, for Lightning's own app. They take only
       Lightning's session (or its remember-me cookie), without the session
       scheme's check that the request came from Lightning's own pages.
+  - name: capabilities
+    description: >
+      What this Lightning offers, for a client to read before anyone signs in.
   - name: spec
     description: This spec.
 
@@ -3565,6 +3568,37 @@ paths:
             application/problem+json:
               schema:
                 $ref: '#/components/schemas/Problem'
+        '406':
+          $ref: '#/components/responses/NotAcceptable'
+        default:
+          $ref: '#/components/responses/Unexpected'
+
+  /api/capabilities:
+    get:
+      tags: [capabilities]
+      operationId: getCapabilities
+      security: []
+      summary: Read what this Lightning offers before anyone signs in
+      x-added-in: '2026-12-01'
+      description: >
+        New in 2026-12-01. An earlier version answers 404 not_found. Lightning's
+        version and the ways onto it that its sign-in page shows, read from its
+        config on every request. It takes no sign-in and reads none, so a
+        request with a token or a session gets the same answer as one without,
+        and nothing in it is about the caller. Each capability is a boolean
+        attribute, so one added later is a new attribute, and a client should
+        read one that is missing as off.
+      parameters:
+        - $ref: '#/components/parameters/ApiVersion'
+      responses:
+        '200':
+          description: What this Lightning offers.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CapabilitiesDocument'
+        '400':
+          $ref: '#/components/responses/UnreleasedVersion'
         '406':
           $ref: '#/components/responses/NotAcceptable'
         default:
@@ -7107,6 +7141,65 @@ components:
             updated_at:
               type: string
               format: date-time
+
+    CapabilitiesDocument:
+      type: object
+      additionalProperties: false
+      required: [data, links]
+      properties:
+        data:
+          $ref: '#/components/schemas/Capabilities'
+        links:
+          $ref: '#/components/schemas/SelfLink'
+
+    Capabilities:
+      type: object
+      description: >
+        What this Lightning offers. There is one, so its id is always lightning.
+      additionalProperties: false
+      required: [type, id, attributes, links]
+      properties:
+        type:
+          type: string
+          enum: [capabilities]
+        id:
+          type: string
+          enum: [lightning]
+        attributes:
+          type: object
+          additionalProperties: false
+          required:
+            [
+              version,
+              signup_enabled,
+              single_sign_on_enabled,
+              first_setup_required,
+            ]
+          properties:
+            version:
+              type: string
+              description: Lightning's release, such as 2.16.0.
+            signup_enabled:
+              type: boolean
+              description: >
+                Whether people may create their own accounts on Lightning's
+                sign-up page. Off, the page is closed and only a superuser adds
+                people. An account made over the API needs a registration
+                extension too (see register).
+            single_sign_on_enabled:
+              type: boolean
+              description: >
+                Whether an external identity provider is set up, so the sign-in
+                page offers signing in through it.
+            first_setup_required:
+              type: boolean
+              description: >
+                Whether this Lightning is waiting for its first superuser: first
+                setup is allowed and nobody has done it yet. Until then
+                Lightning's pages send every browser to its first setup page,
+                and nobody can sign in.
+        links:
+          $ref: '#/components/schemas/SelfLink'
 
     SessionDocument:
       type: object

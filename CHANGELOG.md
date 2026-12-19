@@ -43,6 +43,11 @@ and this project adheres to
 
 ### Added
 
+- `GET /api/capabilities` on the `2026-12-01` API tells a client what a
+  Lightning offers before anyone signs in: its version, and whether sign-up,
+  single sign-on and first setup are on. It takes no credentials and answers
+  everyone the same.
+
 - Change a project's settings on the `2026-12-01` API, with the permissions the
   settings page checks: `PATCH /api/projects/:id` for the name, description and
   concurrency limit, `PUT /api/projects/:id/data_retention` for the retention

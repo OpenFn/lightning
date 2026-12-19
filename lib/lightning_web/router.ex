@@ -206,6 +206,8 @@ defmodule LightningWeb.Router do
     resources "/session", API.SessionController,
       singleton: true,
       only: [:create, :show, :delete]
+
+    get "/capabilities", API.CapabilitiesController, :show
   end
 
   ## Cookie-authenticated JSON, for the app's own React components

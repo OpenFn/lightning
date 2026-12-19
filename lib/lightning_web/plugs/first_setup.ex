@@ -16,6 +16,17 @@ defmodule LightningWeb.Plugs.FirstSetup do
     end
   end
 
+  @doc """
+  Whether the instance is waiting for its first superuser: first setup is
+  allowed and nobody has done it, so every page sends the browser to
+  `/first_setup`.
+  """
+  @spec required?() :: boolean()
+  def required? do
+    Lightning.Config.check_flag?(:allow_first_setup) == true and
+      not Accounts.has_one_superuser?()
+  end
+
   defp redirect_to_first_setup(%{request_path: "/first_setup"} = conn) do
     if Accounts.has_one_superuser?() do
       conn |> redirect(to: "/projects") |> halt()

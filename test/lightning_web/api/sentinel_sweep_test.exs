@@ -108,10 +108,12 @@ defmodule LightningWeb.API.SentinelSweepTest do
   # itself. The sweep's requests don't come from Lightning's pages, so a
   # session cookie counts for nothing: signing in is refused, so another site
   # can't sign a browser in, and the rest answer as for no session at all.
+  # The capabilities read no credentials, so they answer whatever is sent.
   @session_api %{
     {:post, "/api/session"} => @forbidden,
     {:get, "/api/session"} => @session,
-    {:delete, "/api/session"} => {204, nil, []}
+    {:delete, "/api/session"} => {204, nil, []},
+    {:get, "/api/capabilities"} => {200, nil, []}
   }
 
   # A route a version adds answers 404 to a request for an earlier version,
@@ -325,9 +327,14 @@ defmodule LightningWeb.API.SentinelSweepTest do
   defp expected(%{verb: :post, path: "/api/provision"}, :array),
     do: {403, :forbidden, []}
 
-  defp expected(%{verb: verb, path: path, version: version} = route, attempt)
-       when attempt in [:planted, :array] and not is_nil(version) and
-              is_map_key(@added, {verb, path}) do
+  # A route that reads no token is 404 at an earlier version whatever the
+  # request sends; one that does checks the token first.
+  defp expected(
+         %{verb: verb, path: path, version: version, pipeline: pipeline} = route,
+         attempt
+       )
+       when (attempt in [:planted, :array] or pipeline == [:session_api]) and
+              not is_nil(version) and is_map_key(@added, {verb, path}) do
     if Date.before?(version, Map.fetch!(@added, {verb, path})),
       do: @not_found,
       else: expected(%{route | version: nil}, attempt)
