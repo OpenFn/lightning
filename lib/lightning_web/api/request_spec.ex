@@ -123,7 +123,8 @@ defmodule LightningWeb.API.RequestSpec do
     "updateMyProfile",
     "updateProject",
     "putProjectDataRetention",
-    "putProjectSupportAccess"
+    "putProjectSupportAccess",
+    "putProject"
   ]
 
   # Every UUID a request sends, written in lower case, as Lightning stores it.

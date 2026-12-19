@@ -307,16 +307,24 @@ paths:
         - personalAccessToken: []
         - serviceAccount: ['projects:write']
         - session: []
-      summary: Create a project at an id, or replace one's name and description
+      summary: Create a project at an id, or replace all of one's settings
       x-added-in: '2026-12-01'
       description: >
         New in 2026-12-01. An earlier version answers 404 not_found.
 
-        Replaces the name and description of the project with this id, for its
-        owner or an admin. When no project has the id, a superuser or the
-        service account creates one there, with the members sent; members and
-        meta.notify apply only then. The name is taken as sent. Errors point
-        into the document, such as #/data/attributes/name.
+        Replaces every setting of the project with this id, for its owner or an
+        admin: its name, description, concurrency limit, data retention and
+        support access, every one sent. A setting it already has is left alone,
+        so sending the project as it is changes nothing and records nothing. A
+        changed retention period emails the project's owner and admins, and a
+        support access change reaches support staff at once. With
+        retention_policy erase_all the dataclip period is cleared, whatever was
+        sent for it. When no project has the id, a superuser or the service
+        account creates one there, with the settings and the members sent;
+        members and meta.notify apply only then. The name is taken as sent.
+        Errors point into the document, such as #/data/attributes/name. To
+        change some settings and leave the rest, use PATCH, or the data
+        retention and support access routes.
       parameters:
         - $ref: '#/components/parameters/ApiVersion'
         - $ref: '#/components/parameters/IdInPath'
@@ -363,8 +371,8 @@ paths:
         '403':
           description: >
             insufficient_scope for a token without projects:write; forbidden for
-            a caller who may not replace this project, or may not create one at
-            a free or malformed id.
+            a caller who may not change this project's settings and its data
+            retention, or may not create one at a free or malformed id.
           headers:
             WWW-Authenticate:
               description: Sent with insufficient_scope only.
@@ -5015,7 +5023,14 @@ components:
             attributes:
               type: object
               additionalProperties: false
-              required: [name]
+              required:
+                - name
+                - description
+                - concurrency
+                - retention_policy
+                - history_retention_period
+                - dataclip_retention_period
+                - allow_support_access
               properties:
                 name:
                   type: string
@@ -5025,6 +5040,37 @@ components:
                   type: string
                   nullable: true
                   maxLength: 240
+                concurrency:
+                  type: integer
+                  nullable: true
+                  minimum: 1
+                  description: >
+                    The most runs of the project's workflows that may run at
+                    once, or null for no project limit.
+                retention_policy:
+                  type: string
+                  enum: [retain_all, retain_with_errors, erase_all]
+                  description: >
+                    Which inputs and outputs of runs are kept: all of them, only
+                    those of runs that failed, or none.
+                history_retention_period:
+                  type: integer
+                  nullable: true
+                  enum: [7, 14, 30, 90, 180, 365]
+                  description: Days run history is kept; null keeps it for good.
+                dataclip_retention_period:
+                  type: integer
+                  nullable: true
+                  enum: [7, 14, 30, 90, 180, 365]
+                  description: >
+                    Days inputs and outputs are kept, at most the history
+                    period; null keeps them as long as the history. Cleared when
+                    retention_policy is erase_all.
+                allow_support_access:
+                  type: boolean
+                  description: >
+                    Whether the instance's support staff may enter the project
+                    as editors.
                 members:
                   type: array
                   description: >

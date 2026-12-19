@@ -38,7 +38,9 @@ defmodule LightningWeb.API.Target do
 
   @doc """
   The project `subject` identifies, once the caller may apply the permission to
-  it.
+  it. A list of permissions is each asked in turn of the one project, for a
+  write that changes what more than one action guards; the first refused
+  answers.
 
   A project `subject` doesn't identify is refused as `Lightning.Scope.fetch/2`
   refuses it.
@@ -47,12 +49,25 @@ defmodule LightningWeb.API.Target do
         {:project_users, :access_project}
       )
   """
-  @spec project(Scope.t() | Scope.actor(), subject(), permission()) ::
+  @spec project(
+          Scope.t() | Scope.actor(),
+          subject(),
+          permission() | [permission()]
+        ) ::
           {:ok, Project.t()} | {:error, term()}
-  def project(scope, subject, {policy, action}) do
+  def project(scope, subject, permissions) do
     with {:ok, scope} <- fetch(scope, subject),
-         :ok <- Permissions.permit(policy, action, scope, scope.project),
+         :ok <- permit_all(scope, List.wrap(permissions)),
          do: {:ok, scope.project}
+  end
+
+  defp permit_all(scope, permissions) do
+    Enum.reduce_while(permissions, :ok, fn {policy, action}, :ok ->
+      case Permissions.permit(policy, action, scope, scope.project) do
+        :ok -> {:cont, :ok}
+        refused -> {:halt, refused}
+      end
+    end)
   end
 
   @doc """
@@ -67,7 +82,7 @@ defmodule LightningWeb.API.Target do
   @spec project_or_new(
           Scope.t() | Scope.actor(),
           Request.param(),
-          permission(),
+          permission() | [permission()],
           permission()
         ) ::
           {:ok, Project.t()} | {:error, term()}

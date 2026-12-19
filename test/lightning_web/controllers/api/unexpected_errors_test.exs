@@ -5,7 +5,9 @@ defmodule LightningWeb.API.UnexpectedErrorsTest do
   import Lightning.Factories
   import Lightning.ServiceAccountHelpers
   import LightningWeb.API.ProblemHelpers
-  import LightningWeb.ApiProjectsHelpers, only: [put_project_attributes: 3]
+
+  import LightningWeb.ApiProjectsHelpers,
+    only: [put_project_attributes: 3, settings: 1]
 
   setup %{conn: conn} do
     {:ok, conn: put_req_header(conn, "accept", "application/json")}
@@ -70,10 +72,13 @@ defmodule LightningWeb.API.UnexpectedErrorsTest do
       log =
         capture_log(fn ->
           conn
-          |> put_project_attributes(project.id, %{
-            "name" => "after",
-            "members" => [%{"email" => owner.email, "role" => "owner"}]
-          })
+          |> put_project_attributes(
+            project.id,
+            settings(%{
+              "name" => "after",
+              "members" => [%{"email" => owner.email, "role" => "owner"}]
+            })
+          )
           |> assert_problem(500, :internal, [])
         end)
 

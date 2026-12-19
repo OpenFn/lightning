@@ -125,6 +125,25 @@ defmodule LightningWeb.ApiProjectsHelpers do
     {[project, mfa_project], refused ++ superuser_rows}
   end
 
+  @doc """
+  Every setting `PUT /api/projects/:id` requires, as a new project's
+  defaults, with `overrides` merged over them.
+  """
+  def settings(overrides \\ %{}) do
+    Map.merge(
+      %{
+        "name" => "acme",
+        "description" => nil,
+        "concurrency" => nil,
+        "retention_policy" => "retain_all",
+        "history_retention_period" => nil,
+        "dataclip_retention_period" => nil,
+        "allow_support_access" => false
+      },
+      overrides
+    )
+  end
+
   @doc "A projects resource document."
   def document(attributes, meta \\ nil) do
     data = %{"data" => %{"type" => "projects", "attributes" => attributes}}
