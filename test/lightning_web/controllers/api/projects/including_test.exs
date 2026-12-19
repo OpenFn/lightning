@@ -1,7 +1,6 @@
 defmodule LightningWeb.API.Projects.IncludingTest do
   use LightningWeb.ConnCase, async: true
 
-  import LightningWeb.API.SpecHelpers
   import Lightning.Factories
   import Lightning.QueryCountHelpers
   import LightningWeb.API.ProblemHelpers
@@ -288,6 +287,53 @@ defmodule LightningWeb.API.Projects.IncludingTest do
              ]
 
       assert response["included"] == []
+    end
+
+    test "includes each workflow whole, as the paged workflow list gives it, with only its project",
+         %{conn: conn, user: user} do
+      project = insert(:project, project_users: [%{user: user, role: :owner}])
+
+      workflow =
+        insert(:simple_workflow,
+          project: project,
+          name: "Nightly payments",
+          concurrency: 2,
+          state: :live,
+          positions: %{"node" => %{"x" => 1, "y" => 2}}
+        )
+
+      response =
+        conn
+        |> get(~p"/api/projects?include=workflows")
+        |> assert_spec_response(200)
+
+      assert response["included"] == [
+               %{
+                 "type" => "workflows",
+                 "id" => workflow.id,
+                 "attributes" => %{
+                   "name" => "Nightly payments",
+                   "lock_version" => workflow.lock_version,
+                   "concurrency" => 2,
+                   "enable_job_logs" => workflow.enable_job_logs,
+                   "positions" => %{"node" => %{"x" => 1, "y" => 2}},
+                   "state" => "live",
+                   "inserted_at" => DateTime.to_iso8601(workflow.inserted_at),
+                   "updated_at" => DateTime.to_iso8601(workflow.updated_at)
+                 },
+                 "relationships" => %{
+                   "project" => %{
+                     "data" => %{"type" => "projects", "id" => project.id}
+                   }
+                 }
+               }
+             ]
+
+      assert response["included"] ==
+               conn
+               |> get(~p"/api/projects/#{project}/workflows")
+               |> assert_spec_response(200)
+               |> Map.fetch!("data")
     end
 
     test "page links keep include", %{conn: conn, user: user} do
