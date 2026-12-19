@@ -3672,6 +3672,31 @@ defmodule LightningWeb.ProjectLiveTest do
     end
 
     @tag role: :admin
+    test "saving erase_all clears a stored dataclip period, which the disabled field doesn't send",
+         %{conn: conn, project: project} do
+      project
+      |> Ecto.Changeset.change(
+        history_retention_period: 30,
+        dataclip_retention_period: 14
+      )
+      |> Repo.update!()
+
+      {:ok, view, _html} =
+        live(conn, ~p"/projects/#{project.id}/settings#data-storage")
+
+      assert view
+             |> element("#retention-settings-form")
+             |> render_submit(%{project: %{retention_policy: "erase_all"}}) =~
+               "Project updated successfully"
+
+      assert %{
+               retention_policy: :erase_all,
+               history_retention_period: 30,
+               dataclip_retention_period: nil
+             } = Repo.reload!(project)
+    end
+
+    @tag role: :admin
     test "creates event linked to user when retention period is updated", %{
       conn: conn,
       project: project,

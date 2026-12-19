@@ -75,6 +75,46 @@ defmodule Lightning.Projects.ProjectTest do
       assert Ecto.Changeset.get_change(cs2, :dataclip_retention_period) == nil
     end
 
+    test "turning a project to :erase_all clears its stored dataclip period, and a change to anything but retention leaves it" do
+      project =
+        insert(:project,
+          env: "main",
+          history_retention_period: 30,
+          dataclip_retention_period: 14
+        )
+
+      erasing = Project.changeset(project, %{retention_policy: :erase_all})
+
+      assert erasing.valid?
+
+      assert erasing.changes == %{
+               retention_policy: :erase_all,
+               dataclip_retention_period: nil
+             }
+
+      # A project stored as erase_all with a period, from before the rule.
+      stale = %{project | retention_policy: :erase_all}
+
+      assert Project.changeset(stale, %{description: "new"}).changes ==
+               %{description: "new"}
+    end
+
+    test "refuses a concurrency below 1" do
+      project = insert(:project)
+
+      assert Project.changeset(project, %{concurrency: 0}).errors == [
+               concurrency:
+                 {"must be greater than or equal to %{number}",
+                  [
+                    validation: :number,
+                    kind: :greater_than_or_equal_to,
+                    number: 1
+                  ]}
+             ]
+
+      assert Project.changeset(project, %{concurrency: 1}).valid?
+    end
+
     test "validates dataclip_retention_period on existing project when only history changes" do
       # Simulate an existing project with dataclip > history (the bug scenario)
       project =

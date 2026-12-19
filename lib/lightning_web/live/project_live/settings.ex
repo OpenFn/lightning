@@ -302,6 +302,9 @@ defmodule LightningWeb.ProjectLive.Settings do
     params =
       params
       |> Map.put_new("raw_name", socket.assigns.project.name)
+      # The changeset clears the period for erase_all too, which is what a
+      # save keeps, but the form renders a field from its params, so the
+      # params are cleared here for the select to show it.
       |> then(fn p ->
         if p["retention_policy"] == "erase_all" do
           Map.put(p, "dataclip_retention_period", nil)
