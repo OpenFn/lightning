@@ -16,6 +16,8 @@ defmodule LightningWeb.API.Filters do
   alias Lightning.Projects
   alias Lightning.Scope
   alias Lightning.Workflows
+  alias LightningWeb.API.Errors
+  alias LightningWeb.API.Request
   alias LightningWeb.API.Version
 
   defmodule Cursor do
@@ -399,6 +401,64 @@ defmodule LightningWeb.API.Filters do
         do:
           {prefix <> Atom.to_string(name),
            %{sort_by: field, sort_direction: direction}}
+  end
+
+  @doc """
+  The signed-in person's memberships list request (`GET /api/me/memberships`):
+  the page, and `filter[project]`, one project id, into a
+  `Lightning.Projects.MembershipListParams`, with the filters its page links
+  carry. The route is new in `2026-12-01`, so no other version reads it.
+
+  `filter` takes `project` only. Any other key, or a `filter` that isn't keyed,
+  is a `not_allowed` error at `filter`, so a misspelt filter is refused rather
+  than answered with every membership. A project id that isn't a UUID, written
+  out, is a `type` error at `filter[project]`.
+  """
+  @spec memberships(Plug.Conn.t()) ::
+          {:ok, %{params: Projects.MembershipListParams.t(), filters: map()}}
+          | {:error, Changeset.t()}
+  def memberships(%Plug.Conn{params: params}) do
+    with {:ok, project_id} <- project_filter(params),
+         # The id is checked above, so a MembershipListParams error can't
+         # happen.
+         {:ok, list_params} <-
+           params
+           |> page()
+           |> Map.new()
+           |> Map.put(:project_id, project_id)
+           |> Projects.MembershipListParams.new() do
+      filters =
+        if project_id, do: %{filter: %{"project" => project_id}}, else: %{}
+
+      {:ok, %{params: list_params, filters: filters}}
+    end
+  end
+
+  defp project_filter(%{"filter" => %{"project" => id} = filter})
+       when map_size(filter) == 1 do
+    case Request.id({{:parameter, "filter[project]"}, id}) do
+      {:ok, id} ->
+        {:ok, id}
+
+      {:error, _invalid} ->
+        parameter_error(:"filter[project]", Errors.not_a_uuid())
+    end
+  end
+
+  defp project_filter(%{"filter" => _other}),
+    do:
+      parameter_error(
+        :filter,
+        {"can filter by project only, as filter[project]", code: :not_allowed}
+      )
+
+  defp project_filter(_params), do: {:ok, nil}
+
+  defp parameter_error(field, {message, opts}) do
+    {%{}, %{}}
+    |> Changeset.change()
+    |> Changeset.add_error(field, message, opts)
+    |> Changeset.apply_action(:validate)
   end
 
   @doc """

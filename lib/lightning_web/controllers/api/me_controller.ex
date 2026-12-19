@@ -9,7 +9,8 @@ defmodule LightningWeb.API.MeController do
   connection, gets 403 `forbidden`.
 
   `GET /api/me/memberships` and `GET /api/me/tokens` are paginated. Each
-  takes `page` (default 1) and `page_size` (default 10, at most 100).
+  takes `page` (default 1) and `page_size` (default 10, at most 100), and
+  the memberships list takes `filter[project]`.
   """
   use LightningWeb, :controller
 
@@ -73,17 +74,22 @@ defmodule LightningWeb.API.MeController do
   @doc """
   A page of the caller's memberships, each with its role and the abilities the
   project's policy gives it, in the projects `GET /api/projects` lists, by
-  project name.
+  project name. `filter[project]` narrows it to one project's membership: the
+  same record the whole list gives, or an empty page where the whole list has
+  none for that project.
   """
-  @spec memberships(Plug.Conn.t(), map()) :: Plug.Conn.t()
-  def memberships(conn, params) do
-    page =
-      Projects.paginate_memberships_for(
-        conn.assigns.scope,
-        Filters.page(params)
-      )
+  @spec memberships(Plug.Conn.t(), map()) :: Plug.Conn.t() | {:error, term()}
+  def memberships(conn, _params) do
+    with {:ok, request} <- Errors.refuse_parameters(Filters.memberships(conn)) do
+      page =
+        Projects.paginate_memberships_for(conn.assigns.scope, request.params)
 
-    render(conn, "memberships.json", page: page, conn: conn)
+      render(conn, "memberships.json",
+        page: page,
+        filters: request.filters,
+        conn: conn
+      )
+    end
   end
 
   @doc """

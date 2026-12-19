@@ -23,6 +23,7 @@ defmodule Lightning.Projects do
   alias Lightning.Projects.Audit
   alias Lightning.Projects.Events
   alias Lightning.Projects.ListParams
+  alias Lightning.Projects.MembershipListParams
   alias Lightning.Projects.Project
   alias Lightning.Projects.ProjectCredential
   alias Lightning.Projects.ProjectOauthClient
@@ -1389,19 +1390,28 @@ defmodule Lightning.Projects do
   :support`, and the project's id as its `id`, since there is no row. A row wins
   over support access, as it does in the policy.
 
+  `params.project_id` narrows the page to that one project's membership. A
+  project the caller has no membership in, can't see, or that doesn't exist
+  gives an empty page, as it would be absent from the whole list.
+
   `project_scope` is the caller's `%Scope{}` in that project, for asking the
   project's policy what the membership allows. The scopes are read in one
   query, whatever the page size.
   """
-  @spec paginate_memberships_for(Scope.t(), keyword()) :: Scrivener.Page.t()
-  def paginate_memberships_for(%Scope{actor: %User{id: user_id}} = scope, page) do
+  @spec paginate_memberships_for(Scope.t(), MembershipListParams.t()) ::
+          Scrivener.Page.t()
+  def paginate_memberships_for(
+        %Scope{actor: %User{id: user_id}} = scope,
+        %MembershipListParams{} = params
+      ) do
     page =
       from(p in live_top_level(visible_project_ids(scope)),
         left_join: pu in ProjectUser,
         on: pu.project_id == p.id and pu.user_id == ^user_id,
         select: {p.id, pu}
       )
-      |> Repo.paginate(page)
+      |> where_project(params.project_id)
+      |> Repo.paginate(page: params.page, page_size: params.page_size)
 
     scopes = Scope.fetch_all(scope, Enum.map(page.entries, &elem(&1, 0)))
 
@@ -1414,6 +1424,9 @@ defmodule Lightning.Projects do
           end)
     }
   end
+
+  defp where_project(query, nil), do: query
+  defp where_project(query, id), do: where(query, [project: p], p.id == ^id)
 
   defp support_membership(project_id, user_id),
     do: %{

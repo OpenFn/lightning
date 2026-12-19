@@ -3,6 +3,8 @@ defmodule LightningWeb.API.Me.MembershipsTest do
 
   import LightningWeb.API.SessionHelpers
   import Lightning.Factories
+  import Lightning.QueryCountHelpers
+  import LightningWeb.API.ProblemHelpers
   import LightningWeb.API.SpecHelpers
 
   alias Lightning.Policies.ProjectUsers
@@ -43,6 +45,8 @@ defmodule LightningWeb.API.Me.MembershipsTest do
                      "abilities" => %{
                        "can_edit_project" => true,
                        "can_edit_workflows" => true,
+                       "can_create_workflows" => true,
+                       "can_delete_workflows" => true,
                        "can_run" => true,
                        "can_manage_members" => true
                      }
@@ -175,6 +179,154 @@ defmodule LightningWeb.API.Me.MembershipsTest do
     end
   end
 
+  describe "filtering by project" do
+    defp by_project(conn, project_id),
+      do: memberships(conn, %{filter: %{project: project_id}})
+
+    test "answers the one membership the whole list gives for that project, the page links keeping the filter",
+         %{conn: conn, user: user} do
+      project =
+        insert(:project,
+          name: "bravo",
+          project_users: [%{user: user, role: :editor}]
+        )
+
+      for name <- ["alpha", "charlie"],
+          do:
+            insert(:project,
+              name: name,
+              project_users: [%{user: user, role: :owner}]
+            )
+
+      [whole] =
+        for %{"relationships" => %{"project" => %{"data" => %{"id" => id}}}} =
+              membership <- memberships(conn)["data"],
+            id == project.id,
+            do: membership
+
+      page_url =
+        "#{LightningWeb.Endpoint.url()}/api/me/memberships?" <>
+          "filter[project]=#{project.id}&page=1&page_size=10"
+
+      assert by_project(conn, project.id) == %{
+               "data" => [whole],
+               "included" => [],
+               "meta" => %{
+                 "total_entries" => 1,
+                 "total_pages" => 1,
+                 "page_number" => 1,
+                 "page_size" => 10
+               },
+               "links" => %{
+                 "self" => page_url,
+                 "first" => page_url,
+                 "last" => page_url,
+                 "next" => nil,
+                 "prev" => nil
+               }
+             }
+    end
+
+    test "answers what the whole list has for the project: the membership with every ability false where MFA is unmet, nothing where it has none",
+         %{conn: conn, user: user} do
+      mfa = insert(:project, requires_mfa: true, project_users: [%{user: user}])
+
+      scheduled =
+        insert(:project,
+          scheduled_deletion: DateTime.utc_now(),
+          project_users: [%{user: user}]
+        )
+
+      sandbox = insert(:project, parent: mfa, project_users: [%{user: user}])
+      not_member = insert(:project, project_users: [%{user: insert(:user)}])
+
+      whole =
+        Map.new(memberships(conn)["data"], fn membership ->
+          {membership["relationships"]["project"]["data"]["id"], membership}
+        end)
+
+      assert Map.keys(whole) == [mfa.id]
+
+      for {name, project_id} <- [
+            mfa: mfa.id,
+            scheduled_for_deletion: scheduled.id,
+            sandbox: sandbox.id,
+            not_a_member: not_member.id,
+            no_such_project: Ecto.UUID.generate()
+          ] do
+        assert by_project(conn, project_id)["data"] ==
+                 List.wrap(whole[project_id]),
+               "#{name}"
+      end
+    end
+
+    test "answers support staff the support membership of a project they reach by support access alone",
+         %{conn: conn} do
+      support = insert(:user, support_user: true)
+      conn = session_conn(conn, support)
+      project = insert(:project, allow_support_access: true)
+      insert(:project, allow_support_access: true)
+
+      assert %{"data" => [membership]} = by_project(conn, project.id)
+      assert membership["id"] == project.id
+      assert membership["attributes"]["role"] == "support"
+    end
+
+    test "refuses a project id that isn't a UUID, and any other filter", %{
+      conn: conn
+    } do
+      not_uuid = [
+        %{
+          "parameter" => "filter[project]",
+          "code" => "type",
+          "detail" => "is not a UUID"
+        }
+      ]
+
+      other = [
+        %{
+          "parameter" => "filter",
+          "code" => "not_allowed",
+          "detail" => "can filter by project only, as filter[project]"
+        }
+      ]
+
+      for {query, entries} <- [
+            {"filter[project]=not-a-uuid", not_uuid},
+            {"filter[project]=", not_uuid},
+            {"filter[project]=aaaaaaaaaaaaaaaa", not_uuid},
+            {"filter[project][]=#{Ecto.UUID.generate()}", not_uuid},
+            {"filter[projects]=#{Ecto.UUID.generate()}", other},
+            {"filter[project]=#{Ecto.UUID.generate()}&filter[role]=owner",
+             other},
+            {"filter=#{Ecto.UUID.generate()}", other}
+          ] do
+        conn = get(conn, "/api/me/memberships?" <> query)
+
+        assert_problem(conn, 400, :invalid_parameter, entries)
+        assert_spec_response(conn, 400)
+      end
+    end
+
+    test "costs the same queries filtered or not, whatever the number of projects",
+         %{conn: conn, user: user} do
+      add_project = fn ->
+        insert(:project, project_users: [%{user: user, role: :editor}])
+      end
+
+      project = add_project.()
+      {_response, whole} = count_queries(fn -> memberships(conn) end)
+
+      for _ <- 1..3, do: add_project.()
+
+      assert {%{"data" => [_, _, _, _]}, ^whole} =
+               count_queries(fn -> memberships(conn) end)
+
+      assert {%{"data" => [_]}, ^whole} =
+               count_queries(fn -> by_project(conn, project.id) end)
+    end
+  end
+
   describe "listing, for support staff" do
     setup %{conn: conn} do
       support = insert(:user, support_user: true)
@@ -215,6 +367,8 @@ defmodule LightningWeb.API.Me.MembershipsTest do
       assert membership["attributes"]["abilities"] == %{
                "can_edit_project" => false,
                "can_edit_workflows" => true,
+               "can_create_workflows" => true,
+               "can_delete_workflows" => true,
                "can_run" => true,
                "can_manage_members" => false
              }
@@ -239,6 +393,8 @@ defmodule LightningWeb.API.Me.MembershipsTest do
       assert membership["attributes"]["abilities"] == %{
                "can_edit_project" => false,
                "can_edit_workflows" => false,
+               "can_create_workflows" => false,
+               "can_delete_workflows" => false,
                "can_run" => false,
                "can_manage_members" => false
              }
@@ -319,6 +475,37 @@ defmodule LightningWeb.API.Me.MembershipsTest do
 
       # So the table can't pass by every answer being the same.
       assert by_project |> Map.values() |> Enum.uniq() |> length() > 1
+    end
+
+    test "let owners, admins and editors create and delete workflows, and not viewers",
+         %{conn: conn, user: user} do
+      for role <- @roles,
+          do:
+            insert(:project,
+              name: "#{role}",
+              project_users: [%{user: user, role: role}]
+            )
+
+      by_role =
+        Map.new(memberships(conn)["data"], fn %{"attributes" => attributes} ->
+          {attributes["role"],
+           Map.take(attributes["abilities"], [
+             "can_create_workflows",
+             "can_delete_workflows"
+           ])}
+        end)
+
+      assert by_role ==
+               Map.new(
+                 [owner: true, admin: true, editor: true, viewer: false],
+                 fn {role, allowed} ->
+                   {Atom.to_string(role),
+                    %{
+                      "can_create_workflows" => allowed,
+                      "can_delete_workflows" => allowed
+                    }}
+                 end
+               )
     end
 
     test "are all false in a project whose MFA the caller hasn't set up, which is still listed",
