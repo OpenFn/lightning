@@ -178,7 +178,7 @@ defmodule LightningWeb.Router do
     resources "/log_lines", API.LogLinesController, only: [:index]
 
     get "/me", API.MeController, :show
-    patch "/me/account", API.MeController, :update
+    patch "/me/profile", API.MeController, :update_profile
     get "/me/memberships", API.MeController, :memberships
     get "/me/tokens", API.MeController, :tokens
     delete "/me/tokens/:id", API.MeController, :delete_token

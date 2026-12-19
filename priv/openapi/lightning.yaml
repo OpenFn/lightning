@@ -2825,10 +2825,10 @@ paths:
         default:
           $ref: '#/components/responses/Unexpected'
 
-  /api/me/account:
+  /api/me/profile:
     patch:
       tags: [me]
-      operationId: updateMe
+      operationId: updateMyProfile
       security:
         - personalAccessToken: []
         - session: []
@@ -2851,7 +2851,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/UpdateMeDocument'
+              $ref: '#/components/schemas/UpdateMyProfileDocument'
       responses:
         '200':
           description: The caller's account, changed.
@@ -4871,7 +4871,7 @@ components:
                 When the token last authenticated a request to /api, or null if
                 it never has.
 
-    UpdateMeDocument:
+    UpdateMyProfileDocument:
       type: object
       additionalProperties: false
       required: [data]

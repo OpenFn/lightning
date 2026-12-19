@@ -35,7 +35,7 @@ defmodule LightningWeb.API.Me.UpdatingTest do
 
   defp patch_me(conn, body) do
     conn
-    |> patch(~p"/api/me/account", Jason.encode!(body))
+    |> patch(~p"/api/me/profile", Jason.encode!(body))
     |> tap(&assert_spec_response(&1, &1.status))
   end
 

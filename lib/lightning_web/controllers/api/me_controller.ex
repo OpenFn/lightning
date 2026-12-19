@@ -31,7 +31,8 @@ defmodule LightningWeb.API.MeController do
        {:users, :read_own_account}
        when action in [:show, :memberships, :tokens]
 
-  plug AuthorizeAction, {:users, :update_own_account} when action == :update
+  plug AuthorizeAction,
+       {:users, :update_own_profile} when action == :update_profile
 
   plug AuthorizeAction, {:users, :delete_api_token} when action == :delete_token
 
@@ -51,12 +52,12 @@ defmodule LightningWeb.API.MeController do
   the account's rules see it. The change is audited with the caller as its
   actor.
   """
-  @spec update(Plug.Conn.t(), map()) :: Plug.Conn.t() | {:error, term()}
-  def update(conn, _params) do
+  @spec update_profile(Plug.Conn.t(), map()) :: Plug.Conn.t() | {:error, term()}
+  def update_profile(conn, _params) do
     user = conn.assigns.scope.actor
 
     with {:ok, body} <-
-           Request.document(conn, "users", id: user.id, spec: "updateMe"),
+           Request.document(conn, "users", id: user.id, spec: "updateMyProfile"),
          :ok <- Errors.refuse(body.entries),
          {:ok, user} <- Accounts.update_user_info(user, body.attributes, user) do
       render(conn, "show.json", user: user, conn: conn)

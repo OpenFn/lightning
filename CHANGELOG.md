@@ -125,7 +125,7 @@ and this project adheres to
   404, like an id no token has. People only: the service account and a repo
   connection get 403, and Lightning's own app must send its session's CSRF
   token. [#5314](https://github.com/OpenFn/lightning/pull/5314)
-- `PATCH /api/me/account`, from `2026-12-01`, changes the signed-in person's
+- `PATCH /api/me/profile`, from `2026-12-01`, changes the signed-in person's
   first name, last name and contact preference (`critical` or `any`), with the
   profile page's rules, and answers the account as `GET /api/me` does. Only the
   attributes sent change, and names are trimmed and can't be blank. The body is
