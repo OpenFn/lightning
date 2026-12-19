@@ -454,7 +454,7 @@ defmodule Lightning.UsageTracking.ReportDataTest do
         commit: commit,
         image_tag: "edge",
         branch: "main",
-        vsn: to_string(Application.spec(:lightning, :vsn))
+        vsn: Application.spec(:lightning, :vsn)
       }
     end)
 
