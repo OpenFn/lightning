@@ -106,6 +106,7 @@ Tests for these files follow `.claude/rules/api-tests.md`. Policies and `Lightni
 
 ## A new endpoint
 
+- Start from what v2 does. Find the LiveView or controller that does it today and call the same context function, so the API gets the same checks, audit entries, emails and broadcasts. Use a helper that already exists (`Lightning.release/0` for the version) rather than writing one. A rule that lives only in a LiveView or plug moves into the context, and both call it. Say in the PR where the API differs from v2, and why.
 - Seven steps:
   1. Choose the pipeline; for people and the service account, `person_or_service_account_api`.
   2. Give the action a token grant and a rule in a policy (see `policies.md`). A new resource API brings its own write grant, added to `Lightning.ServiceAccount.AccessToken`'s list; a write grant also covers reads of that resource, unless the resource has its own read grant, as users have `users:read`.
