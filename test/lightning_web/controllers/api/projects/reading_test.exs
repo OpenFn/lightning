@@ -29,6 +29,13 @@ defmodule LightningWeb.API.Projects.ReadingTest do
                    "name" => project.name,
                    "description" => nil,
                    "env" => "main",
+                   "color" => nil,
+                   "concurrency" => nil,
+                   "history_retention_period" => nil,
+                   "dataclip_retention_period" => nil,
+                   "parent_id" => nil,
+                   "scheduled_deletion" => nil,
+                   "allow_support_access" => false,
                    "requires_mfa" => false,
                    "retention_policy" => "retain_all",
                    "inserted_at" => DateTime.to_iso8601(project.inserted_at),
@@ -44,7 +51,7 @@ defmodule LightningWeb.API.Projects.ReadingTest do
              }
     end
 
-    test "a sandbox shows its own env, or null when it has none",
+    test "a sandbox shows its parent and its own env, or null when it has none",
          %{conn: conn, project: parent, user: user} do
       envs =
         for env <- ["dev", nil], into: %{} do
@@ -59,10 +66,16 @@ defmodule LightningWeb.API.Projects.ReadingTest do
         end
 
       for {id, env} <- envs do
-        assert conn
-               |> get(~p"/api/projects/#{id}")
-               |> json_response(200)
-               |> get_in(["data", "attributes", "env"]) == env
+        attributes =
+          conn
+          |> get(~p"/api/projects/#{id}")
+          |> json_response(200)
+          |> get_in(["data", "attributes"])
+
+        assert Map.take(attributes, ["env", "parent_id"]) == %{
+                 "env" => env,
+                 "parent_id" => parent.id
+               }
       end
     end
   end
@@ -94,6 +107,13 @@ defmodule LightningWeb.API.Projects.ReadingTest do
                "name" => project.name,
                "description" => project.description,
                "env" => "production",
+               "color" => nil,
+               "concurrency" => nil,
+               "history_retention_period" => nil,
+               "dataclip_retention_period" => nil,
+               "parent_id" => nil,
+               "scheduled_deletion" => nil,
+               "allow_support_access" => false,
                "requires_mfa" => false,
                "retention_policy" => "retain_with_errors",
                "inserted_at" => DateTime.to_iso8601(project.inserted_at),
@@ -106,13 +126,20 @@ defmodule LightningWeb.API.Projects.ReadingTest do
     @describetag api_version: "2026-12-01"
     setup [:assign_bearer_for_api]
 
+    # A project scheduled for deletion is 409 here, so `scheduled_deletion`
+    # is null on every project this route shows.
     test "shows the project with every attribute set", %{conn: conn, user: user} do
       project =
         insert(:project,
           description: "Patient intake to DHIS2",
           env: "production",
+          color: "#4f46e5",
+          concurrency: 3,
           retention_policy: :retain_with_errors,
-          project_users: [%{user: user, role: :owner}]
+          history_retention_period: 90,
+          dataclip_retention_period: 14,
+          allow_support_access: true,
+          project_users: [%{user: user, role: :viewer}]
         )
 
       url = "#{LightningWeb.Endpoint.url()}/api/projects/#{project.id}"
@@ -130,6 +157,13 @@ defmodule LightningWeb.API.Projects.ReadingTest do
                    "name" => project.name,
                    "description" => "Patient intake to DHIS2",
                    "env" => "production",
+                   "color" => "#4f46e5",
+                   "concurrency" => 3,
+                   "history_retention_period" => 90,
+                   "dataclip_retention_period" => 14,
+                   "parent_id" => nil,
+                   "scheduled_deletion" => nil,
+                   "allow_support_access" => true,
                    "requires_mfa" => false,
                    "retention_policy" => "retain_with_errors",
                    "inserted_at" => DateTime.to_iso8601(project.inserted_at),

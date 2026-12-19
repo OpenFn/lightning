@@ -24,7 +24,10 @@ defmodule LightningWeb.API.ProjectJSON do
   alias LightningWeb.API.UserJSON
   alias LightningWeb.API.WorkflowsJSONAPI
 
-  @fields ~w(name description requires_mfa retention_policy inserted_at updated_at)a
+  @fields ~w(name description color concurrency requires_mfa
+             allow_support_access retention_policy history_retention_period
+             dataclip_retention_period parent_id scheduled_deletion inserted_at
+             updated_at)a
 
   def render(
         "index.json",
