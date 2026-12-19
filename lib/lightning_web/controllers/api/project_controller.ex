@@ -72,7 +72,8 @@ defmodule LightningWeb.API.ProjectController do
   ## Parameters
 
   - `conn` - The Plug connection struct with the current resource assigned
-  - `params` - Map of query parameters for pagination, and `include`
+  - `params` - Map of query parameters for pagination, `include`, `sort` and
+    `search`
 
   `include` is a comma-separated list of `workflows`, `members` and `stats`, read by
   `LightningWeb.API.Filters.projects/1`. Each one asked for puts that
@@ -86,6 +87,11 @@ defmodule LightningWeb.API.ProjectController do
   From `2026-12-01` an unknown value is 400 `invalid_parameter` with
   an `invalid_include` entry; `2022-03-01` ignores it.
 
+  From `2026-12-01`, `sort` orders the list by `name` or
+  `stats.last_updated_at`, `-` before one for descending, and `search` keeps
+  the projects whose name contains it (`Filters.projects/1`). `2022-03-01`
+  ignores both.
+
   ## Returns
 
   - Renders JSON with paginated list of projects
@@ -96,20 +102,19 @@ defmodule LightningWeb.API.ProjectController do
       GET /api/projects?page=2&page_size=50
       GET /api/projects?include=workflows,members
       GET /api/projects?include=stats
+      GET /api/projects?sort=-stats.last_updated_at&search=clinic
   """
   @spec index(Plug.Conn.t(), map()) :: Plug.Conn.t()
-  def index(conn, params) do
-    with {:ok, filters} <-
+  def index(conn, _params) do
+    with {:ok, %{page: page, include: include, filters: filters} = request} <-
            conn
            |> Filters.projects()
            |> Errors.refuse_parameters() do
-      include = Map.get(filters, :include, [])
-
       {page, computed} =
-        Projects.paginate_projects_for(
-          conn.assigns.scope,
-          Filters.page(params),
-          include
+        Projects.paginate_projects_for(conn.assigns.scope, page,
+          include: include,
+          sort: request.sort,
+          search: request.search
         )
 
       render(conn, "index.json",

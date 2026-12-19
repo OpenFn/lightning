@@ -69,6 +69,11 @@ Tests for these files follow `.claude/rules/api-tests.md`. Policies and `Lightni
 - A join record comes with the record it points at under one include name: `include=members` on a project brings `project-memberships` and their `users`, and `include=jobs.project_credential` on workflows brings `project-credentials` and their `credentials`.
 - Type names: `projects`, `workflows`, `users`, `project-memberships`, `personal-access-tokens`, `triggers`, `jobs`, `edges`, `project-credentials`, `keychain-credentials`, `credentials`, `workflow-stats`, `work-orders`, `project-stats`. When a second view includes a type, move its resource object into one public function both use, so a record looks the same in every response. A workflow is `WorkflowsJSONAPI.workflow/2` in every JSON:API document; `WorkflowsJSON.workflow/1` is the flat shape the older list and the single-workflow routes give.
 
+## Sort and search
+
+- A list that sorts or searches reads `sort` and `search` in its `Filters` reader, beside `include`, from the version that adds them; an older version ignores both. `sort` is JSON:API's: comma-separated fields, `-` for descending, each one the list names (a field on an included record by its dotted path, as `stats.last_updated_at`), and anything else, an empty field included, is 400 `invalid_parameter` with a `not_allowed` entry at `sort`. `search` matches anywhere in the name, whatever its case, through `Lightning.Helpers.contains_pattern/1`, so `%` and `_` match themselves.
+- The context orders by each field, puts a record with no value last in either direction, and ends every order on `id`. A computed time is read per listed record with a lateral subquery on an index (`Projects.paginate_projects_for/3`, `Workflows.paginate_project_workflows/3`), never computed for every row in the instance. The reader passes both to the context and keeps them in the filters, so page links carry them.
+
 ## Codes
 
 - `LightningWeb.API.Codes` is the contract. Adding a code is compatible; renaming, removing or moving one to another status is breaking, entry codes included. Moving a refusal between 404 and 403 is breaking too.

@@ -106,6 +106,15 @@ and this project adheres to
   (`project-stats`), its workflow and collaborator counts and when its workflows
   were last changed, as the dashboard's project table counts them. Projects
   whose MFA requirement the caller hasn't met come without it.
+- `GET /api/projects` and `GET /api/projects/:project_id/workflows` at
+  `2026-12-01` take `sort` and `search`, so a list sorts and searches as a
+  whole, not page by page. `sort` is a comma-separated list of fields, `-` in
+  front for descending: projects by `name` or `stats.last_updated_at` (the last
+  change to their workflows), workflows by `name` or
+  `last_work_order.last_activity`. A record with no such time comes last either
+  way, and ties go by id. `search` finds a name containing the text, whatever
+  its case. Page links keep both. Without them the order is by name, as before;
+  `2022-03-01` ignores both.
 - `GET /api/me`, from `2026-12-01`, reads the signed-in person's account, and
   `GET /api/me/memberships` pages through their project memberships, each with
   `abilities` the project policy gives them there: `can_edit_project`,
@@ -230,6 +239,8 @@ and this project adheres to
 - A workflow write that sends `jobs`, `triggers` or `edges` as something other
   than a list now answers 422 with a `type` entry, not 500.
   [#5321](https://github.com/OpenFn/lightning/pull/5321)
+- The workflow dashboard's search matches `%` and `_` as typed. They were
+  wildcards, so "a_b" also found "axb".
 - `GET /api/projects/:project_id/workflows` and `GET /api/workflows?project_id=`
   no longer list deleted workflows, which reading one already answered 404 for.
   [#5310](https://github.com/OpenFn/lightning/pull/5310)

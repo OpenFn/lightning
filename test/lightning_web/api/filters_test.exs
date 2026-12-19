@@ -145,32 +145,32 @@ defmodule LightningWeb.API.FiltersTest do
   end
 
   describe "projects/1" do
-    test "at 2022-03-01, drops what it doesn't know and reads the rest" do
-      for {include, expected} <- [
-            {"workflows,secrets,members,stats",
+    test "at 2022-03-01, drops what it doesn't know and reads the rest, and ignores sort and search" do
+      for {params, expected} <- [
+            {%{"include" => "workflows,secrets,members,stats"},
              %{include: [:workflows, :members, :stats]}},
-            {"secrets", %{}},
-            {["members", "Workflows"], %{include: [:members]}},
-            {%{"a" => "b"}, %{}}
+            {%{"include" => "secrets"}, %{}},
+            {%{"include" => ["members", "Workflows"]}, %{include: [:members]}},
+            {%{"include" => %{"a" => "b"}}, %{}},
+            {%{"sort" => "-nope", "search" => %{"a" => "b"}}, %{}}
           ] do
-        assert Filters.projects(dated(%{"include" => include}, ~D[2022-03-01])) ==
-                 {:ok, expected},
-               inspect(include)
+        assert {:ok, %{filters: ^expected, sort: [], search: nil}} =
+                 Filters.projects(dated(params, ~D[2022-03-01])),
+               inspect(params)
       end
     end
 
     test "answers the relationships asked for, each once, and none for an empty list" do
       for {params, expected} <- [
-            {%{}, %{}},
-            {%{"include" => ""}, %{}},
-            {%{"include" => "members"}, %{include: [:members]}},
-            {%{"include" => "stats"}, %{include: [:stats]}},
+            {%{}, []},
+            {%{"include" => ""}, []},
+            {%{"include" => "members"}, [:members]},
+            {%{"include" => "stats"}, [:stats]},
             {%{"include" => "workflows,members,workflows"},
-             %{include: [:workflows, :members]}},
-            {%{"include" => ["members", "workflows"]},
-             %{include: [:members, :workflows]}}
+             [:workflows, :members]},
+            {%{"include" => ["members", "workflows"]}, [:members, :workflows]}
           ] do
-        assert Filters.projects(dated(params)) == {:ok, expected},
+        assert {:ok, %{include: ^expected}} = Filters.projects(dated(params)),
                inspect(params)
       end
     end
@@ -203,6 +203,118 @@ defmodule LightningWeb.API.FiltersTest do
       assert Errors.parameters(changeset).errors == [
                %{parameter: "include", code: :type, detail: "is invalid"}
              ]
+    end
+
+    test "answers the sort asked for as the context takes it, keeping it as sent for the page links" do
+      for {sort, expected} <- [
+            {"name", [asc: :name]},
+            {"-name", [desc: :name]},
+            {"stats.last_updated_at", [asc: :last_updated_at]},
+            {"-stats.last_updated_at,name",
+             [desc: :last_updated_at, asc: :name]},
+            {["-name"], [desc: :name]}
+          ] do
+        assert {:ok, %{sort: ^expected, filters: %{sort: sent}}} =
+                 Filters.projects(dated(%{"sort" => sort}))
+
+        assert Enum.join(List.wrap(sent), ",") == Enum.join(List.wrap(sort), ","),
+               inspect(sort)
+      end
+
+      assert {:ok, %{sort: [], filters: filters}} = Filters.projects(dated(%{}))
+      refute Map.has_key?(filters, :sort)
+    end
+
+    test "refuses a sort with any field it doesn't offer, naming each one" do
+      use = "use name or stats.last_updated_at, with a leading - for descending"
+
+      for {sort, values} <- [
+            {"", ~s("")},
+            {"name,", ~s("")},
+            {"-", ~s("-")},
+            {"--name", ~s("--name")},
+            {"+name", ~s("+name")},
+            {"name-", ~s("name-")},
+            {" name", ~s(" name")},
+            {"Name,last_updated_at,stats.last_updated_at",
+             ~s("Name", "last_updated_at")},
+            {Enum.map_join(1..7, ",", &"bad#{&1}"),
+             ~s("bad1", "bad2", "bad3", "bad4", "bad5")},
+            {String.duplicate("x", 3000), inspect(String.duplicate("x", 40))}
+          ] do
+        assert {:error, changeset} = Filters.projects(dated(%{"sort" => sort}))
+
+        assert Errors.parameters(changeset).errors == [
+                 %{
+                   parameter: "sort",
+                   code: :not_allowed,
+                   detail: "can't sort by #{values}; #{use}"
+                 }
+               ],
+               inspect(sort)
+      end
+
+      assert {:error, changeset} =
+               Filters.projects(dated(%{"sort" => %{"a" => "b"}}))
+
+      assert Errors.parameters(changeset).errors == [
+               %{parameter: "sort", code: :type, detail: "is invalid"}
+             ]
+    end
+
+    test "reads search as sent, and none for an empty or blank one" do
+      for {search, expected} <- [
+            {"Clinic", "Clinic"},
+            {" 50%_off ", " 50%_off "},
+            {"", nil},
+            {"   ", nil}
+          ] do
+        assert {:ok, %{search: ^expected}} =
+                 Filters.projects(dated(%{"search" => search})),
+               inspect(search)
+      end
+
+      assert {:error, changeset} =
+               Filters.projects(dated(%{"search" => ["a"]}))
+
+      assert Errors.parameters(changeset).errors == [
+               %{parameter: "search", code: :type, detail: "is invalid"}
+             ]
+    end
+  end
+
+  describe "workflows/1" do
+    test "offers its own sort fields" do
+      assert {:ok, %{sort: [desc: :last_activity, asc: :name]}} =
+               Filters.workflows(
+                 dated(%{"sort" => "-last_work_order.last_activity,name"})
+               )
+
+      assert {:error, changeset} =
+               Filters.workflows(dated(%{"sort" => "stats.last_updated_at"}))
+
+      assert Errors.parameters(changeset).errors == [
+               %{
+                 parameter: "sort",
+                 code: :not_allowed,
+                 detail:
+                   ~s(can't sort by "stats.last_updated_at"; use name or last_work_order.last_activity, with a leading - for descending)
+               }
+             ]
+    end
+
+    test "at 2022-03-01, reads nothing" do
+      assert Filters.workflows(
+               dated(%{"sort" => "-nope", "search" => "x"}, ~D[2022-03-01])
+             ) ==
+               {:ok,
+                %{
+                  page: :all,
+                  include: [:edges, :jobs, :triggers],
+                  sort: [],
+                  search: nil,
+                  filters: %{}
+                }}
     end
   end
 

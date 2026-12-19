@@ -128,7 +128,7 @@ defmodule LightningWeb.API.Workflows.ListingTest do
              |> Enum.map(& &1["attributes"]["name"]) == Enum.sort(names)
     end
 
-    test "page links keep include, and drop enabled, search and sort, which it ignores",
+    test "page links keep include, search and sort, and drop enabled, which it ignores",
          %{conn: conn, project: project} do
       for name <- ~w(sync-c other sync-a),
           do: insert(:workflow, project: project, name: name)
@@ -145,7 +145,7 @@ defmodule LightningWeb.API.Workflows.ListingTest do
 
       link = fn page ->
         "#{LightningWeb.Endpoint.url()}/api/projects/#{project.id}/workflows?" <>
-          "include=triggers%2Cjobs&page=#{page}&page_size=1"
+          "include=triggers%2Cjobs&page=#{page}&page_size=1&search=sync&sort=-name"
       end
 
       assert Enum.map(response["data"], & &1["attributes"]["name"]) == ["sync-a"]
@@ -153,18 +153,23 @@ defmodule LightningWeb.API.Workflows.ListingTest do
       assert response["links"] == %{
                "self" => link.(2),
                "first" => link.(1),
-               "last" => link.(3),
-               "next" => link.(3),
+               "last" => link.(2),
+               "next" => nil,
                "prev" => link.(1)
              }
     end
 
-    test "costs the same number of queries for one workflow as for several, with every include",
+    test "costs the same number of queries for one workflow as for several, with every include, sorted by last activity and searched",
          %{conn: conn, project: project} do
       dataclip = insert(:dataclip, project: project)
 
       add_workflow = fn ->
-        workflow = insert(:simple_workflow, project: project)
+        workflow =
+          insert(:simple_workflow,
+            project: project,
+            name: "Sync #{System.unique_integer([:positive])}"
+          )
+
         insert(:trigger, workflow: workflow, enabled: false)
 
         insert(:workorder,
@@ -197,6 +202,8 @@ defmodule LightningWeb.API.Workflows.ListingTest do
           include:
             "triggers,jobs,edges,jobs.project_credential,jobs.keychain_credential," <>
               "stats,last_work_order",
+          sort: "-last_work_order.last_activity,name",
+          search: "sync",
           page_size: "100"
         )
       end

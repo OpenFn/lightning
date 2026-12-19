@@ -943,7 +943,8 @@ defmodule Lightning.Workflows do
 
     query =
       if search = Keyword.get(opts, :search) do
-        from w in query, where: ilike(w.name, ^"%#{search}%")
+        from w in query,
+          where: ilike(w.name, ^Lightning.Helpers.contains_pattern(search))
       else
         query
       end
@@ -983,12 +984,22 @@ defmodule Lightning.Workflows do
   end
 
   @doc """
-  A page of the project's workflows, deleted ones left out, by name A to Z.
+  A page of the project's workflows, deleted ones left out.
 
   `page` is what `Lightning.Repo.paginate/2` takes, or `:all` for one page
   holding every workflow.
 
-  Workflows with the same name go by id, so pages don't overlap.
+  `:search` keeps the workflows whose name contains it, whatever its case;
+  `%` and `_` match themselves.
+
+  `:sort` is a list of `{:asc | :desc, field}`, by `:name` or
+  `:last_activity` (the latest `last_activity` of the workflow's work orders,
+  the one `workflow_activity/2` gives as `:last_work_order`). A workflow with
+  no work order comes after every workflow that has one, in either direction.
+  Without `:sort` the order is by name, A to Z. Every order ends on the
+  workflow's id, so pages don't overlap. The latest activity is read for the
+  project's workflows only, one index lookup each on `work_orders
+  (workflow_id, last_activity)`.
 
   `:include` takes any of `:triggers`, `:jobs` and `:edges`, loaded across the
   page, each in the order they were created. With `:jobs`, it also takes
@@ -997,14 +1008,19 @@ defmodule Lightning.Workflows do
   keychain credential with its default credential and OAuth client. A
   credential's bodies are never loaded.
   """
-  @spec paginate_project_workflows(Ecto.UUID.t(), keyword() | :all, keyword()) ::
-          Scrivener.Page.t()
+  @spec paginate_project_workflows(Ecto.UUID.t(), keyword() | :all,
+          include: [atom()],
+          sort: [{:asc | :desc, :name | :last_activity}],
+          search: String.t() | nil
+        ) :: Scrivener.Page.t()
   def paginate_project_workflows(project_id, page, opts \\ []) do
     page =
       from(w in Workflow,
-        where: w.project_id == ^project_id and is_nil(w.deleted_at),
-        order_by: [asc: w.name, asc: w.id]
+        as: :workflow,
+        where: w.project_id == ^project_id and is_nil(w.deleted_at)
       )
+      |> name_contains(opts[:search])
+      |> sort_workflows(Keyword.get(opts, :sort, []))
       |> paginate(page)
 
     %{
@@ -1016,6 +1032,52 @@ defmodule Lightning.Workflows do
           )
     }
   end
+
+  defp name_contains(query, nil), do: query
+
+  defp name_contains(query, search),
+    do:
+      where(
+        query,
+        [workflow: w],
+        ilike(w.name, ^Lightning.Helpers.contains_pattern(search))
+      )
+
+  defp sort_workflows(query, sort) do
+    sort = if sort == [], do: [asc: :name], else: sort
+
+    query
+    |> join_last_activity(Enum.any?(sort, &match?({_, :last_activity}, &1)))
+    |> order_by(
+      ^(Enum.map(sort, &workflow_order/1) ++
+          [asc: dynamic([workflow: w], w.id)])
+    )
+  end
+
+  defp join_last_activity(query, false), do: query
+
+  defp join_last_activity(query, true) do
+    from(w in query,
+      left_lateral_join:
+        a in subquery(
+          from(wo in WorkOrder,
+            where: wo.workflow_id == parent_as(:workflow).id,
+            select: %{at: max(wo.last_activity)}
+          )
+        ),
+      on: true,
+      as: :last_activity
+    )
+  end
+
+  defp workflow_order({direction, :name}),
+    do: {direction, dynamic([workflow: w], w.name)}
+
+  defp workflow_order({:asc, :last_activity}),
+    do: {:asc_nulls_last, dynamic([last_activity: a], a.at)}
+
+  defp workflow_order({:desc, :last_activity}),
+    do: {:desc_nulls_last, dynamic([last_activity: a], a.at)}
 
   @doc """
   What `include` asks for about each of `workflows`' activity, kept beside them

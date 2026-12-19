@@ -311,17 +311,20 @@ defmodule LightningWeb.API.Projects.IncludingTest do
              }
     end
 
-    test "costs the same number of queries for one project as for several",
+    test "costs the same number of queries for one project as for several, sorted by last edit and searched",
          %{conn: conn, user: user} do
       list = fn ->
         conn
-        |> get(~p"/api/projects?include=workflows,members,stats")
+        |> get(
+          ~p"/api/projects?include=workflows,members,stats&sort=-stats.last_updated_at,name&search=clinic"
+        )
         |> assert_spec_response(200)
       end
 
       add_project = fn ->
         project =
           insert(:project,
+            name: "Clinic #{System.unique_integer([:positive])}",
             project_users: [%{user: user}, %{user: insert(:user)}]
           )
 
