@@ -1356,6 +1356,88 @@ defmodule Lightning.Runs.QueryTest do
                |> Repo.all()
                |> Enum.map(& &1.id)
     end
+
+    test "lost/0 excludes recoverable leased claims but includes exhausted and wiped ones" do
+      now = ~U[2026-12-17 10:00:00.000000Z]
+      Lightning.Stub.freeze_time(now)
+
+      %{triggers: [trigger]} = workflow = insert(:simple_workflow)
+      dataclip = insert(:dataclip)
+
+      wiped_dataclip =
+        insert(:dataclip,
+          body: nil,
+          wiped_at: DateTime.truncate(now, :second)
+        )
+
+      work_order =
+        insert(:workorder,
+          workflow: workflow,
+          trigger: trigger,
+          dataclip: dataclip
+        )
+
+      # Run timeout (1s + grace) has elapsed, but claim lease is still active.
+      insert(:run,
+        work_order: work_order,
+        starting_trigger: trigger,
+        dataclip: dataclip,
+        state: :claimed,
+        options: %Lightning.Runs.RunOptions{run_timeout_ms: 1_000},
+        claimed_at: DateTime.add(now, -20, :second),
+        claim_expires_at: DateTime.add(now, 10, :second),
+        requeue_count: 0
+      )
+
+      # Both run timeout and claim lease have elapsed, still eligible for requeue.
+      insert(:run,
+        work_order: work_order,
+        starting_trigger: trigger,
+        dataclip: dataclip,
+        state: :claimed,
+        options: %Lightning.Runs.RunOptions{run_timeout_ms: 1_000},
+        claimed_at: DateTime.add(now, -120, :second),
+        claim_expires_at: DateTime.add(now, -90, :second),
+        requeue_count: 0
+      )
+
+      # Exhausted requeue cap -> must be marked lost.
+      exhausted_run =
+        insert(:run,
+          work_order: work_order,
+          starting_trigger: trigger,
+          dataclip: dataclip,
+          state: :claimed,
+          options: %Lightning.Runs.RunOptions{run_timeout_ms: 1_000},
+          claimed_at: DateTime.add(now, -120, :second),
+          claim_expires_at: DateTime.add(now, -90, :second),
+          requeue_count: 3
+        )
+
+      # Input dataclip wiped -> cannot be requeued, must be marked lost.
+      wiped_run =
+        insert(:run,
+          work_order: work_order,
+          starting_trigger: trigger,
+          dataclip: wiped_dataclip,
+          state: :claimed,
+          options: %Lightning.Runs.RunOptions{run_timeout_ms: 1_000},
+          claimed_at: DateTime.add(now, -120, :second),
+          claim_expires_at: DateTime.add(now, -90, :second),
+          requeue_count: 0
+        )
+
+      lost_ids =
+        Query.lost()
+        |> Repo.all()
+        |> Enum.map(& &1.id)
+        |> MapSet.new()
+
+      assert MapSet.equal?(
+               lost_ids,
+               MapSet.new([exhausted_run.id, wiped_run.id])
+             )
+    end
   end
 
   defp insert_run(project_workflow_pair, state, workflow \\ nil, opts \\ []) do

@@ -35,8 +35,11 @@ defmodule Lightning.Runs.Query do
     # ==========================================================================
 
     final_states = Run.final_states()
+    max_requeues = Lightning.Runs.max_claim_requeues()
+    unwiped_dataclip = unwiped_dataclip_query()
 
     from(r in Run,
+      as: :run,
       where: is_nil(r.finished_at),
       where: r.state not in ^final_states,
       where:
@@ -55,6 +58,15 @@ defmodule Lightning.Runs.Query do
                r.claimed_at,
                ^fallback_oldest_claim
              )),
+      # Leave unjoined claims that are still eligible for requeue (either
+      # waiting for their claim lease to expire or waiting for the next requeue
+      # batch) so short-timeout runs and partial drains are retried instead of
+      # marked lost.
+      where:
+        not (r.state == :claimed and is_nil(r.started_at) and
+               not is_nil(r.claim_expires_at) and
+               r.requeue_count < ^max_requeues and
+               exists(unwiped_dataclip)),
       lock: "FOR UPDATE SKIP LOCKED"
     )
   end
@@ -86,12 +98,7 @@ defmodule Lightning.Runs.Query do
   def expired_claims(max_requeues, limit \\ 100) do
     now = Lightning.current_time()
 
-    unwiped_dataclip =
-      from(d in Dataclip,
-        where: d.id == parent_as(:run).dataclip_id,
-        where: is_nil(d.wiped_at),
-        select: 1
-      )
+    unwiped_dataclip = unwiped_dataclip_query()
 
     from(r in Run,
       as: :run,
@@ -103,6 +110,14 @@ defmodule Lightning.Runs.Query do
       order_by: [asc: r.claim_expires_at],
       limit: ^limit,
       lock: "FOR UPDATE SKIP LOCKED"
+    )
+  end
+
+  defp unwiped_dataclip_query do
+    from(d in Dataclip,
+      where: d.id == parent_as(:run).dataclip_id,
+      where: is_nil(d.wiped_at),
+      select: 1
     )
   end
 

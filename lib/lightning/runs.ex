@@ -433,6 +433,12 @@ defmodule Lightning.Runs do
   @max_claim_requeues 3
   @requeue_batch_size 100
 
+  @doc false
+  def max_claim_requeues, do: @max_claim_requeues
+
+  @doc false
+  def requeue_batch_size, do: @requeue_batch_size
+
   @doc """
   Checks that a worker token still belongs to the run's current claim and, if
   that claim is waiting for its first join, clears `claim_expires_at` so the
