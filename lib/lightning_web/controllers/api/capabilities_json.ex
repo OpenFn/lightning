@@ -1,6 +1,6 @@
 defmodule LightningWeb.API.CapabilitiesJSON do
   @moduledoc """
-  The `capabilities` resource: one per Lightning, so its id is fixed.
+  The `capabilities` resource, one per Lightning.
   """
   use LightningWeb, :verified_routes
 

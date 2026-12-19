@@ -1381,8 +1381,7 @@ defmodule Lightning.Accounts do
 
   @doc """
   Whether the instance is waiting for its first superuser: first setup is
-  allowed (`:allow_first_setup`) and nobody has done it yet. Until then every
-  page sends the browser to `/first_setup`, and nobody can sign in.
+  allowed (`:allow_first_setup`) and nobody has done it yet.
   """
   @spec first_setup_required?() :: boolean()
   def first_setup_required? do

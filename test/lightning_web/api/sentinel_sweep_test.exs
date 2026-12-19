@@ -108,7 +108,6 @@ defmodule LightningWeb.API.SentinelSweepTest do
   # itself. The sweep's requests don't come from Lightning's pages, so a
   # session cookie counts for nothing: signing in is refused, so another site
   # can't sign a browser in, and the rest answer as for no session at all.
-  # The capabilities read no credentials, so they answer whatever is sent.
   @session_api %{
     {:post, "/api/session"} => @forbidden,
     {:get, "/api/session"} => @session,
@@ -327,8 +326,7 @@ defmodule LightningWeb.API.SentinelSweepTest do
   defp expected(%{verb: :post, path: "/api/provision"}, :array),
     do: {403, :forbidden, []}
 
-  # A route that reads no token is 404 at an earlier version whatever the
-  # request sends; one that does checks the token first.
+  # A route that reads no token is 404 at an earlier version whatever is sent.
   defp expected(
          %{verb: verb, path: path, version: version, pipeline: pipeline} = route,
          attempt

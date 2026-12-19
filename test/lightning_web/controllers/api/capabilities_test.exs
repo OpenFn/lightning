@@ -1,14 +1,11 @@
 defmodule LightningWeb.API.CapabilitiesTest do
-  # Single sign-on providers live in one cache the whole node shares, so a
-  # test that sets one up can't run beside one that expects none.
-  use LightningWeb.ConnCase, async: false
+  use LightningWeb.ConnCase, async: true
 
   import LightningWeb.API.SessionHelpers
   import LightningWeb.API.SpecHelpers
   import Lightning.Factories
   import Lightning.ServiceAccountHelpers
 
-  alias Lightning.AuthProviders
   alias Lightning.Config.API, as: ConfigAPI
 
   @version to_string(Application.spec(:lightning, :vsn))
@@ -55,19 +52,6 @@ defmodule LightningWeb.API.CapabilitiesTest do
       end
     end
 
-    test "says single sign-on is on once a provider is set up", %{conn: conn} do
-      assert read(conn) == body(auth_methods: [single_sign_on: false])
-
-      handler = create_handler()
-      on_exit(fn -> AuthProviders.remove_handler(handler) end)
-
-      assert read(conn) == body(auth_methods: [single_sign_on: true])
-
-      AuthProviders.remove_handler(handler)
-
-      assert read(conn) == body(auth_methods: [single_sign_on: false])
-    end
-
     test "says a service account is on once one is set up, to its own token too",
          %{conn: conn} do
       {conn, _account} = with_service_account(conn, ["projects:write"])
@@ -95,16 +79,12 @@ defmodule LightningWeb.API.CapabilitiesTest do
 
   defp read(conn), do: conn |> get(~p"/api/capabilities") |> json_response(200)
 
-  # The test config: no service account, no provider, and billing, signup and
-  # first setup off. `changes` names keys to change under
-  # each group of attributes.
   defp body(changes \\ []) do
     attributes =
       Enum.reduce(
         changes,
         %{
           "server" => %{
-            "name" => "lightning",
             "version" => @version,
             "first_setup_required" => false
           },
@@ -112,8 +92,7 @@ defmodule LightningWeb.API.CapabilitiesTest do
             "cookie_session" => true,
             "personal_access_token" => true,
             "service_account" => false,
-            "mfa" => true,
-            "single_sign_on" => false
+            "mfa" => true
           },
           "features" => %{"billing" => false, "signup" => false}
         },
@@ -140,22 +119,5 @@ defmodule LightningWeb.API.CapabilitiesTest do
       ^flag -> value
       other -> ConfigAPI.check_flag?(other)
     end)
-  end
-
-  defp create_handler do
-    {:ok, handler} =
-      AuthProviders.Handler.new("capabilities-test",
-        wellknown: %AuthProviders.WellKnown{
-          authorization_endpoint: "http://idp.test/authorization_endpoint",
-          token_endpoint: "http://idp.test/token_endpoint",
-          userinfo_endpoint: "http://idp.test/userinfo_endpoint"
-        },
-        client_id: "id",
-        client_secret: "secret",
-        redirect_uri: "http://localhost/callback_url"
-      )
-
-    {:ok, handler} = AuthProviders.create_handler(handler)
-    handler
   end
 end

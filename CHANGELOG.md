@@ -43,12 +43,10 @@ and this project adheres to
 
 ### Added
 
-- `GET /api/capabilities` on the `2026-12-01` API tells a client what a
-  Lightning offers before anyone signs in: its version, whether first setup is
-  waiting, which ways of signing in it takes (service account and single sign-on
-  among them), and whether it bills and takes sign-ups. It takes no credentials
-  and answers everyone the same. Billing is the new `:billing_enabled` setting,
-  off unless the hosted build turns it on.
+- `GET /api/capabilities` on the `2026-12-01` API tells a client, before anyone
+  signs in, Lightning's version, whether first setup is waiting, how people may
+  sign in, and whether billing and sign-up are on. Billing is the new
+  `:billing_enabled` setting, off by default.
 
 - Change a project's settings on the `2026-12-01` API, with the permissions the
   settings page checks: `PATCH /api/projects/:id` for the name, description and

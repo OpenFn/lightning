@@ -16,7 +16,6 @@ defmodule LightningWeb.Plugs.FirstSetup do
       {true, _path} ->
         conn |> redirect(to: "/first_setup") |> halt()
 
-      # Allowed and done, so the page sends people on.
       {false, "/first_setup"} ->
         if Lightning.Config.check_flag?(:allow_first_setup) == true,
           do: conn |> redirect(to: "/projects") |> halt(),

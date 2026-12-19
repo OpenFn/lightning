@@ -3581,13 +3581,9 @@ paths:
       summary: Read what this Lightning offers before anyone signs in
       x-added-in: '2026-12-01'
       description: >
-        New in 2026-12-01. An earlier version answers 404 not_found. Which
-        server this is, how people and programs may sign in to it, and whether
-        it bills and takes sign-ups, read on every request. It takes no sign-in
-        and reads none, so a request with a token or a session gets the same
-        answer as one without, and nothing in it is about the caller. Every
-        capability is a boolean, so one added later is a new key, and a client
-        reads a key that is missing as off.
+        New in 2026-12-01. An earlier version answers 404 not_found. Takes no
+        sign-in and answers everyone the same. A key a client doesn't find is
+        off.
       parameters:
         - $ref: '#/components/parameters/ApiVersion'
       responses:
@@ -7154,8 +7150,6 @@ components:
 
     Capabilities:
       type: object
-      description: >
-        What this Lightning offers. There is one, so its id is always server.
       additionalProperties: false
       required: [type, id, attributes, links]
       properties:
@@ -7173,76 +7167,46 @@ components:
             server:
               type: object
               additionalProperties: false
-              required: [name, version, first_setup_required]
+              required: [version, first_setup_required]
               properties:
-                name:
-                  type: string
-                  enum: [lightning]
                 version:
                   type: string
                   description: Lightning's release, such as 2.16.0.
                 first_setup_required:
                   type: boolean
                   description: >
-                    Whether this Lightning is waiting for its first superuser:
-                    first setup is allowed and nobody has done it yet. Until
-                    then Lightning's pages send every browser to its first setup
-                    page, and nobody can sign in.
+                    Whether Lightning is waiting for its first superuser. Until
+                    then nobody can sign in.
             auth_methods:
               type: object
-              description:
-                How people and programs may sign in to this Lightning.
               additionalProperties: false
               required:
-                [
-                  cookie_session,
-                  personal_access_token,
-                  service_account,
-                  mfa,
-                  single_sign_on,
-                ]
+                [cookie_session, personal_access_token, service_account, mfa]
               properties:
                 cookie_session:
                   type: boolean
-                  description: >
-                    Whether Lightning's own app may sign in with an email and
-                    password and use the session cookie (the session scheme).
+                  description: The session scheme, for Lightning's own app.
                 personal_access_token:
                   type: boolean
-                  description: Whether a person may use a personal access token.
                 service_account:
                   type: boolean
-                  description: >
-                    Whether a service account is set up, so its token endpoint
-                    issues access tokens.
+                  description: Whether a service account is set up.
                 mfa:
                   type: boolean
-                  description: >
-                    Whether people may protect their accounts with an
-                    authenticator app, so a sign-in may ask for a code.
-                single_sign_on:
-                  type: boolean
-                  description: >
-                    Whether an external identity provider is set up, so the
-                    sign-in page offers signing in through it.
+                  description: Whether a sign-in may ask for an MFA code.
             features:
               type: object
-              description: What this Lightning offers beyond signing in.
               additionalProperties: false
               required: [billing, signup]
               properties:
                 billing:
                   type: boolean
-                  description: >
-                    Whether projects are billed on plans, which only the hosted
-                    build turns on.
+                  description: Whether billing is enabled
                 signup:
                   type: boolean
                   description: >
                     Whether people may create their own accounts on Lightning's
-                    sign-up page (ALLOW_SIGNUP). Off, only a superuser adds
-                    people. An account made over the API needs a registration
-                    extension too (see register).
+                    sign-up page.
         links:
           $ref: '#/components/schemas/SelfLink'
 

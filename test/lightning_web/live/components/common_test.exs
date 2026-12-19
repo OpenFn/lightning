@@ -66,7 +66,7 @@ defmodule LightningWeb.Components.CommonTest do
           commit: "abcdef7",
           image_tag: to_string(Application.spec(:lightning, :vsn)),
           branch: "main",
-          vsn: Application.spec(:lightning, :vsn)
+          vsn: to_string(Application.spec(:lightning, :vsn))
         }
       end)
 
@@ -90,7 +90,7 @@ defmodule LightningWeb.Components.CommonTest do
           commit: "abcdef7",
           image_tag: "edge",
           branch: "main",
-          vsn: Application.spec(:lightning, :vsn)
+          vsn: to_string(Application.spec(:lightning, :vsn))
         }
       end)
 
@@ -112,7 +112,7 @@ defmodule LightningWeb.Components.CommonTest do
           commit: "abcdef7",
           image_tag: nil,
           branch: "main",
-          vsn: Application.spec(:lightning, :vsn)
+          vsn: to_string(Application.spec(:lightning, :vsn))
         }
       end)
 

@@ -215,9 +215,6 @@ config :philter,
   allowed_hosts: []
 
 config :lightning, :is_resettable_demo, false
-
-# Whether projects are billed on plans: only the hosted build, which brings the
-# billing code, turns it on. GET /api/capabilities reports it.
 config :lightning, :billing_enabled, false
 
 config :lightning, :default_retention_period, nil
