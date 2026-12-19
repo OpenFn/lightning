@@ -95,6 +95,11 @@ and this project adheres to
 
 ### Fixed
 
+- Runs that are claimed right before a server restart or dropped claim reply are
+  now put back on the queue instead of waiting to be marked lost. A worker must
+  join the run channel before `CLAIM_TIMEOUT_SECONDS` (default: 30), and stale
+  tokens from an earlier claim are rejected.
+  [#5223](https://github.com/OpenFn/lightning/issues/5223)
 - Collaborator cursor labels in the job editor show names with quotes or
   backslashes as written, and each collaborator's cursor color now comes from
   their user ID, so it is the same on every screen.
