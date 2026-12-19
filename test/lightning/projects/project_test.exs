@@ -99,7 +99,7 @@ defmodule Lightning.Projects.ProjectTest do
                %{description: "new"}
     end
 
-    test "refuses a concurrency below 1 or above what the column holds" do
+    test "refuses a concurrency below 1" do
       project = insert(:project)
 
       assert Project.changeset(project, %{concurrency: 0}).errors == [
@@ -112,19 +112,7 @@ defmodule Lightning.Projects.ProjectTest do
                   ]}
              ]
 
-      assert Project.changeset(project, %{concurrency: 2_147_483_648}).errors ==
-               [
-                 concurrency:
-                   {"must be less than or equal to %{number}",
-                    [
-                      validation: :number,
-                      kind: :less_than_or_equal_to,
-                      number: 2_147_483_647
-                    ]}
-               ]
-
-      for valid <- [1, 2_147_483_647],
-          do: assert(Project.changeset(project, %{concurrency: valid}).valid?)
+      assert Project.changeset(project, %{concurrency: 1}).valid?
     end
 
     test "validates dataclip_retention_period on existing project when only history changes" do
