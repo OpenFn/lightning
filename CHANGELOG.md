@@ -147,6 +147,7 @@ and this project adheres to
   where the whole list has none; never a 403 or 404. An id that isn't a UUID, or
   any other key under `filter`, is a 400 `invalid_parameter`. Each membership's
   `abilities` add `can_create_workflows` and `can_delete_workflows`.
+  [#5324](https://github.com/OpenFn/lightning/pull/5324)
 - `PATCH /api/me/profile`, from `2026-12-01`, changes the signed-in person's
   first name, last name and contact preference (`critical` or `any`), with the
   profile page's rules, and answers the account as `GET /api/me` does. Only the
