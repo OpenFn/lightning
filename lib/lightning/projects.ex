@@ -22,6 +22,7 @@ defmodule Lightning.Projects do
   alias Lightning.Projects
   alias Lightning.Projects.Audit
   alias Lightning.Projects.Events
+  alias Lightning.Projects.ListParams
   alias Lightning.Projects.Project
   alias Lightning.Projects.ProjectCredential
   alias Lightning.Projects.ProjectOauthClient
@@ -1203,22 +1204,19 @@ defmodule Lightning.Projects do
 
   @doc """
   A page of the live, top-level projects the caller may list
-  (`visible_project_ids/1`), and what `:include` asks for that is kept beside
-  the page rather than on its projects.
+  (`visible_project_ids/1`), as `params` asks for it (`ListParams`), and what
+  `include` asks for that is kept beside the page rather than on its projects.
 
-  `:search` keeps the projects whose name contains it, whatever its case;
-  `%` and `_` match themselves.
+  `params.search` keeps the projects whose name contains it, whatever its
+  case; `%` and `_` match themselves. `params.sort_by` is `:name` or
+  `:last_updated_at`, the latest `updated_at` of the project's workflows that
+  aren't deleted, as `:stats` gives it. A project with no such workflow comes
+  after every project that has one, in either direction, and every order ends
+  on the project's id, so a page boundary falls in the same place on every
+  request. The latest edit is read
+  from the workflows of the listed projects only, one index lookup each.
 
-  `:sort` is a list of `{:asc | :desc, field}`, by `:name` or
-  `:last_updated_at` (the latest `updated_at` of the project's workflows that
-  aren't deleted, as `:stats` gives it). A project with no such workflow has
-  no `last_updated_at` and comes after every project that has one, in either
-  direction. Without `:sort` the order is by name. Every order ends on the
-  project's id, so a page boundary falls in the same place on every request.
-  The latest edit is read from the workflows of the listed projects only,
-  one index lookup each.
-
-  `:include` names what to load for the projects of the page the caller may
+  `include` names what to load for the projects of the page the caller may
   open, by the rule `:access_project` decides (today, a project whose MFA
   requirement they haven't met is listed without any of it):
 
@@ -1234,23 +1232,25 @@ defmodule Lightning.Projects do
   Any include costs one query for the access rule, run once whatever is
   asked for, and each name one query more, whatever the page size.
   """
-  @spec paginate_projects_for(Scope.t(), keyword(),
-          include: [:workflows | :members | :stats],
-          sort: [{:asc | :desc, :name | :last_updated_at}],
-          search: String.t() | nil
-        ) ::
+  @spec paginate_projects_for(Scope.t(), ListParams.t(), [
+          :workflows | :members | :stats
+        ]) ::
           {Scrivener.Page.t(),
            %{optional(:stats) => %{Ecto.UUID.t() => project_stats()}}}
-  def paginate_projects_for(%Scope{} = scope, page, opts \\ []) do
+  def paginate_projects_for(
+        %Scope{} = scope,
+        %ListParams{} = params,
+        include \\ []
+      ) do
     page =
       scope
       |> visible_project_ids()
       |> live_top_level()
-      |> name_contains(opts[:search])
-      |> sort_projects(Keyword.get(opts, :sort, []))
-      |> Repo.paginate(page)
+      |> name_contains(params.search)
+      |> sort_projects(params)
+      |> Repo.paginate(page: params.page, page_size: params.page_size)
 
-    case Keyword.get(opts, :include, []) do
+    case include do
       [] ->
         {page, %{}}
 
@@ -1272,20 +1272,10 @@ defmodule Lightning.Projects do
         ilike(p.name, ^Helpers.contains_pattern(search))
       )
 
-  defp sort_projects(query, sort) do
-    sort = if sort == [], do: [asc: :name], else: sort
+  defp sort_projects(query, %ListParams{sort_by: :name} = params),
+    do: order_projects(query, dynamic([project: p], p.name), params)
 
-    query
-    |> exclude(:order_by)
-    |> join_last_edit(Enum.any?(sort, &match?({_, :last_updated_at}, &1)))
-    |> order_by(
-      ^(Enum.map(sort, &project_order/1) ++ [asc: dynamic([project: p], p.id)])
-    )
-  end
-
-  defp join_last_edit(query, false), do: query
-
-  defp join_last_edit(query, true) do
+  defp sort_projects(query, %ListParams{sort_by: :last_updated_at} = params) do
     from(p in query,
       left_lateral_join:
         e in subquery(
@@ -1298,16 +1288,19 @@ defmodule Lightning.Projects do
       on: true,
       as: :last_edit
     )
+    |> order_projects(dynamic([last_edit: e], e.at), params)
   end
 
-  defp project_order({direction, :name}),
-    do: {direction, dynamic([project: p], p.name)}
+  # A project with no value comes last in either direction; the id settles
+  # ties, so pages don't overlap.
+  defp order_projects(query, by, %ListParams{sort_direction: direction}) do
+    query
+    |> exclude(:order_by)
+    |> order_by(^[{nulls_last(direction), by}, asc: dynamic([project: p], p.id)])
+  end
 
-  defp project_order({:asc, :last_updated_at}),
-    do: {:asc_nulls_last, dynamic([last_edit: e], e.at)}
-
-  defp project_order({:desc, :last_updated_at}),
-    do: {:desc_nulls_last, dynamic([last_edit: e], e.at)}
+  defp nulls_last(:asc), do: :asc_nulls_last
+  defp nulls_last(:desc), do: :desc_nulls_last
 
   @typedoc "A project's figures for its card. See `paginate_projects_for/3`."
   @type project_stats :: %{

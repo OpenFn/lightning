@@ -13,7 +13,9 @@ defmodule LightningWeb.API.Filters do
   alias Lightning.Config
   alias Lightning.Invocation.LogLine
   alias Lightning.Invocation.Query
+  alias Lightning.Projects
   alias Lightning.Scope
+  alias Lightning.Workflows
   alias LightningWeb.API.Version
 
   defmodule Cursor do
@@ -75,16 +77,13 @@ defmodule LightningWeb.API.Filters do
   ]
 
   @typedoc """
-  A list route's request, read by `projects/1` or `workflows/1`: what to hand
-  the context (`page`, `include`, `sort` as `{direction, field}` pairs, and
-  `search`, `nil` for none), and the `filters` its page links carry, as the
-  client sent them.
+  A list route's request, read by `projects/1` or `workflows/1`: the list's
+  `ListParams` for its context (search, sort and page), the records to
+  `include`, and the `filters` its page links carry, as the client sent them.
   """
   @type list_request :: %{
-          page: keyword() | :all,
+          params: Projects.ListParams.t() | Workflows.ListParams.t(),
           include: [atom()],
-          sort: [{:asc | :desc, atom()}],
-          search: String.t() | nil,
           filters: map()
         }
 
@@ -168,10 +167,11 @@ defmodule LightningWeb.API.Filters do
 
   From `2026-12-01` it reads `page` and `page_size` as `page/1` does;
   `include`, a comma-separated list of `workflows`, `members` and `stats`;
-  `sort`, a comma-separated list of `name` and `stats.last_updated_at`, each
-  descending with a leading `-`; and `search`, text to find anywhere in a
-  project's name, whatever its case. Anything else in `include` or `sort` is
-  a changeset error, as JSON:API has it.
+  `sort`, one field, `name` or `stats.last_updated_at`, descending with a
+  leading `-`; and `search`, text to find anywhere in a project's name,
+  whatever its case. Anything else in `include` or `sort`, a second sort field
+  included, is a changeset error, as JSON:API has it. The search, sort and
+  page go into a `Lightning.Projects.ListParams`.
 
   `2022-03-01` reads the page and `include`, dropping names it doesn't know,
   since `v2.20.1` ignored `include` and a client written for it may send
@@ -184,10 +184,15 @@ defmodule LightningWeb.API.Filters do
 
     cond do
       Version.since?(conn, ~V[2026-12-01]) ->
-        list(params, allowed, @project_sorts)
+        list(params, allowed, @project_sorts, &Projects.ListParams.new/1)
 
       Version.since?(conn, ~V[2022-03-01]) ->
-        list(known_include(params, allowed), allowed, [])
+        list(
+          known_include(params, allowed),
+          allowed,
+          [],
+          &Projects.ListParams.new/1
+        )
     end
   end
 
@@ -214,10 +219,11 @@ defmodule LightningWeb.API.Filters do
   `jobs.project_credential`, `jobs.keychain_credential`, `stats` and
   `last_work_order`; anything else in `include` is a changeset error. A
   `jobs.` path includes `jobs` too, as JSON:API has it, so each included
-  credential is named by a job. It reads `sort`, a comma-separated list of
-  `name` and `last_work_order.last_activity`, each descending with a leading
-  `-`, and `search`, as `projects/1` does. `2022-03-01` reads nothing: every
-  workflow, with its jobs, triggers and edges. Each version is a branch of the
+  credential is named by a job. It reads `sort`, one field, `name` or
+  `last_work_order.last_activity`, descending with a leading `-`, and
+  `search`, as `projects/1` does, into a `Lightning.Workflows.ListParams`.
+  `2022-03-01` reads nothing: every workflow on one page (`page_size: nil`),
+  with its jobs, triggers and edges. Each version is a branch of the
   `cond`, newest first; a version that reads the list differently adds one
   above.
   """
@@ -226,57 +232,51 @@ defmodule LightningWeb.API.Filters do
   def workflows(%Plug.Conn{params: params} = conn) do
     cond do
       Version.since?(conn, ~V[2026-12-01]) ->
-        with {:ok, request} <- list(params, @workflow_includes, @workflow_sorts),
+        with {:ok, request} <-
+               list(
+                 params,
+                 @workflow_includes,
+                 @workflow_sorts,
+                 &Workflows.ListParams.new/1
+               ),
              do: {:ok, Map.update!(request, :include, &with_jobs/1)}
 
       Version.since?(conn, ~V[2022-03-01]) ->
-        {:ok,
-         %{
-           page: :all,
-           include: [:edges, :jobs, :triggers],
-           sort: [],
-           search: nil,
-           filters: %{}
-         }}
+        {:ok, all} = Workflows.ListParams.new(%{page_size: nil})
+        {:ok, %{params: all, include: [:edges, :jobs, :triggers], filters: %{}}}
     end
   end
 
-  # A list's request: the page, `include` checked against `includes`, `sort`
-  # against `sorts` (the names a client sends, each with the field it sorts
-  # the context by) and `search`. A route with no `sorts` reads neither `sort`
-  # nor `search`.
-  defp list(params, includes, sorts) do
-    params = params |> split_list("include") |> split_sort()
-
-    # `sort` keeps empty values, which the other casts drop, so `sort=` and
-    # `sort=name,` are refused rather than read as no order.
+  # A list's request: `include` checked against `includes`, `sort` against
+  # `sorts` (the names a client sends, each with the field it sorts the
+  # context by), and `search` and the page, built into the list's ListParams
+  # by `new`. A route with no `sorts` reads neither `sort` nor `search`.
+  defp list(params, includes, sorts, new) do
+    # `sort` keeps an empty value, which the other casts drop, so `sort=` is
+    # refused rather than read as no order.
     {fields, sort_fields} =
       if sorts == [],
         do: {[:include], []},
         else: {[:include, :search], [:sort]}
 
     with {:ok, filters} <-
-           {%{},
-            %{
-              include: {:array, :string},
-              sort: {:array, :string},
-              search: :string
-            }}
-           |> Changeset.cast(params, fields)
+           {%{}, %{include: {:array, :string}, sort: :string, search: :string}}
+           |> Changeset.cast(split_list(params, "include"), fields)
            |> Changeset.cast(params, sort_fields, empty_values: [])
            |> validate_include(includes)
            |> validate_sort(sorts)
-           |> Changeset.apply_action(:validate) do
+           |> Changeset.apply_action(:validate),
+         # Every value is checked above, so a ListParams error can't happen.
+         {:ok, list_params} <-
+           filters
+           |> Map.take([:search])
+           |> Map.merge(sort_terms(sorts)[filters[:sort]] || %{})
+           |> Map.merge(Map.new(page(params)))
+           |> new.() do
       {:ok,
        %{
-         page: page(params),
+         params: list_params,
          include: Map.get(filters, :include, []),
-         sort:
-           Enum.map(
-             Map.get(filters, :sort, []),
-             &Map.fetch!(sort_terms(sorts), &1)
-           ),
-         search: Map.get(filters, :search),
          filters: filters
        }}
     end
@@ -328,43 +328,45 @@ defmodule LightningWeb.API.Filters do
     end
   end
 
-  # Every value is kept, empty ones included.
-  defp split_sort(%{"sort" => sort} = params) when is_binary(sort),
-    do: Map.put(params, "sort", String.split(sort, ","))
-
-  defp split_sort(params), do: params
-
-  # Unknown fields are cut short, at most five, as include's are, and quoted,
-  # so an empty one shows.
+  # One field, so allowing several later is an addition. The value is the
+  # caller's own text, so it is cut short and quoted, so an empty one shows.
   defp validate_sort(changeset, sorts) do
-    terms = sort_terms(sorts)
+    allowed = Enum.map_join(sorts, " or ", &Atom.to_string(elem(&1, 0)))
+    sort = Changeset.get_change(changeset, :sort)
 
-    case Changeset.get_change(changeset, :sort, [])
-         |> Enum.reject(&is_map_key(terms, &1)) do
-      [] ->
+    cond do
+      is_nil(sort) or is_map_key(sort_terms(sorts), sort) ->
         changeset
 
-      unknown ->
+      String.contains?(sort, ",") ->
         Changeset.add_error(
           changeset,
           :sort,
-          "can't sort by %{values}; use %{allowed}, with a leading - for descending",
+          "can sort by one field only; use %{allowed}, with a leading - for descending",
           code: :not_allowed,
-          values:
-            unknown
-            |> Enum.take(5)
-            |> Enum.map_join(", ", &inspect(String.slice(&1, 0, 40))),
-          allowed: Enum.map_join(sorts, " or ", &Atom.to_string(elem(&1, 0)))
+          allowed: allowed
+        )
+
+      true ->
+        Changeset.add_error(
+          changeset,
+          :sort,
+          "can't sort by %{value}; use %{allowed}, with a leading - for descending",
+          code: :not_allowed,
+          value: inspect(String.slice(sort, 0, 40)),
+          allowed: allowed
         )
     end
   end
 
-  # Each sort field and its descending form, with the pair the context takes.
+  # Each sort field and its descending form, with what the ListParams takes.
   defp sort_terms(sorts) do
     for {name, field} <- sorts,
         {prefix, direction} <- [{"", :asc}, {"-", :desc}],
         into: %{},
-        do: {prefix <> Atom.to_string(name), {direction, field}}
+        do:
+          {prefix <> Atom.to_string(name),
+           %{sort_by: field, sort_direction: direction}}
   end
 
   @doc """

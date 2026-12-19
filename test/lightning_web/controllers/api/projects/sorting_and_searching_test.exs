@@ -71,8 +71,7 @@ defmodule LightningWeb.API.Projects.SortingAndSearchingTest do
             {"name", [a1, a2, b, d, g]},
             {"-name", [g, d, b, a1, a2]},
             {"stats.last_updated_at", [a1, a2, b | never_edited]},
-            {"-stats.last_updated_at", [b, a1, a2 | never_edited]},
-            {"-stats.last_updated_at,-name", [b, a1, a2, g, d]}
+            {"-stats.last_updated_at", [b, a1, a2 | never_edited]}
           ] do
         query = if sort, do: [sort: sort], else: []
 
@@ -243,14 +242,15 @@ defmodule LightningWeb.API.Projects.SortingAndSearchingTest do
   end
 
   describe "refusals" do
-    test "a sort field it doesn't offer, an empty sort and a malformed - are each 400 at sort",
+    test "a sort field it doesn't offer, an empty sort, a malformed - and two fields are each 400 at sort",
          %{conn: conn} do
       use = "use name or stats.last_updated_at, with a leading - for descending"
 
-      for {sort, values} <- [
-            {"updated_at", ~s("updated_at")},
-            {"", ~s("")},
-            {"--name", ~s("--name")}
+      for {sort, detail} <- [
+            {"updated_at", ~s(can't sort by "updated_at"; #{use})},
+            {"", ~s(can't sort by ""; #{use})},
+            {"--name", ~s(can't sort by "--name"; #{use})},
+            {"name,-stats.last_updated_at", "can sort by one field only; #{use}"}
           ] do
         conn = get(conn, ~p"/api/projects?#{[sort: sort]}")
 
@@ -258,7 +258,7 @@ defmodule LightningWeb.API.Projects.SortingAndSearchingTest do
           %{
             "parameter" => "sort",
             "code" => "not_allowed",
-            "detail" => "can't sort by #{values}; #{use}"
+            "detail" => detail
           }
         ])
 

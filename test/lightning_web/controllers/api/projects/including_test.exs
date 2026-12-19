@@ -316,7 +316,7 @@ defmodule LightningWeb.API.Projects.IncludingTest do
       list = fn ->
         conn
         |> get(
-          ~p"/api/projects?include=workflows,members,stats&sort=-stats.last_updated_at,name&search=clinic"
+          ~p"/api/projects?include=workflows,members,stats&sort=-stats.last_updated_at&search=clinic"
         )
         |> assert_spec_response(200)
       end

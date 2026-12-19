@@ -202,7 +202,7 @@ defmodule LightningWeb.API.Workflows.ListingTest do
           include:
             "triggers,jobs,edges,jobs.project_credential,jobs.keychain_credential," <>
               "stats,last_work_order",
-          sort: "-last_work_order.last_activity,name",
+          sort: "-last_work_order.last_activity",
           search: "sync",
           page_size: "100"
         )

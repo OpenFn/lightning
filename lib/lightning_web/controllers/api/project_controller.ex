@@ -87,8 +87,8 @@ defmodule LightningWeb.API.ProjectController do
   From `2026-12-01` an unknown value is 400 `invalid_parameter` with
   an `invalid_include` entry; `2022-03-01` ignores it.
 
-  From `2026-12-01`, `sort` orders the list by `name` or
-  `stats.last_updated_at`, `-` before one for descending, and `search` keeps
+  From `2026-12-01`, `sort` orders the list by one field, `name` or
+  `stats.last_updated_at`, `-` before it for descending, and `search` keeps
   the projects whose name contains it (`Filters.projects/1`). `2022-03-01`
   ignores both.
 
@@ -106,15 +106,15 @@ defmodule LightningWeb.API.ProjectController do
   """
   @spec index(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def index(conn, _params) do
-    with {:ok, %{page: page, include: include, filters: filters} = request} <-
+    with {:ok, %{params: list_params, include: include, filters: filters}} <-
            conn
            |> Filters.projects()
            |> Errors.refuse_parameters() do
       {page, computed} =
-        Projects.paginate_projects_for(conn.assigns.scope, page,
-          include: include,
-          sort: request.sort,
-          search: request.search
+        Projects.paginate_projects_for(
+          conn.assigns.scope,
+          list_params,
+          include
         )
 
       render(conn, "index.json",

@@ -129,7 +129,7 @@ defmodule LightningWeb.API.WorkflowsController do
   `forbidden`. `LightningWeb.API.Filters.workflows/1` reads the request as its
   version does: `2022-03-01` lists every workflow by name, with its jobs,
   triggers and edges; `2026-12-01` lists a page (`page`, `page_size`) in the
-  order `sort` names, by name without it, of the workflows whose name contains
+  order `sort` names (one field), by name without it, of the workflows whose name contains
   `search`, and includes only what `include` names (see `Filters.workflows/1`).
 
   Without `project_id`, in `2022-03-01`'s shape at every version, lists the workflows of every project the
@@ -152,16 +152,12 @@ defmodule LightningWeb.API.WorkflowsController do
              Request.param(conn, "project_id"),
              @access_project
            ),
-         {:ok, %{page: page, include: include, filters: filters} = request} <-
+         {:ok, %{params: list_params, include: include, filters: filters}} <-
            conn
            |> Filters.workflows()
            |> Errors.refuse_parameters() do
       page =
-        Workflows.paginate_project_workflows(project.id, page,
-          include: include,
-          sort: request.sort,
-          search: request.search
-        )
+        Workflows.paginate_project_workflows(project.id, list_params, include)
 
       render(conn, "index.json",
         page: page,

@@ -5294,7 +5294,10 @@ defmodule Lightning.ProjectsTest do
       )
 
       {page, computed} =
-        Projects.paginate_projects_for(Scope.new(user), page: 2, page_size: 1)
+        Projects.paginate_projects_for(
+          Scope.new(user),
+          %Projects.ListParams{page: 2, page_size: 1}
+        )
 
       assert computed == %{}
 

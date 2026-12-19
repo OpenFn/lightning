@@ -69,8 +69,7 @@ defmodule LightningWeb.API.Workflows.SortingAndSearchingTest do
             {"name", [a, b, d, e, g]},
             {"-name", [g, e, d, b, a]},
             {"last_work_order.last_activity", tied ++ [a | never_ran]},
-            {"-last_work_order.last_activity", [a | tied] ++ never_ran},
-            {"-last_work_order.last_activity,-name", [a, g, b, e, d]}
+            {"-last_work_order.last_activity", [a | tied] ++ never_ran}
           ] do
         query = if sort, do: [sort: sort], else: []
 
@@ -252,15 +251,17 @@ defmodule LightningWeb.API.Workflows.SortingAndSearchingTest do
   end
 
   describe "refusals" do
-    test "a sort field it doesn't offer, an empty sort and a malformed - are each 400 at sort",
+    test "a sort field it doesn't offer, an empty sort, a malformed - and two fields are each 400 at sort",
          %{conn: conn, project: project} do
       use =
         "use name or last_work_order.last_activity, with a leading - for descending"
 
-      for {sort, values} <- [
-            {"updated_at", ~s("updated_at")},
-            {"", ~s("")},
-            {"-", ~s("-")}
+      for {sort, detail} <- [
+            {"updated_at", ~s(can't sort by "updated_at"; #{use})},
+            {"", ~s(can't sort by ""; #{use})},
+            {"-", ~s(can't sort by "-"; #{use})},
+            {"-last_work_order.last_activity,name",
+             "can sort by one field only; #{use}"}
           ] do
         conn = get(conn, ~p"/api/projects/#{project}/workflows?#{[sort: sort]}")
 
@@ -268,7 +269,7 @@ defmodule LightningWeb.API.Workflows.SortingAndSearchingTest do
           %{
             "parameter" => "sort",
             "code" => "not_allowed",
-            "detail" => "can't sort by #{values}; #{use}"
+            "detail" => detail
           }
         ])
 

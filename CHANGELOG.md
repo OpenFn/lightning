@@ -108,14 +108,13 @@ and this project adheres to
   whose MFA requirement the caller hasn't met come without it.
 - `GET /api/projects` and `GET /api/projects/:project_id/workflows` at
   `2026-12-01` take `sort` and `search`, so a list sorts and searches as a
-  whole, not page by page. `sort` is a comma-separated list of fields, `-` in
-  front for descending: projects by `name` or `stats.last_updated_at` (the last
-  change to their workflows), workflows by `name` or
-  `last_work_order.last_activity`. A record with no such time comes last either
-  way, and ties go by id. `search` finds a name containing the text, whatever
-  its case. Page links keep both. Without them the order is by name, as before;
-  `2022-03-01` ignores both.
-  [#5322](https://github.com/OpenFn/lightning/pull/5322)
+  whole, not page by page. `sort` is one field, `-` in front for descending:
+  projects by `name` or `stats.last_updated_at` (the last change to their
+  workflows), workflows by `name` or `last_work_order.last_activity`; a second
+  field is refused. A record with no such time comes last either way, and ties
+  go by id. `search` finds a name containing the text, whatever its case. Page
+  links keep both. Without them the order is by name, as before; `2022-03-01`
+  ignores both. [#5322](https://github.com/OpenFn/lightning/pull/5322)
 - `GET /api/me`, from `2026-12-01`, reads the signed-in person's account, and
   `GET /api/me/memberships` pages through their project memberships, each with
   `abilities` the project policy gives them there: `can_edit_project`,
