@@ -1,7 +1,6 @@
 defmodule LightningWeb.API.Projects.IncludingTest do
   use LightningWeb.ConnCase, async: true
 
-  import LightningWeb.API.SpecHelpers
   import Lightning.Factories
   import Lightning.QueryCountHelpers
   import LightningWeb.API.ProblemHelpers
@@ -290,6 +289,53 @@ defmodule LightningWeb.API.Projects.IncludingTest do
       assert response["included"] == []
     end
 
+    test "includes each workflow whole, as the paged workflow list gives it, with only its project",
+         %{conn: conn, user: user} do
+      project = insert(:project, project_users: [%{user: user, role: :owner}])
+
+      workflow =
+        insert(:simple_workflow,
+          project: project,
+          name: "Nightly payments",
+          concurrency: 2,
+          state: :live,
+          positions: %{"node" => %{"x" => 1, "y" => 2}}
+        )
+
+      response =
+        conn
+        |> get(~p"/api/projects?include=workflows")
+        |> assert_spec_response(200)
+
+      assert response["included"] == [
+               %{
+                 "type" => "workflows",
+                 "id" => workflow.id,
+                 "attributes" => %{
+                   "name" => "Nightly payments",
+                   "lock_version" => workflow.lock_version,
+                   "concurrency" => 2,
+                   "enable_job_logs" => workflow.enable_job_logs,
+                   "positions" => %{"node" => %{"x" => 1, "y" => 2}},
+                   "state" => "live",
+                   "inserted_at" => DateTime.to_iso8601(workflow.inserted_at),
+                   "updated_at" => DateTime.to_iso8601(workflow.updated_at)
+                 },
+                 "relationships" => %{
+                   "project" => %{
+                     "data" => %{"type" => "projects", "id" => project.id}
+                   }
+                 }
+               }
+             ]
+
+      assert response["included"] ==
+               conn
+               |> get(~p"/api/projects/#{project}/workflows")
+               |> assert_spec_response(200)
+               |> Map.fetch!("data")
+    end
+
     test "page links keep include", %{conn: conn, user: user} do
       for name <- ["a", "b"],
           do: insert(:project, name: name, project_users: [%{user: user}])
@@ -311,17 +357,20 @@ defmodule LightningWeb.API.Projects.IncludingTest do
              }
     end
 
-    test "costs the same number of queries for one project as for several",
+    test "costs the same number of queries for one project as for several, sorted by last edit and searched",
          %{conn: conn, user: user} do
       list = fn ->
         conn
-        |> get(~p"/api/projects?include=workflows,members,stats")
+        |> get(
+          ~p"/api/projects?include=workflows,members,stats&sort=-stats.last_updated_at&search=clinic"
+        )
         |> assert_spec_response(200)
       end
 
       add_project = fn ->
         project =
           insert(:project,
+            name: "Clinic #{System.unique_integer([:positive])}",
             project_users: [%{user: user}, %{user: insert(:user)}]
           )
 

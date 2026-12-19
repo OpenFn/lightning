@@ -90,13 +90,36 @@ paths:
         - session: []
       summary: List the caller's projects
       description: >
-        A page of the live, top-level projects the caller belongs to, by name,
-        and to support staff every live, top-level project that allows support
-        access too. include adds each project's workflows, memberships or stats
-        as JSON:API relationships with the records in included.
+        A page of the live, top-level projects the caller belongs to, and to
+        support staff every live, top-level project that allows support access
+        too, in the order sort names, by name without it. search keeps the
+        projects whose name contains it. include adds each project's workflows,
+        memberships or stats as JSON:API relationships with the records in
+        included. Page links carry include, sort and search as sent.
       parameters:
         - $ref: '#/components/parameters/ApiVersion'
         - $ref: '#/components/parameters/ProjectsInclude'
+        - name: sort
+          in: query
+          description: >
+            The order, one field, ascending, or descending with a leading -.
+            name is the project's name. stats.last_updated_at is the latest
+            update of the project's workflows, the last_updated_at its
+            project-stats record carries; a project with no workflows has none
+            and comes after every project that has one, ascending or descending.
+            Every order ends on the project's id, so each page boundary falls in
+            the same place on every request. Any other value, an empty one or
+            more than one field, is 400 invalid_parameter with a not_allowed
+            entry at parameter sort.
+          schema:
+            type: string
+            enum:
+              - name
+              - -name
+              - stats.last_updated_at
+              - -stats.last_updated_at
+          example: -stats.last_updated_at
+        - $ref: '#/components/parameters/NameSearch'
         - $ref: '#/components/parameters/Page'
         - $ref: '#/components/parameters/PageSize'
       responses:
@@ -109,8 +132,10 @@ paths:
         '400':
           description: >
             invalid_parameter for an include other than workflows, members and
-            stats, with one invalid_include entry at parameter include;
-            invalid_request for a malformed Authorization header.
+            stats, with one invalid_include entry at parameter include, or for a
+            sort the route doesn't offer, with one not_allowed entry at
+            parameter sort; invalid_request for a malformed Authorization
+            header.
           headers:
             WWW-Authenticate:
               description: Sent with invalid_request only.
@@ -377,14 +402,15 @@ paths:
         - session: []
       summary: List a project's workflows
       description: >
-        A page of the project's workflows, deleted ones left out, by name A to
-        Z, to any member of the project and the service account. Each workflow,
-        trigger, job and edge carries all its fields; an id naming another
-        record is a relationship. There is no filter, search or sort: an
-        enabled, search or sort parameter is ignored, as any parameter the route
-        doesn't read is. With include, each workflow can also carry its work
-        order counts over the last 30 days (stats) and its latest work order
-        (last_work_order).
+        A page of the project's workflows, deleted ones left out, to any member
+        of the project and the service account, in the order sort names, by name
+        A to Z without it. search keeps the workflows whose name contains it.
+        Each workflow, trigger, job and edge carries all its fields; an id
+        naming another record is a relationship. There is no filter on enabled:
+        an enabled parameter is ignored, as any parameter the route doesn't read
+        is. With include, each workflow can also carry its work order counts
+        over the last 30 days (stats) and its latest work order
+        (last_work_order). Page links carry include, sort and search as sent.
       parameters:
         - $ref: '#/components/parameters/ApiVersion'
         - $ref: '#/components/parameters/ProjectIdInPath'
@@ -413,6 +439,27 @@ paths:
                 - stats
                 - last_work_order
           example: [triggers, stats, last_work_order]
+        - name: sort
+          in: query
+          description: >
+            The order, one field, ascending, or descending with a leading -.
+            name is the workflow's name. last_work_order.last_activity is the
+            last_activity of the workflow's latest work order, the one
+            include=last_work_order gives; a workflow that has never run has
+            none and comes after every workflow that has, ascending or
+            descending. Every order ends on the workflow's id, so each page
+            boundary falls in the same place on every request. Any other value,
+            an empty one or more than one field, is 400 invalid_parameter with a
+            not_allowed entry at parameter sort.
+          schema:
+            type: string
+            enum:
+              - name
+              - -name
+              - last_work_order.last_activity
+              - -last_work_order.last_activity
+          example: -last_work_order.last_activity
+        - $ref: '#/components/parameters/NameSearch'
         - $ref: '#/components/parameters/Page'
         - $ref: '#/components/parameters/PageSize'
       responses:
@@ -427,7 +474,8 @@ paths:
             invalid_parameter, with an entry at path project_id, when the id
             isn't a UUID and the caller may learn which projects exist;
             invalid_parameter with an invalid_include entry at parameter include
-            for an include the route doesn't offer; invalid_request for a
+            for an include the route doesn't offer, or with a not_allowed entry
+            at parameter sort for a sort it doesn't offer; invalid_request for a
             malformed Authorization header.
           headers:
             WWW-Authenticate:
@@ -3547,6 +3595,16 @@ components:
           type: string
           enum: [workflows, members, stats]
       example: [workflows, members, stats]
+    NameSearch:
+      name: search
+      in: query
+      description: >
+        Only the records whose name contains this text, whatever its case. % and
+        _ match themselves. An empty or blank value searches for nothing, and
+        the page links leave it out.
+      schema:
+        type: string
+      example: clinic
     CsrfToken:
       name: x-csrf-token
       in: header

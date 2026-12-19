@@ -276,4 +276,15 @@ defmodule Lightning.Helpers do
   end
 
   def normalize_keys(value), do: value
+
+  @doc """
+  An `ilike/2` pattern matching any text that contains `text`, with `\\`, `%`
+  and `_` escaped so each matches itself.
+
+      iex> contains_pattern("50%_off")
+      "%50\\%\\_off%"
+  """
+  @spec contains_pattern(String.t()) :: String.t()
+  def contains_pattern(text),
+    do: "%" <> String.replace(text, ["\\", "%", "_"], &("\\" <> &1)) <> "%"
 end

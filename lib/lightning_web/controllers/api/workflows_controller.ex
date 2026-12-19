@@ -125,11 +125,12 @@ defmodule LightningWeb.API.WorkflowsController do
   Lists workflows.
 
   With `project_id`, in the path or the query, lists that project's workflows,
-  deleted ones left out, by name; a project the caller can't see answers 403
+  deleted ones left out; a project the caller can't see answers 403
   `forbidden`. `LightningWeb.API.Filters.workflows/1` reads the request as its
-  version does: `2022-03-01` lists every workflow with its jobs, triggers and
-  edges; `2026-12-01` lists a page (`page`, `page_size`) and includes only what `include` names
-  (see `Filters.workflows/1`).
+  version does: `2022-03-01` lists every workflow by name, with its jobs,
+  triggers and edges; `2026-12-01` lists a page (`page`, `page_size`) in the
+  order `sort` names (one field), by name without it, of the workflows whose name contains
+  `search`, and includes only what `include` names (see `Filters.workflows/1`).
 
   Without `project_id`, in `2022-03-01`'s shape at every version, lists the workflows of every project the
   caller can access.
@@ -140,6 +141,7 @@ defmodule LightningWeb.API.WorkflowsController do
       GET /api/workflows?project_id=a1b2c3d4-5e6f-7a8b-9c0d-1e2f3a4b5c6d
       GET /api/projects/a1b2c3d4-5e6f-7a8b-9c0d-1e2f3a4b5c6d/workflows
       GET /api/projects/a1b2c3d4-.../workflows?include=triggers,jobs
+      GET /api/projects/a1b2c3d4-.../workflows?sort=-last_work_order.last_activity&search=sync
       (with `Lightning-API-Version: 2026-12-01`)
   """
   @spec index(Plug.Conn.t(), map()) :: Plug.Conn.t() | {:error, term()}
@@ -150,12 +152,12 @@ defmodule LightningWeb.API.WorkflowsController do
              Request.param(conn, "project_id"),
              @access_project
            ),
-         {:ok, %{page: page, include: include, filters: filters}} <-
+         {:ok, %{params: list_params, include: include, filters: filters}} <-
            conn
            |> Filters.workflows()
            |> Errors.refuse_parameters() do
       page =
-        Workflows.paginate_project_workflows(project.id, page, include: include)
+        Workflows.paginate_project_workflows(project.id, list_params, include)
 
       render(conn, "index.json",
         page: page,
