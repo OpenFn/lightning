@@ -73,6 +73,16 @@ defmodule LightningWeb.API.Projects.WhoMayReachItTest do
       refute Lightning.Repo.get(Lightning.Projects.Project, unknown)
     end
 
+    test "a token without projects:write gets 403 insufficient_scope, whatever it includes",
+         %{conn: conn} do
+      {conn, _account} = with_service_account(conn, ["collections:write"])
+      project = insert(:project)
+
+      conn
+      |> reach(:get, project.id)
+      |> assert_problem(403, :insufficient_scope, [])
+    end
+
     test "an owner or an admin may replace a project", %{conn: conn} do
       for role <- [:owner, :admin] do
         user = insert(:user)
@@ -137,8 +147,13 @@ defmodule LightningWeb.API.Projects.WhoMayReachItTest do
     end
   end
 
-  # A body no route would accept, so a refusal that comes first is visible.
-  defp reach(conn, :get, id), do: get(conn, ~p"/api/projects/#{id}")
+  # A body or include no route would accept, so a refusal that comes first is
+  # visible, and asking for every include turns none of them into a 200.
+  defp reach(conn, :get, id) do
+    conn
+    |> put_req_header("lightning-api-version", "2026-12-01")
+    |> get(~p"/api/projects/#{id}?include=workflows,members,stats,secrets")
+  end
 
   defp reach(conn, :put, id),
     do: put_project_attributes(conn, id, %{"name" => "renamed", "nonsense" => 1})

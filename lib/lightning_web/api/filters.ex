@@ -66,6 +66,8 @@ defmodule LightningWeb.API.Filters do
   @project_sorts [name: :name, "stats.last_updated_at": :last_updated_at]
   @workflow_sorts [name: :name, "last_work_order.last_activity": :last_activity]
 
+  @project_includes [:workflows, :members, :stats]
+
   @workflow_includes [
     :triggers,
     :jobs,
@@ -180,20 +182,50 @@ defmodule LightningWeb.API.Filters do
   @spec projects(Plug.Conn.t()) ::
           {:ok, list_request()} | {:error, Changeset.t()}
   def projects(%Plug.Conn{params: params} = conn) do
-    allowed = [:workflows, :members, :stats]
-
     cond do
       Version.since?(conn, ~V[2026-12-01]) ->
-        list(params, allowed, @project_sorts, &Projects.ListParams.new/1)
+        list(
+          params,
+          @project_includes,
+          @project_sorts,
+          &Projects.ListParams.new/1
+        )
 
       Version.since?(conn, ~V[2022-03-01]) ->
         list(
-          known_include(params, allowed),
-          allowed,
+          known_include(params, @project_includes),
+          @project_includes,
           [],
           &Projects.ListParams.new/1
         )
     end
+  end
+
+  @doc """
+  The records to include with one project (`GET /api/projects/:id`), read as
+  its API version reads them: the same names as the projects list, with the
+  same refusals, as `projects/1` reads `include`.
+
+  `2022-03-01` drops names it doesn't know, as the list does there, since
+  `v2.20.1` ignored `include` on this route too.
+  """
+  @spec project(Plug.Conn.t()) :: {:ok, [atom()]} | {:error, Changeset.t()}
+  def project(%Plug.Conn{params: params} = conn) do
+    params =
+      cond do
+        Version.since?(conn, ~V[2026-12-01]) ->
+          params
+
+        Version.since?(conn, ~V[2022-03-01]) ->
+          known_include(params, @project_includes)
+      end
+
+    with {:ok, filters} <-
+           {%{}, %{include: {:array, :string}}}
+           |> Changeset.cast(split_list(params, "include"), [:include])
+           |> validate_include(@project_includes)
+           |> Changeset.apply_action(:validate),
+         do: {:ok, Map.get(filters, :include, [])}
   end
 
   defp known_include(params, allowed) do

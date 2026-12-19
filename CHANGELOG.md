@@ -106,6 +106,14 @@ and this project adheres to
   (`project-stats`), its workflow and collaborator counts and when its workflows
   were last changed, as the dashboard's project table counts them. Projects
   whose MFA requirement the caller hasn't met come without it.
+- `GET /api/projects/:id` takes the list's `include` (`workflows`, `members`,
+  `stats`) and answers the project and its included records as the list does.
+  From `2026-12-01` any other name is a 400; at `2022-03-01` it is ignored.
+  [#5323](https://github.com/OpenFn/lightning/pull/5323)
+- Projects on the API also carry `color`, `concurrency`, `allow_support_access`,
+  `history_retention_period` and `dataclip_retention_period` (days), `parent_id`
+  and `scheduled_deletion`, at every version.
+  [#5323](https://github.com/OpenFn/lightning/pull/5323)
 - `GET /api/projects` and `GET /api/projects/:project_id/workflows` at
   `2026-12-01` take `sort` and `search`, so a list sorts and searches as a
   whole, not page by page. `sort` is one field, `-` in front for descending:

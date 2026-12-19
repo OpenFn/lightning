@@ -3,7 +3,8 @@ defmodule LightningWeb.API.ProjectJSON do
   The projects view, for every version.
 
   A single project's document links to the project, not to the request, since
-  a `POST` names the collection.
+  a `POST` names the collection. `GET /api/projects/:id` takes the list's
+  includes and builds the project and its `included` records the same way.
 
   `include=workflows` puts each project's workflows in `included`, whole, as
   `LightningWeb.API.WorkflowsJSONAPI.workflow/2` builds every workflow.
@@ -23,7 +24,10 @@ defmodule LightningWeb.API.ProjectJSON do
   alias LightningWeb.API.UserJSON
   alias LightningWeb.API.WorkflowsJSONAPI
 
-  @fields ~w(name description requires_mfa retention_policy inserted_at updated_at)a
+  @fields ~w(name description color concurrency requires_mfa
+             allow_support_access retention_policy history_retention_period
+             dataclip_retention_period parent_id scheduled_deletion inserted_at
+             updated_at)a
 
   def render(
         "index.json",
@@ -37,14 +41,7 @@ defmodule LightningWeb.API.ProjectJSON do
       ) do
     %{
       data:
-        Enum.map(page.entries, fn project ->
-          project
-          |> resource(conn)
-          |> Map.put(
-            :relationships,
-            relationships(include, &related(project, &1, computed))
-          )
-        end),
+        Enum.map(page.entries, &project_resource(&1, include, computed, conn)),
       included:
         included(
           for project <- page.entries,
@@ -56,12 +53,25 @@ defmodule LightningWeb.API.ProjectJSON do
     }
   end
 
-  def render("show.json", %{project: project, conn: conn}) do
+  def render("show.json", %{project: project, conn: conn} = assigns) do
+    include = Map.get(assigns, :include, [])
+    computed = Map.get(assigns, :computed, %{})
+
     %{
-      data: resource(project, conn),
-      included: [],
+      data: project_resource(project, include, computed, conn),
+      included:
+        included(for name <- include, do: included_for(project, name, computed)),
       links: %{self: project_url(conn, project)}
     }
+  end
+
+  defp project_resource(project, include, computed, conn) do
+    project
+    |> resource(conn)
+    |> Map.put(
+      :relationships,
+      relationships(include, &related(project, &1, computed))
+    )
   end
 
   defp project_url(conn, project), do: url(conn, ~p"/api/projects/#{project}")
