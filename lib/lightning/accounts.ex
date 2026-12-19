@@ -621,8 +621,17 @@ defmodule Lightning.Accounts do
     User.info_changeset(user, attrs)
   end
 
-  def update_user_info(%User{} = user, attrs) do
-    change_user_info(user, attrs) |> Repo.update()
+  @doc """
+  Updates a user's basic information: their names and contact preference.
+  With an `actor`, the change is audited as `update_user/3` audits it.
+
+  Returns `{:error, :concurrent_edit}` when another request deleted the user
+  while this one ran.
+  """
+  @spec update_user_info(User.t(), map(), User.t() | nil) ::
+          {:ok, User.t()} | {:error, Changeset.t() | :concurrent_edit}
+  def update_user_info(%User{} = user, attrs, actor \\ nil) do
+    user |> User.info_changeset(attrs) |> write_user(actor)
   end
 
   @doc """

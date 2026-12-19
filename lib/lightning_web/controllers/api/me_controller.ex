@@ -1,8 +1,9 @@
 defmodule LightningWeb.API.MeController do
   @moduledoc """
-  The signed-in person: their account, their own project memberships with
-  what each lets them do, and their personal access tokens, which they may
-  revoke. New in `2026-12-01`: an earlier version gets 404.
+  The signed-in person: their account, which they may change in part, their
+  own project memberships with what each lets them do, and their personal
+  access tokens, which they may revoke. New in `2026-12-01`: an earlier
+  version gets 404.
 
   A caller with no account of its own, the service account or a repo
   connection, gets 403 `forbidden`.
@@ -16,6 +17,7 @@ defmodule LightningWeb.API.MeController do
 
   alias Lightning.Accounts
   alias Lightning.Projects
+  alias LightningWeb.API.Errors
   alias LightningWeb.API.FallbackController
   alias LightningWeb.API.Filters
   alias LightningWeb.API.Request
@@ -26,7 +28,11 @@ defmodule LightningWeb.API.MeController do
   plug :require_since, ~V[2026-12-01]
 
   plug AuthorizeAction,
-       {:users, :read_own_account} when action in [:show, :memberships, :tokens]
+       {:users, :read_own_account}
+       when action in [:show, :memberships, :tokens]
+
+  plug AuthorizeAction,
+       {:users, :update_own_account} when action == :update_profile
 
   plug AuthorizeAction, {:users, :delete_api_token} when action == :delete_token
 
@@ -38,6 +44,31 @@ defmodule LightningWeb.API.MeController do
   @spec show(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def show(conn, _params),
     do: render(conn, "show.json", user: conn.assigns.scope.actor, conn: conn)
+
+  @doc """
+  Changes the caller's names and contact preference, the settings page's basic
+  information, with the same rules, and answers the account as `show/2` does.
+  Only the attributes sent change. The body is checked against the spec before
+  the account's rules see it. The change is audited with the caller as its
+  actor.
+  """
+  @spec update_profile(Plug.Conn.t(), map()) :: Plug.Conn.t() | {:error, term()}
+  def update_profile(conn, _params) do
+    user = conn.assigns.scope.actor
+
+    with {:ok, body} <-
+           Request.document(conn, "users", id: user.id, spec: "updateMyProfile"),
+         :ok <- Errors.refuse(body.entries),
+         {:ok, user} <- Accounts.update_user_info(user, body.attributes, user) do
+      render(conn, "show.json", user: user, conn: conn)
+    else
+      {:error, %Ecto.Changeset{} = changeset} ->
+        {:error, Errors.problem(changeset, %{}, under: [:data, :attributes])}
+
+      error ->
+        error
+    end
+  end
 
   @doc """
   A page of the caller's memberships, each with its role and the abilities the

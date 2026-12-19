@@ -91,8 +91,14 @@ defmodule LightningWeb.ProfileLive.FormComponent do
          |> put_flash(:info, "User information updated successfully")
          |> push_navigate(to: ~p"/profile")}
 
-      {:error, changeset} ->
+      {:error, %Ecto.Changeset{} = changeset} ->
         {:noreply, assign(socket, :user_info_changeset, changeset)}
+
+      {:error, :concurrent_edit} ->
+        {:noreply,
+         socket
+         |> put_flash(:error, save_error_message(:concurrent_edit))
+         |> push_navigate(to: ~p"/profile")}
     end
   end
 

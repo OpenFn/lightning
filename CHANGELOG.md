@@ -125,6 +125,18 @@ and this project adheres to
   404, like an id no token has. People only: the service account and a repo
   connection get 403, and Lightning's own app must send its session's CSRF
   token. [#5314](https://github.com/OpenFn/lightning/pull/5314)
+- `PATCH /api/me/profile`, from `2026-12-01`, changes the signed-in person's
+  first name, last name and contact preference (`critical` or `any`), with the
+  profile page's rules, and answers the account as `GET /api/me` does. Only the
+  attributes sent change, and names are trimmed and can't be blank. The body is
+  checked against the OpenAPI spec, so email, password, MFA and deletion keys
+  are refused as unknown. A change to a name is audited with the person as its
+  actor. People only: the service account and a repo connection get 403, and
+  Lightning's own app must send its session's CSRF token.
+  [#5313](https://github.com/OpenFn/lightning/pull/5313)
+- The profile page tells the person their account changed elsewhere, instead of
+  crashing, when it was deleted while they edited it.
+  [#5313](https://github.com/OpenFn/lightning/pull/5313)
 - Support staff see every project that allows support access in the API's lists
   across projects, as the dashboard lists them: `GET /api/projects` (live,
   top-level ones), and the workflows, jobs, runs, work orders and log lines

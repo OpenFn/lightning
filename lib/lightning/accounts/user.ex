@@ -322,6 +322,7 @@ defmodule Lightning.Accounts.User do
     user
     |> cast(attrs, [:first_name, :last_name, :contact_preference])
     |> validate_names()
+    |> validate_required(:contact_preference)
   end
 
   @doc """

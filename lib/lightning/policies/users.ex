@@ -20,6 +20,7 @@ defmodule Lightning.Policies.Users do
           | :write_users
           | :read_own_account
           | :delete_api_token
+          | :update_own_account
 
   @spec authorize(actions(), User.t() | Scope.t(), any()) ::
           boolean() | {:error, Decision.insufficient_scope()}
@@ -34,8 +35,9 @@ defmodule Lightning.Policies.Users do
   # whatever its token carries. No grant is named: a person holds every grant,
   # and naming one would only point the service account or a repo connection
   # at a grant that couldn't help it.
-  def authorize(:read_own_account, %Scope{actor: actor}, _subject),
-    do: match?(%User{}, actor)
+  def authorize(action, %Scope{actor: actor}, _subject)
+      when action in [:read_own_account, :update_own_account],
+      do: match?(%User{}, actor)
 
   # A person may revoke their own tokens. Before the lookup only the person
   # part can be decided; a token is theirs when it names them. Anything else,
