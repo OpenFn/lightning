@@ -21,6 +21,7 @@ defmodule Lightning.Runs do
   alias Lightning.Services.RunQueue
   alias Lightning.Services.UsageLimiter
   alias Lightning.Workflows.Workflow
+  alias Lightning.WorkOrders
 
   require Logger
 
@@ -532,7 +533,7 @@ defmodule Lightning.Runs do
       {:ok, %{runs: {_count, runs}}} ->
         Enum.each(runs, fn run ->
           PromExPlugin.fire_requeued_run_event()
-          Lightning.WorkOrders.Events.run_requeued(run)
+          WorkOrders.Events.run_requeued(run)
 
           Logger.warning(fn ->
             "Requeued run #{run.id} after expired claim " <>

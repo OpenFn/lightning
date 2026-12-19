@@ -1256,7 +1256,7 @@ defmodule Lightning.Runs.QueryTest do
   end
 
   describe "expired_claims/1" do
-    test "returns only unstarted claimed runs past claim_expires_at with unwiped input" do
+    test "returns only expired unstarted claims with unwiped input" do
       now = ~U[2026-12-17 10:00:00.000000Z]
       Lightning.Stub.freeze_time(now)
 
@@ -1356,8 +1356,10 @@ defmodule Lightning.Runs.QueryTest do
                |> Repo.all()
                |> Enum.map(& &1.id)
     end
+  end
 
-    test "lost/0 excludes recoverable leased claims but includes exhausted and wiped ones" do
+  describe "lost/0" do
+    test "excludes recoverable leased claims but keeps exhausted and wiped" do
       now = ~U[2026-12-17 10:00:00.000000Z]
       Lightning.Stub.freeze_time(now)
 
@@ -1389,7 +1391,7 @@ defmodule Lightning.Runs.QueryTest do
         requeue_count: 0
       )
 
-      # Both run timeout and claim lease have elapsed, still eligible for requeue.
+      # Both run timeout and claim lease elapsed, still eligible for requeue.
       insert(:run,
         work_order: work_order,
         starting_trigger: trigger,

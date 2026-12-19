@@ -1448,7 +1448,9 @@ defmodule Lightning.RunsTest do
       ref = :telemetry_test.attach_event_handlers(self(), [requeued_event])
 
       project = insert(:project)
-      %{triggers: [trigger]} = workflow = insert(:simple_workflow, project: project)
+
+      %{triggers: [trigger]} =
+        workflow = insert(:simple_workflow, project: project)
       dataclip = insert(:dataclip)
 
       work_order =
@@ -1547,10 +1549,11 @@ defmodule Lightning.RunsTest do
   end
 
   describe "acknowledge_claim/2" do
-    test "clears claim_expires_at when token claimed_at matches and keeps preloads" do
+    test "clears lease when claimed_at matches and keeps preloads" do
       claimed_at = ~U[2026-12-17 10:00:00.123456Z]
 
-      %{triggers: [trigger]} = workflow = insert(:simple_workflow) |> with_snapshot()
+      %{triggers: [trigger]} =
+        workflow = insert(:simple_workflow) |> with_snapshot()
       dataclip = insert(:dataclip)
 
       work_order =
@@ -1579,7 +1582,7 @@ defmodule Lightning.RunsTest do
       assert is_nil(Repo.reload!(run).claim_expires_at)
     end
 
-    test "allows reconnect when lease is already cleared and claimed_at matches" do
+    test "allows reconnect when lease is cleared and claimed_at matches" do
       claimed_at = ~U[2026-12-17 10:00:00.123456Z]
 
       %{triggers: [trigger]} = workflow = insert(:simple_workflow)

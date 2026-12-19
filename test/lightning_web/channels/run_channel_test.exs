@@ -243,7 +243,7 @@ defmodule LightningWeb.RunChannelTest do
                )
     end
 
-    test "clears claim_expires_at when joining with matching claimed_at token", %{
+    test "clears claim_expires_at on join with matching claimed_at token", %{
       socket: socket
     } do
       claimed_at = DateTime.utc_now() |> DateTime.truncate(:microsecond)

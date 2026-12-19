@@ -48,14 +48,16 @@ defmodule Lightning.Janitor do
 
       :partial ->
         Logger.warning(
-          "Janitor: reached requeue batch cap (#{@max_requeue_batches}); remaining expired claims will be retried on the next run"
+          "Janitor: reached requeue batch cap (#{@max_requeue_batches}); " <>
+            "remaining expired claims will be retried on the next run"
         )
 
         sweep_lost_runs()
 
       {:error, reason} = error ->
         Logger.error(
-          "Janitor Unexpected: could not requeue expired claims for #{inspect(reason)}"
+          "Janitor Unexpected: could not requeue expired claims " <>
+            "for #{inspect(reason)}"
         )
 
         error
