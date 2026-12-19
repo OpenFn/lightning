@@ -1451,6 +1451,7 @@ defmodule Lightning.RunsTest do
 
       %{triggers: [trigger]} =
         workflow = insert(:simple_workflow, project: project)
+
       dataclip = insert(:dataclip)
 
       work_order =
@@ -1554,6 +1555,7 @@ defmodule Lightning.RunsTest do
 
       %{triggers: [trigger]} =
         workflow = insert(:simple_workflow) |> with_snapshot()
+
       dataclip = insert(:dataclip)
 
       work_order =
@@ -1677,6 +1679,7 @@ defmodule Lightning.RunsTest do
 
       assert {:error, :stale_claim} =
                Runs.acknowledge_claim(lost_run, old_claims)
+
       refute is_nil(Repo.reload!(lost_run).claim_expires_at)
     end
   end
