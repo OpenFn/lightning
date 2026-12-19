@@ -66,6 +66,11 @@ defmodule Lightning.Config do
     end
 
     @impl true
+    def claim_timeout do
+      Application.get_env(:lightning, :claim_timeout_seconds, 30)
+    end
+
+    @impl true
     def apollo(key \\ nil) do
       case key do
         nil ->
@@ -425,6 +430,7 @@ defmodule Lightning.Config do
 
   @callback apollo(key :: atom() | nil) :: map()
   @callback check_flag?(atom()) :: boolean() | nil
+  @callback claim_timeout() :: pos_integer()
   @callback cors_origin() :: list()
   @callback default_max_run_duration() :: integer()
   @callback email_sender_name() :: String.t()
@@ -532,6 +538,15 @@ defmodule Lightning.Config do
   """
   def grace_period do
     impl().grace_period()
+  end
+
+  @doc """
+  How long, in seconds, a worker has to join a run's channel after claiming
+  it. A claim not joined by then never reached its worker, so the run goes
+  back on the queue.
+  """
+  def claim_timeout do
+    impl().claim_timeout()
   end
 
   @doc """

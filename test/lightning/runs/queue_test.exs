@@ -53,6 +53,17 @@ defmodule Lightning.Runs.QueueTest do
       assert %{worker_name: nil} = Lightning.Repo.reload!(run_2)
     end
 
+    test "sets claim_expires_at based on configured claim_timeout", %{
+      run_1: run_1
+    } do
+      Mox.stub(Lightning.MockConfig, :claim_timeout, fn -> 45 end)
+
+      {:ok, [claimed]} = Queue.claim(1, Query.eligible_for_claim())
+
+      assert claimed.id == run_1.id
+      assert DateTime.diff(claimed.claim_expires_at, claimed.claimed_at) == 45
+    end
+
     test "configures session with work_mem when configured", %{
       run_1: _run_1
     } do

@@ -114,6 +114,9 @@ OpenSSH key. Copy the PEM file again, or make the key with `openssl`.
 - `WORKER_MAX_RUN_DURATION_SECONDS` - the maximum duration (in seconds) that
   workflows are allowed to run (keep this plus `RUN_GRACE_PERIOD_SECONDS` below
   your termination_grace_period if using kubernetes)
+- `CLAIM_TIMEOUT_SECONDS` - how long (in seconds) a worker has to join a run's
+  channel after claiming it before the run is returned to the queue (default:
+  30).
 - `WORKER_CAPACITY` - the number of runs a ws-worker instance will take on
   concurrently.
 - `MAX_DATACLIP_SIZE_MB` - the maximum size (in MB) of a dataclip created via

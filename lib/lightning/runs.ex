@@ -15,11 +15,13 @@ defmodule Lightning.Runs do
   alias Lightning.Runs.Events
   alias Lightning.Runs.Handlers
   alias Lightning.Runs.PromExPlugin
+  alias Lightning.Runs.Query
   alias Lightning.Runs.RunOptions
   alias Lightning.Scope
   alias Lightning.Services.RunQueue
   alias Lightning.Services.UsageLimiter
   alias Lightning.Workflows.Workflow
+  alias Lightning.WorkOrders
 
   require Logger
 
@@ -427,6 +429,123 @@ defmodule Lightning.Runs do
           {:ok, Lightning.Invocation.Step.t()} | {:error, Ecto.Changeset.t()}
   def complete_step(params, options \\ Lightning.Runs.RunOptions) do
     Handlers.CompleteStep.call(params, options)
+  end
+
+  @max_claim_requeues 3
+  @requeue_batch_size 100
+
+  @doc false
+  def max_claim_requeues, do: @max_claim_requeues
+
+  @doc false
+  def requeue_batch_size, do: @requeue_batch_size
+
+  @doc """
+  Checks that a worker token still belongs to the run's current claim and, if
+  that claim is waiting for its first join, clears `claim_expires_at` so the
+  run cannot be requeued out from under the worker.
+
+  Tokens minted without a `claimed_at` claim (from an older release during a
+  rolling deploy, or tests minting bare tokens) are accepted as long as the
+  run has no active claim lease.
+  """
+  @spec acknowledge_claim(Run.t(), map()) ::
+          {:ok, Run.t()} | {:error, :stale_claim}
+  def acknowledge_claim(%Run{} = run, claims) do
+    case Map.fetch(claims, "claimed_at") do
+      {:ok, claimed_at_us} ->
+        with {:ok, token_claimed_at} <- decode_claimed_at(claimed_at_us),
+             true <- same_instant?(run.claimed_at, token_claimed_at) do
+          clear_claim_lease(run, token_claimed_at)
+        else
+          _ -> {:error, :stale_claim}
+        end
+
+      :error ->
+        if is_nil(run.claim_expires_at),
+          do: {:ok, run},
+          else: {:error, :stale_claim}
+    end
+  end
+
+  defp decode_claimed_at(claimed_at_us) when is_integer(claimed_at_us) do
+    DateTime.from_unix(claimed_at_us, :microsecond)
+  end
+
+  defp decode_claimed_at(_), do: {:error, :invalid}
+
+  defp same_instant?(%DateTime{} = a, %DateTime{} = b),
+    do: DateTime.compare(a, b) == :eq
+
+  defp same_instant?(_, _), do: false
+
+  defp clear_claim_lease(%Run{claim_expires_at: nil} = run, _claimed_at),
+    do: {:ok, run}
+
+  defp clear_claim_lease(%Run{id: id} = run, claimed_at) do
+    query =
+      from(r in Run,
+        where: r.id == ^id,
+        where: r.claimed_at == ^claimed_at,
+        where: r.state in [:claimed, :started]
+      )
+
+    case Repo.update_all(query, set: [claim_expires_at: nil]) do
+      {1, _} -> {:ok, %{run | claim_expires_at: nil}}
+      {0, _} -> {:error, :stale_claim}
+    end
+  end
+
+  @doc """
+  Puts up to `limit` claimed runs whose claim expired before any worker joined
+  back on the queue, up to `max_requeues` times per run.
+
+  Runs whose input dataclip has already been wiped are left alone so they are
+  never re-run with missing input; `Lightning.Janitor` marks them lost once
+  their run timeout passes.
+  """
+  @spec requeue_expired_claims(non_neg_integer(), pos_integer()) ::
+          {:ok, [Run.t()]} | {:error, any()}
+  def requeue_expired_claims(
+        max_requeues \\ @max_claim_requeues,
+        limit \\ @requeue_batch_size
+      ) do
+    subset_query =
+      Query.expired_claims(max_requeues, limit)
+      |> select([r], %{id: r.id})
+
+    update_query =
+      Run
+      |> with_cte("expired_claims", as: ^subset_query)
+      |> join(:inner, [r], s in fragment(~s("expired_claims")), on: r.id == s.id)
+      |> select([r, _], r)
+
+    case update_runs(update_query,
+           set: [
+             state: :available,
+             claimed_at: nil,
+             claim_expires_at: nil,
+             worker_name: nil,
+             updated_at: DateTime.utc_now()
+           ],
+           inc: [requeue_count: 1]
+         ) do
+      {:ok, %{runs: {_count, runs}}} ->
+        Enum.each(runs, fn run ->
+          PromExPlugin.fire_requeued_run_event()
+          WorkOrders.Events.run_requeued(run)
+
+          Logger.warning(fn ->
+            "Requeued run #{run.id} after expired claim " <>
+              "(attempt #{run.requeue_count}/#{max_requeues})"
+          end)
+        end)
+
+        {:ok, runs}
+
+      {:error, _op, reason, _changes} ->
+        {:error, reason}
+    end
   end
 
   @spec mark_run_lost(Lightning.Run.t()) ::

@@ -49,6 +49,10 @@ defmodule LightningWeb.WorkListener do
     {:noreply, maybe_start_debounce_timer(state)}
   end
 
+  def handle_info(%WorkOrders.Events.RunRequeued{}, %State{} = state) do
+    {:noreply, maybe_start_debounce_timer(state)}
+  end
+
   def handle_info(_other_events, state) do
     {:noreply, state}
   end

@@ -65,6 +65,20 @@ defmodule Lightning.Runs.PromExPluginTest do
       assert metric.tags == []
     end
 
+    test "returns a counter metric to track requeued runs" do
+      [%{metrics: metrics}] = PromExPlugin.event_metrics(plugin_config())
+
+      metric =
+        metrics
+        |> find_event_metric([:lightning, :run, :requeued, :count])
+
+      assert metric.description ==
+               "A counter of runs requeued after claim expiry."
+
+      assert metric.event_name == [:lightning, :run, :requeued]
+      assert metric.tags == []
+    end
+
     def find_event_metric(metrics, metric_name) do
       assert [candidate] =
                metrics
@@ -647,6 +661,22 @@ defmodule Lightning.Runs.PromExPluginTest do
       ref: ref
     } do
       Lightning.Runs.PromExPlugin.fire_lost_run_event()
+
+      assert_received {
+        ^event,
+        ^ref,
+        %{count: 1},
+        %{}
+      }
+    end
+  end
+
+  describe "fire_requeued_run_event" do
+    test "fires a requeued run event" do
+      event = [:lightning, :run, :requeued]
+      ref = :telemetry_test.attach_event_handlers(self(), [event])
+
+      Lightning.Runs.PromExPlugin.fire_requeued_run_event()
 
       assert_received {
         ^event,

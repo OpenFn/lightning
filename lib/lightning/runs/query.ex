@@ -4,6 +4,7 @@ defmodule Lightning.Runs.Query do
   """
   import Ecto.Query
 
+  alias Lightning.Invocation.Dataclip
   alias Lightning.Invocation.Step
   alias Lightning.Run
 
@@ -34,8 +35,11 @@ defmodule Lightning.Runs.Query do
     # ==========================================================================
 
     final_states = Run.final_states()
+    max_requeues = Lightning.Runs.max_claim_requeues()
+    unwiped_dataclip = unwiped_dataclip_query()
 
     from(r in Run,
+      as: :run,
       where: is_nil(r.finished_at),
       where: r.state not in ^final_states,
       where:
@@ -54,6 +58,15 @@ defmodule Lightning.Runs.Query do
                r.claimed_at,
                ^fallback_oldest_claim
              )),
+      # Leave unjoined claims that are still eligible for requeue (either
+      # waiting for their claim lease to expire or waiting for the next requeue
+      # batch) so short-timeout runs and partial drains are retried instead of
+      # marked lost.
+      where:
+        not (r.state == :claimed and is_nil(r.started_at) and
+               not is_nil(r.claim_expires_at) and
+               r.requeue_count < ^max_requeues and
+               exists(unwiped_dataclip)),
       lock: "FOR UPDATE SKIP LOCKED"
     )
   end
@@ -71,6 +84,41 @@ defmodule Lightning.Runs.Query do
       on: r.state in ^final_states,
       where: is_nil(s.exit_reason) and is_nil(s.finished_at),
       where: r.finished_at < ^grace_cutoff
+  end
+
+  @doc """
+  Return claimed runs whose worker never joined the run channel before the
+  claim expired, and that have been put back on the queue fewer than
+  `max_requeues` times.
+
+  Joining clears `claim_expires_at`, so these are claims whose reply never
+  reached a worker: nothing has run, and they are safe to claim again.
+  """
+  @spec expired_claims(non_neg_integer(), pos_integer()) :: Ecto.Queryable.t()
+  def expired_claims(max_requeues, limit \\ 100) do
+    now = Lightning.current_time()
+
+    unwiped_dataclip = unwiped_dataclip_query()
+
+    from(r in Run,
+      as: :run,
+      where: r.state == :claimed,
+      where: is_nil(r.started_at),
+      where: r.claim_expires_at < ^now,
+      where: r.requeue_count < ^max_requeues,
+      where: exists(unwiped_dataclip),
+      order_by: [asc: r.claim_expires_at],
+      limit: ^limit,
+      lock: "FOR UPDATE SKIP LOCKED"
+    )
+  end
+
+  defp unwiped_dataclip_query do
+    from(d in Dataclip,
+      where: d.id == parent_as(:run).dataclip_id,
+      where: is_nil(d.wiped_at),
+      select: 1
+    )
   end
 
   @doc """

@@ -102,12 +102,23 @@ defmodule Lightning.Workers do
           "id" => run.id,
           "exp" => calculate_token_expiry(run_options.run_timeout_ms),
           "sub" => "run:#{run.id}"
-        },
+        }
+        |> put_claimed_at(Map.get(run, :claimed_at)),
         Lightning.Config.run_token_signer()
       )
 
     token
   end
+
+  # Ties the token to one claim of the run. A run that is put back on the queue
+  # and claimed again gets a new `claimed_at`, so a token from the earlier claim
+  # no longer matches and can't join; see `Lightning.Runs.acknowledge_claim/2`.
+  # Microseconds, because that is the column's precision and two claims of one
+  # run can fall in the same second.
+  defp put_claimed_at(claims, %DateTime{} = claimed_at),
+    do: Map.put(claims, "claimed_at", DateTime.to_unix(claimed_at, :microsecond))
+
+  defp put_claimed_at(claims, _claimed_at), do: claims
 
   defp calculate_token_expiry(run_timeout_ms) do
     Lightning.current_time()

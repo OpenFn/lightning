@@ -374,5 +374,60 @@ defmodule Lightning.JanitorTest do
       assert reloaded_1.state == :lost
       assert reloaded_2.state == :lost
     end
+
+    @tag :capture_log
+    test "requeues expired unjoined claims before marking them lost" do
+      now = ~U[2026-12-17 10:00:00.000000Z]
+      Lightning.Stub.freeze_time(now)
+
+      %{triggers: [trigger]} = workflow = insert(:simple_workflow)
+      dataclip = insert(:dataclip)
+
+      work_order =
+        insert(:workorder,
+          workflow: workflow,
+          trigger: trigger,
+          dataclip: dataclip
+        )
+
+      # Both claim_expires_at and run_timeout_ms + grace have elapsed.
+      # Requeue must run before lost/0 so the run is retried, not lost.
+      expired_claim_run =
+        insert(:run,
+          work_order: work_order,
+          starting_trigger: trigger,
+          dataclip: dataclip,
+          state: :claimed,
+          options: %Lightning.Runs.RunOptions{run_timeout_ms: 60_000},
+          claimed_at: DateTime.add(now, -120, :second),
+          claim_expires_at: DateTime.add(now, -90, :second),
+          requeue_count: 0
+        )
+
+      # Already hit the requeue cap, so the lost sweep marks it lost.
+      exhausted_run =
+        insert(:run,
+          work_order: work_order,
+          starting_trigger: trigger,
+          dataclip: dataclip,
+          state: :claimed,
+          options: %Lightning.Runs.RunOptions{run_timeout_ms: 60_000},
+          claimed_at: DateTime.add(now, -120, :second),
+          claim_expires_at: DateTime.add(now, -90, :second),
+          requeue_count: 3
+        )
+
+      Janitor.find_and_update_lost()
+
+      reloaded_requeued = Repo.get(Run, expired_claim_run.id)
+      assert reloaded_requeued.state == :available
+      assert is_nil(reloaded_requeued.claimed_at)
+      assert is_nil(reloaded_requeued.claim_expires_at)
+      assert reloaded_requeued.requeue_count == 1
+
+      reloaded_exhausted = Repo.get(Run, exhausted_run.id)
+      assert reloaded_exhausted.state == :lost
+      assert reloaded_exhausted.error_type == "LostAfterClaim"
+    end
   end
 end

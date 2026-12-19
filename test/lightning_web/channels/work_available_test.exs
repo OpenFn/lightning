@@ -62,4 +62,10 @@ defmodule LightningWeb.WorkAvailableTest do
     # no other message out
     refute_push "work-available", %{}, 55
   end
+
+  test "message is sent out when a run is requeued" do
+    WorkOrders.Events.run_requeued(%Lightning.Run{id: Ecto.UUID.generate()})
+
+    assert_push "work-available", %{}
+  end
 end

@@ -19,6 +19,7 @@ defmodule Lightning.Runs.PromExPlugin do
   @finalised_count_event [:lightning, :run, :queue, :finalised]
   @impeded_project_event [:lightning, :run, :project, :impeded]
   @lost_run_event [:lightning, :run, :lost]
+  @requeued_run_event [:lightning, :run, :requeued]
   @stalled_event [:lightning, :run, :queue, :stalled]
 
   @impl true
@@ -52,6 +53,10 @@ defmodule Lightning.Runs.PromExPlugin do
           Metrics.counter(
             @lost_run_event ++ [:count],
             description: "A counter of lost runs."
+          ),
+          Metrics.counter(
+            @requeued_run_event ++ [:count],
+            description: "A counter of runs requeued after claim expiry."
           )
         ]
       )
@@ -63,6 +68,14 @@ defmodule Lightning.Runs.PromExPlugin do
   def fire_lost_run_event do
     :telemetry.execute(
       @lost_run_event,
+      %{count: 1},
+      %{}
+    )
+  end
+
+  def fire_requeued_run_event do
+    :telemetry.execute(
+      @requeued_run_event,
       %{count: 1},
       %{}
     )

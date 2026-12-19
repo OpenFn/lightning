@@ -145,6 +145,14 @@ defmodule Lightning.Run do
     field :error_type, :string
 
     field :claimed_at, :utc_datetime_usec
+
+    # Set by the claim, cleared when the claiming worker joins the run channel.
+    # A claimed run still holding one after it passes never reached its worker,
+    # and `Lightning.Runs.requeue_expired_claims/0` puts it back on the queue.
+    # NULL on claims made before this existed, which keeps them out of that.
+    field :claim_expires_at, :utc_datetime_usec
+    field :requeue_count, :integer, default: 0
+
     field :started_at, :utc_datetime_usec
     field :finished_at, :utc_datetime_usec
 
