@@ -43,6 +43,14 @@ and this project adheres to
 
 ### Added
 
+- Change a project's settings on the `2026-12-01` API, with the permissions the
+  settings page checks: `PATCH /api/projects/:id` for the name, description and
+  concurrency limit, `PUT /api/projects/:id/data_retention` for the retention
+  policy and periods, and `PUT /api/projects/:id/support_access` to turn support
+  access on or off. Each membership's abilities now include
+  `can_edit_data_retention`. Saving `erase_all` now always clears the dataclip
+  retention period, on the settings page too, where a disabled period field used
+  to leave the old one stored.
 - `GET /api/openapi.yaml` answers the OpenAPI spec for API version `2026-12-01`,
   with no token. In development, `/dev/api-docs` shows it in a browsable
   reference.

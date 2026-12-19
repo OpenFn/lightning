@@ -44,6 +44,7 @@ defmodule LightningWeb.API.Me.MembershipsTest do
                      "role" => "owner",
                      "abilities" => %{
                        "can_edit_project" => true,
+                       "can_edit_data_retention" => true,
                        "can_edit_workflows" => true,
                        "can_create_workflows" => true,
                        "can_delete_workflows" => true,
@@ -366,6 +367,7 @@ defmodule LightningWeb.API.Me.MembershipsTest do
 
       assert membership["attributes"]["abilities"] == %{
                "can_edit_project" => false,
+               "can_edit_data_retention" => false,
                "can_edit_workflows" => true,
                "can_create_workflows" => true,
                "can_delete_workflows" => true,
@@ -392,6 +394,7 @@ defmodule LightningWeb.API.Me.MembershipsTest do
 
       assert membership["attributes"]["abilities"] == %{
                "can_edit_project" => false,
+               "can_edit_data_retention" => false,
                "can_edit_workflows" => false,
                "can_create_workflows" => false,
                "can_delete_workflows" => false,
@@ -477,7 +480,7 @@ defmodule LightningWeb.API.Me.MembershipsTest do
       assert by_project |> Map.values() |> Enum.uniq() |> length() > 1
     end
 
-    test "let owners, admins and editors create and delete workflows, and not viewers",
+    test "let owners, admins and editors create and delete workflows, and not viewers, and only owners and admins change data retention",
          %{conn: conn, user: user} do
       for role <- @roles,
           do:
@@ -491,18 +494,25 @@ defmodule LightningWeb.API.Me.MembershipsTest do
           {attributes["role"],
            Map.take(attributes["abilities"], [
              "can_create_workflows",
-             "can_delete_workflows"
+             "can_delete_workflows",
+             "can_edit_data_retention"
            ])}
         end)
 
       assert by_role ==
                Map.new(
-                 [owner: true, admin: true, editor: true, viewer: false],
-                 fn {role, allowed} ->
+                 [
+                   owner: {true, true},
+                   admin: {true, true},
+                   editor: {true, false},
+                   viewer: {false, false}
+                 ],
+                 fn {role, {workflows, retention}} ->
                    {Atom.to_string(role),
                     %{
-                      "can_create_workflows" => allowed,
-                      "can_delete_workflows" => allowed
+                      "can_create_workflows" => workflows,
+                      "can_delete_workflows" => workflows,
+                      "can_edit_data_retention" => retention
                     }}
                  end
                )

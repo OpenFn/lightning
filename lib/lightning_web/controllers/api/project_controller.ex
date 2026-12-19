@@ -23,6 +23,13 @@ defmodule LightningWeb.API.ProjectController do
 
   The `PUT` answers 201 when it creates the project and 200 when it replaces
   one.
+
+  `PATCH /api/projects/:id`, `PUT /api/projects/:id/data_retention` and
+  `PUT /api/projects/:id/support_access` change an existing project's
+  settings, as its settings page does, each under the permission the page
+  checks for it. New in `2026-12-01`. Each body is checked against its
+  request body in the OpenAPI spec, and each answers the project as `show/2`
+  does.
   """
   use LightningWeb, :controller
 
@@ -43,7 +50,15 @@ defmodule LightningWeb.API.ProjectController do
 
   action_fallback FallbackController
 
-  plug :require_since, ~V[2026-12-01] when action in [:create, :update]
+  plug :require_since,
+       ~V[2026-12-01]
+       when action in [
+              :create,
+              :update,
+              :patch,
+              :put_data_retention,
+              :put_support_access
+            ]
 
   plug AuthorizeAction,
        {:project_users, :access_project}
@@ -51,7 +66,11 @@ defmodule LightningWeb.API.ProjectController do
 
   plug AuthorizeAction,
        {:project_users, :edit_project}
-       when action == :update
+       when action in [:update, :patch, :put_support_access]
+
+  plug AuthorizeAction,
+       {:project_users, :edit_data_retention}
+       when action == :put_data_retention
 
   plug AuthorizeAction,
        {:provisioning, :create_own_project}
@@ -264,6 +283,90 @@ defmodule LightningWeb.API.ProjectController do
         project ->
           replace(conn, project, fields, entries, under)
       end
+    end
+  end
+
+  @doc """
+  Changes a project's `name`, `description` and `concurrency`, the settings
+  page's general save, for its owner or an admin. New in `2026-12-01`.
+
+  A key left out keeps its value; `null` clears `description` or
+  `concurrency`. An id that names no project is never a create.
+  """
+  @spec patch(Plug.Conn.t(), map()) :: Plug.Conn.t() | {:error, term()}
+  def patch(conn, _params),
+    do:
+      change_settings(
+        conn,
+        :edit_project,
+        "updateProject",
+        ~w(name description concurrency)
+      )
+
+  @doc """
+  Replaces a project's data retention: `retention_policy`,
+  `history_retention_period` and `dataclip_retention_period`, every one sent,
+  under `edit_data_retention`, as the settings page's data storage save.
+  New in `2026-12-01`.
+
+  `erase_all` clears the dataclip period, whatever was sent for it. A
+  change of period emails the project's owner and admins.
+  """
+  @spec put_data_retention(Plug.Conn.t(), map()) ::
+          Plug.Conn.t() | {:error, term()}
+  def put_data_retention(conn, _params),
+    do:
+      change_settings(
+        conn,
+        :edit_data_retention,
+        "putProjectDataRetention",
+        ~w(retention_policy history_retention_period dataclip_retention_period)
+      )
+
+  @doc """
+  Turns support access on or off, `allow_support_access`, under
+  `edit_project`, as the settings page's toggle. Kept out of `patch/2`, as
+  the page keeps it out of its general save. New in `2026-12-01`.
+
+  Sending the value the project has changes nothing and records nothing.
+  """
+  @spec put_support_access(Plug.Conn.t(), map()) ::
+          Plug.Conn.t() | {:error, term()}
+  def put_support_access(conn, _params),
+    do:
+      change_settings(
+        conn,
+        :edit_project,
+        "putProjectSupportAccess",
+        ~w(allow_support_access)
+      )
+
+  # The spec closes each body to `keys`. Taking them again means a privileged
+  # field `update_project/3` would cast, such as `requires_mfa` or
+  # `scheduled_deletion`, never gets through a route if its spec is loosened.
+  defp change_settings(conn, action, operation_id, keys) do
+    with {:ok, project} <-
+           Target.project(
+             conn.assigns.scope,
+             Request.param(conn, "id"),
+             {:project_users, action}
+           ),
+         {:ok, body} <-
+           Request.document(conn, "projects", id: project.id, spec: operation_id),
+         :ok <- Errors.refuse(body.entries),
+         {:ok, project} <-
+           Projects.update_project(
+             project,
+             Map.take(body.attributes, keys),
+             conn.assigns.current_resource
+           ) do
+      render_project(conn, project)
+    else
+      {:error, %Ecto.Changeset{} = changeset} ->
+        {:error, Errors.problem(changeset, %{}, under: [:data, :attributes])}
+
+      error ->
+        error
     end
   end
 
