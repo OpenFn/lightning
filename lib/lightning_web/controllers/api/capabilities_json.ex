@@ -11,13 +11,10 @@ defmodule LightningWeb.API.CapabilitiesJSON do
       data: %{
         type: "capabilities",
         id: "server",
-        attributes: update_in(capabilities, [:server, :edition], &edition/1),
+        attributes: capabilities,
         links: %{self: self}
       },
       links: %{self: self}
     }
   end
-
-  defp edition(:open_source), do: "open-source"
-  defp edition(:saas), do: "saas"
 end

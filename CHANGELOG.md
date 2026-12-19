@@ -44,12 +44,11 @@ and this project adheres to
 ### Added
 
 - `GET /api/capabilities` on the `2026-12-01` API tells a client what a
-  Lightning offers before anyone signs in: its version and edition, whether
-  first setup is waiting, which ways of signing in it takes (service account,
-  single sign-on and sign-up among them), and whether it has billing. It takes
-  no credentials and answers everyone the same. A new `edition` extension
-  (`Lightning.Extensions.Edition`) lets the hosted build report itself as `saas`
-  and turn billing on; Lightning answers `open-source`, billing off.
+  Lightning offers before anyone signs in: its version, whether first setup is
+  waiting, which ways of signing in it takes (service account and single sign-on
+  among them), and whether it bills and takes sign-ups. It takes no credentials
+  and answers everyone the same. Billing is the new `:billing_enabled` setting,
+  off unless the hosted build turns it on.
 
 - Change a project's settings on the `2026-12-01` API, with the permissions the
   settings page checks: `PATCH /api/projects/:id` for the name, description and

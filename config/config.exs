@@ -44,8 +44,7 @@ config :lightning, Lightning.Extensions,
   account_hook: Lightning.Extensions.AccountHook,
   collection_hook: Lightning.Extensions.CollectionHook,
   project_hook: Lightning.Extensions.ProjectHook,
-  external_metrics: Lightning.Extensions.ExternalMetrics,
-  edition: Lightning.Extensions.OpenSourceEdition
+  external_metrics: Lightning.Extensions.ExternalMetrics
 
 config :lightning, Lightning.Extensions.Routing,
   session_opts: [on_mount: LightningWeb.InitAssigns],
@@ -216,6 +215,11 @@ config :philter,
   allowed_hosts: []
 
 config :lightning, :is_resettable_demo, false
+
+# Whether projects are billed on plans: only the hosted build, which brings the
+# billing code, turns it on. GET /api/capabilities reports it.
+config :lightning, :billing_enabled, false
+
 config :lightning, :default_retention_period, nil
 
 config :lightning, :claim_work_mem, nil

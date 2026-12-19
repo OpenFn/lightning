@@ -9,7 +9,7 @@ defmodule LightningWeb.Plugs.FirstSetup do
   def init(opts), do: opts
 
   def call(conn, _opts) do
-    case {required?(), conn.request_path} do
+    case {Accounts.first_setup_required?(), conn.request_path} do
       {true, "/first_setup"} ->
         conn
 
@@ -25,16 +25,5 @@ defmodule LightningWeb.Plugs.FirstSetup do
       {false, _path} ->
         conn
     end
-  end
-
-  @doc """
-  Whether the instance is waiting for its first superuser: first setup is
-  allowed and nobody has done it, so every page sends the browser to
-  `/first_setup`.
-  """
-  @spec required?() :: boolean()
-  def required? do
-    Lightning.Config.check_flag?(:allow_first_setup) == true and
-      not Accounts.has_one_superuser?()
   end
 end

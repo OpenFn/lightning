@@ -2134,6 +2134,25 @@ defmodule Lightning.AccountsTest do
     assert Accounts.has_one_superuser?()
   end
 
+  test "first_setup_required?/0 while first setup is allowed and there is no superuser" do
+    for {allowed, superuser?, required} <- [
+          {true, false, true},
+          {false, false, false},
+          {nil, false, false},
+          {true, true, false}
+        ] do
+      Mox.stub(Lightning.MockConfig, :check_flag?, fn
+        :allow_first_setup -> allowed
+        flag -> Lightning.Config.API.check_flag?(flag)
+      end)
+
+      if superuser?, do: insert(:user, role: :superuser)
+
+      assert Accounts.first_setup_required?() == required,
+             inspect({allowed, superuser?})
+    end
+  end
+
   describe "get_preference/2" do
     test "returns the correct preference value" do
       user = insert(:user, preferences: %{"editor.orientation" => "vertical"})

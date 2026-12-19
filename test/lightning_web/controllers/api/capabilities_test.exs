@@ -10,7 +10,6 @@ defmodule LightningWeb.API.CapabilitiesTest do
 
   alias Lightning.AuthProviders
   alias Lightning.Config.API, as: ConfigAPI
-  alias Lightning.Extensions.MockEdition
 
   @version to_string(Application.spec(:lightning, :vsn))
 
@@ -52,7 +51,7 @@ defmodule LightningWeb.API.CapabilitiesTest do
       for allowed <- [true, false] do
         stub_flag(:allow_signup, allowed)
 
-        assert read(conn) == body(auth_methods: [signup: allowed])
+        assert read(conn) == body(features: [signup: allowed])
       end
     end
 
@@ -77,48 +76,27 @@ defmodule LightningWeb.API.CapabilitiesTest do
     end
 
     @tag create_initial_user: false
-    test "says first setup is needed only while it is allowed and there is no superuser",
+    test "says first setup is needed while the instance waits for its first superuser",
          %{conn: conn} do
-      for {allowed, superuser?, required} <- [
-            {true, false, true},
-            {false, false, false},
-            {true, true, false}
-          ] do
-        stub_flag(:allow_first_setup, allowed)
-        if superuser?, do: insert(:user, role: :superuser)
+      stub_flag(:allow_first_setup, true)
 
-        assert read(conn) == body(server: [first_setup_required: required]),
-               inspect({allowed, superuser?})
-      end
+      assert read(conn) == body(server: [first_setup_required: true])
     end
 
-    test "names the edition and features the edition extension gives, a feature it leaves out off",
+    test "says whether projects are billed, as the config says now",
          %{conn: conn} do
-      for {edition, features, expected} <- [
-            {:saas, %{billing: true, billing_accounts: true},
-             [
-               server: [edition: "saas"],
-               features: [billing: true, billing_accounts: true]
-             ]},
-            {:saas, %{billing: true},
-             [server: [edition: "saas"], features: [billing: true]]},
-            {:open_source, %{}, []}
-          ] do
-        Mox.stub(MockEdition, :edition, fn -> edition end)
-        Mox.stub(MockEdition, :features, fn -> features end)
+      for enabled <- [true, false] do
+        stub_flag(:billing_enabled, enabled)
 
-        answer = get(conn, ~p"/api/capabilities")
-
-        assert assert_spec_response(answer, 200) == body(expected),
-               inspect({edition, features})
+        assert read(conn) == body(features: [billing: enabled])
       end
     end
   end
 
   defp read(conn), do: conn |> get(~p"/api/capabilities") |> json_response(200)
 
-  # The test config: no service account, no provider, signup and first setup
-  # off, and the open-source edition. `changes` names keys to change under
+  # The test config: no service account, no provider, and billing, signup and
+  # first setup off. `changes` names keys to change under
   # each group of attributes.
   defp body(changes \\ []) do
     attributes =
@@ -128,7 +106,6 @@ defmodule LightningWeb.API.CapabilitiesTest do
           "server" => %{
             "name" => "lightning",
             "version" => @version,
-            "edition" => "open-source",
             "first_setup_required" => false
           },
           "auth_methods" => %{
@@ -136,10 +113,9 @@ defmodule LightningWeb.API.CapabilitiesTest do
             "personal_access_token" => true,
             "service_account" => false,
             "mfa" => true,
-            "single_sign_on" => false,
-            "signup" => false
+            "single_sign_on" => false
           },
-          "features" => %{"billing" => false, "billing_accounts" => false}
+          "features" => %{"billing" => false, "signup" => false}
         },
         fn {group, keys}, attributes ->
           Map.update!(attributes, to_string(group), fn values ->

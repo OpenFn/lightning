@@ -77,11 +77,6 @@ defmodule LightningWeb.ConnCase do
       Lightning.Extensions.ProjectHook
     )
 
-    Mox.stub_with(
-      Lightning.Extensions.MockEdition,
-      Lightning.Extensions.OpenSourceEdition
-    )
-
     pid =
       Ecto.Adapters.SQL.Sandbox.start_owner!(Lightning.Repo,
         shared: not tags[:async]
