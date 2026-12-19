@@ -4,6 +4,7 @@ defmodule LightningWeb.API.ProvisioningRefusalsTest do
   import LightningWeb.API.ProvisioningHelpers
   import LightningWeb.API.ProblemHelpers
   import Lightning.Factories
+  import LightningWeb.API.SpecHelpers
 
   setup %{conn: conn} do
     {:ok, conn: put_req_header(conn, "accept", "application/json")}
@@ -161,6 +162,27 @@ defmodule LightningWeb.API.ProvisioningRefusalsTest do
       conn
       |> post(~p"/api/provision", other_body)
       |> assert_problem(403, :forbidden, [])
+    end
+
+    @tag api_version: "2026-12-01"
+    test "a repo connection token's document with no id needs projects:write, which creates a project, and nothing is written",
+         %{conn: conn} do
+      repo_connection =
+        insert(:project_repo_connection, project: insert(:project))
+
+      projects = Lightning.Repo.aggregate(Lightning.Projects.Project, :count)
+      %{body: body} = valid_payload(Ecto.UUID.generate())
+
+      conn =
+        conn
+        |> put_bearer(repo_connection.access_token)
+        |> post(~p"/api/provision", Map.delete(body, "id"))
+
+      assert_refused_for_scope(conn, "projects:write")
+      assert_spec_response(conn, 403)
+
+      assert Lightning.Repo.aggregate(Lightning.Projects.Project, :count) ==
+               projects
     end
 
     test "a caller who may not import gets the same 403 for an existing project, an unknown id, a malformed one and none, and nothing is written",

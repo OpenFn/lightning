@@ -3,6 +3,7 @@ defmodule LightningWeb.API.Session.ReadingAndSigningOutTest do
 
   import LightningWeb.API.ProblemHelpers
   import LightningWeb.API.SessionHelpers
+  import LightningWeb.API.SpecHelpers
   import Lightning.Factories
 
   alias Lightning.Accounts
@@ -36,6 +37,22 @@ defmodule LightningWeb.API.Session.ReadingAndSigningOutTest do
       |> assert_problem(400, :malformed, [])
     end
 
+    @tag api_version: "2026-12-01"
+    test "answers the session as the spec describes it", %{conn: conn} do
+      user = insert(:user)
+      answer = conn |> session_conn(user, csrf: false) |> get(~p"/api/session")
+
+      body = assert_spec_response(answer, 200)
+
+      assert body == %{
+               "data" => %{
+                 "state" => "signed_in",
+                 "user_id" => user.id,
+                 "csrf_token" => body["data"]["csrf_token"]
+               }
+             }
+    end
+
     test "answers an account past its confirmation deadline with its state" do
       Mox.stub(Lightning.MockConfig, :check_flag?, fn
         :require_email_verification -> true
@@ -65,12 +82,27 @@ defmodule LightningWeb.API.Session.ReadingAndSigningOutTest do
         ])
       end
     end
+
+    @tag api_version: "2026-12-01"
+    test "answers a session from another site as the spec describes it", %{
+      conn: conn
+    } do
+      conn =
+        conn
+        |> session_conn(insert(:user), origin: :cross)
+        |> get(~p"/api/session")
+
+      assert_session_refused(conn)
+      assert_spec_response(conn, 401)
+    end
   end
 
   describe "signing out" do
-    test "ends the session and its confirmed access, hangs up the person's sockets, and answers 204" do
+    @tag api_version: "2026-12-01"
+    test "ends the session and its confirmed access, hangs up the person's sockets, and answers 204",
+         %{conn: conn} do
       user = insert(:user)
-      conn = session_conn(build_conn(), user, access_confirmed: true)
+      conn = session_conn(conn, user, access_confirmed: true)
       session_token = get_session(conn, :user_token)
       sudo_token = conn |> get_session(:sudo_token) |> Base.decode64!()
       sockets = UserAuth.user_socket_topic(user)
@@ -79,6 +111,7 @@ defmodule LightningWeb.API.Session.ReadingAndSigningOutTest do
       answer = delete(conn, ~p"/api/session")
 
       assert response(answer, 204) == ""
+      assert_spec_response(answer, 204)
       refute Accounts.get_user_by_session_token(session_token)
       refute Accounts.sudo_session_token_valid?(user, sudo_token)
 
@@ -106,6 +139,25 @@ defmodule LightningWeb.API.Session.ReadingAndSigningOutTest do
 
       Repo.update!(Ecto.Changeset.change(user, disabled: false))
       conn |> get(~p"/api/session") |> assert_session_refused()
+    end
+
+    @tag api_version: "2026-12-01"
+    test "without the session's CSRF token is refused as the spec describes it",
+         %{conn: conn} do
+      conn =
+        conn
+        |> session_conn(insert(:user), csrf: false)
+        |> delete(~p"/api/session")
+
+      assert_problem(conn, 400, :invalid_header, [
+        %{
+          "header" => "x-csrf-token",
+          "code" => "required",
+          "detail" => "can't be blank"
+        }
+      ])
+
+      assert_spec_response(conn, 400)
     end
 
     test "of a sign-in still waiting for its MFA code ends it and hangs up nothing" do

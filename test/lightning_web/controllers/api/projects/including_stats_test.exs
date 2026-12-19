@@ -1,6 +1,7 @@
 defmodule LightningWeb.API.Projects.IncludingStatsTest do
   use LightningWeb.ConnCase, async: true
 
+  import LightningWeb.API.SpecHelpers
   import Lightning.Factories
 
   alias Lightning.Projects
@@ -46,7 +47,7 @@ defmodule LightningWeb.API.Projects.IncludingStatsTest do
       response =
         conn
         |> get(~p"/api/projects?include=stats")
-        |> json_response(200)
+        |> assert_spec_response(200)
 
       assert Enum.map(response["data"], & &1["relationships"]) == [
                %{"stats" => to_one("project-stats", busy)},
@@ -86,7 +87,7 @@ defmodule LightningWeb.API.Projects.IncludingStatsTest do
       response =
         conn
         |> get(~p"/api/projects?include=workflows,members,stats")
-        |> json_response(200)
+        |> assert_spec_response(200)
 
       assert [%{"relationships" => relationships}] = response["data"]
 
@@ -126,7 +127,7 @@ defmodule LightningWeb.API.Projects.IncludingStatsTest do
       included =
         conn
         |> get(~p"/api/projects?include=stats")
-        |> json_response(200)
+        |> assert_spec_response(200)
         |> Map.fetch!("included")
 
       overview =

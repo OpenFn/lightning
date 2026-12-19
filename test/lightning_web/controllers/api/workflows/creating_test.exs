@@ -277,6 +277,34 @@ defmodule LightningWeb.API.Workflows.CreatingTest do
       ])
     end
 
+    test "a list, or a trigger's webhook_response_config, that doesn't cast is a type entry where it was sent",
+         %{conn: conn, project: project} do
+      body = graph_body(project.id, [{"t", "a"}])
+      type = &%{"pointer" => &1, "code" => "type", "detail" => "is invalid"}
+
+      for {body, entries} <- [
+            # With no jobs to give new ids, the edge keeps the client's "a".
+            {%{body | "jobs" => "x"},
+             [
+               type.("#/jobs"),
+               %{
+                 "pointer" => "#/edges/0/target_job_id",
+                 "code" => "format",
+                 "detail" => "is not a valid UUID"
+               }
+             ]},
+            {update_in(body, ["triggers", Access.at(0)], fn trigger ->
+               Map.put(trigger, "webhook_response_config", %{
+                 "success_code" => "abc"
+               })
+             end), [type.("#/triggers/0/webhook_response_config/success_code")]}
+          ] do
+        conn
+        |> post(~p"/api/projects/#{project.id}/workflows/", Jason.encode!(body))
+        |> assert_problem(422, :invalid, entries)
+      end
+    end
+
     test "returns 402 when workflow limit has been reached", %{
       conn: conn,
       project: project
@@ -327,7 +355,7 @@ defmodule LightningWeb.API.Workflows.CreatingTest do
         %{
           "pointer" => "#/project_id",
           "code" => "mismatch",
-          "detail" => "does not match the id in the path"
+          "detail" => "does not match the id of the project"
         }
       ])
     end

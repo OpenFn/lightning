@@ -5,6 +5,7 @@ defmodule LightningWeb.API.Me.RevokingTokensTest do
   import LightningWeb.API.SessionHelpers
   import LightningWeb.ConnHelpers, only: [assign_bearer: 2]
   import Lightning.Factories
+  import LightningWeb.API.SpecHelpers
   import Lightning.ServiceAccountHelpers
 
   alias Lightning.Accounts.UserToken
@@ -26,7 +27,13 @@ defmodule LightningWeb.API.Me.RevokingTokensTest do
     |> insert()
   end
 
-  defp revoke(conn, id), do: delete(conn, ~p"/api/me/tokens/#{id}")
+  # Every answer, refusals included, is held to the spec as well as to the
+  # test's own assertions.
+  defp revoke(conn, id) do
+    conn
+    |> delete(~p"/api/me/tokens/#{id}")
+    |> tap(&assert_spec_response(&1, &1.status))
+  end
 
   defp with_token(conn, %UserToken{token: value}), do: assign_bearer(conn, value)
 

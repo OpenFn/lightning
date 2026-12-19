@@ -1,9 +1,11 @@
 defmodule LightningWeb.API.Projects.IncludingTest do
   use LightningWeb.ConnCase, async: true
 
+  import LightningWeb.API.SpecHelpers
   import Lightning.Factories
   import Lightning.QueryCountHelpers
   import LightningWeb.API.ProblemHelpers
+  import LightningWeb.API.SpecHelpers
 
   @moduletag api_version: "2026-12-01"
 
@@ -70,7 +72,7 @@ defmodule LightningWeb.API.Projects.IncludingTest do
       response =
         conn
         |> get(~p"/api/projects?include=workflows,members")
-        |> json_response(200)
+        |> assert_spec_response(200)
 
       url = LightningWeb.Endpoint.url()
 
@@ -180,7 +182,7 @@ defmodule LightningWeb.API.Projects.IncludingTest do
         response =
           conn
           |> get(~p"/api/projects?include=#{include}")
-          |> json_response(200)
+          |> assert_spec_response(200)
 
         assert [%{"relationships" => ^relationships}] = response["data"],
                include
@@ -209,7 +211,7 @@ defmodule LightningWeb.API.Projects.IncludingTest do
       response =
         conn
         |> get(~p"/api/projects?include=members")
-        |> json_response(200)
+        |> assert_spec_response(200)
 
       assert response["included"] ==
                Enum.map(memberships, &membership_record/1) ++
@@ -229,7 +231,7 @@ defmodule LightningWeb.API.Projects.IncludingTest do
       included =
         conn
         |> get(~p"/api/projects?include=members")
-        |> json_response(200)
+        |> assert_spec_response(200)
         |> Map.fetch!("included")
 
       [a, b] = Enum.map(projects, fn %{project_users: [pu]} -> pu end)
@@ -263,7 +265,7 @@ defmodule LightningWeb.API.Projects.IncludingTest do
       response =
         conn
         |> get(~p"/api/projects?include=workflows,members,stats")
-        |> json_response(200)
+        |> assert_spec_response(200)
 
       url = LightningWeb.Endpoint.url()
 
@@ -295,7 +297,7 @@ defmodule LightningWeb.API.Projects.IncludingTest do
       links =
         conn
         |> get(~p"/api/projects?include=members&page_size=1")
-        |> json_response(200)
+        |> assert_spec_response(200)
         |> Map.fetch!("links")
 
       base = "#{LightningWeb.Endpoint.url()}/api/projects?include=members"
@@ -314,7 +316,7 @@ defmodule LightningWeb.API.Projects.IncludingTest do
       list = fn ->
         conn
         |> get(~p"/api/projects?include=workflows,members,stats")
-        |> json_response(200)
+        |> assert_spec_response(200)
       end
 
       add_project = fn ->
@@ -345,7 +347,7 @@ defmodule LightningWeb.API.Projects.IncludingTest do
           count_queries(fn ->
             conn
             |> get(~p"/api/projects?include=#{include}")
-            |> json_response(200)
+            |> assert_spec_response(200)
           end)
 
         count
@@ -373,9 +375,9 @@ defmodule LightningWeb.API.Projects.IncludingTest do
             "workflows.stats",
             "workflows.last_work_order"
           ] do
-        conn
-        |> get(~p"/api/projects?include=workflows,#{value}")
-        |> assert_problem(400, :invalid_parameter, [
+        conn = get(conn, ~p"/api/projects?include=workflows,#{value}")
+
+        assert_problem(conn, 400, :invalid_parameter, [
           %{
             "parameter" => "include",
             "code" => "invalid_include",
@@ -383,6 +385,8 @@ defmodule LightningWeb.API.Projects.IncludingTest do
               "can't include #{value}; use workflows or members or stats"
           }
         ])
+
+        assert_spec_response(conn, 400)
       end
     end
   end

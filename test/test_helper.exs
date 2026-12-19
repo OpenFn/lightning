@@ -20,6 +20,7 @@ Mimic.copy(Lightning.Adaptors)
 Mimic.copy(Lightning.Adaptors.Config)
 Mimic.copy(Lightning.FailureEmail)
 Mimic.copy(Lightning.Projects.Provisioner)
+Mimic.copy(Lightning.Policies.ProjectUsers)
 Mimic.copy(Lightning.MetadataService)
 Mimic.copy(Lightning.OsProcess)
 

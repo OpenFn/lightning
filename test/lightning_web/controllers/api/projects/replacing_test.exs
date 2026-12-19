@@ -7,6 +7,7 @@ defmodule LightningWeb.API.Projects.ReplacingTest do
   import Lightning.Factories
   import Ecto.Query
   import Lightning.ServiceAccountHelpers
+  import LightningWeb.API.SpecHelpers
 
   @moduletag api_version: "2026-12-01"
 
@@ -45,7 +46,9 @@ defmodule LightningWeb.API.Projects.ReplacingTest do
           )
         )
 
-      response = json_response(conn, 201)
+      response =
+        conn |> assert_spec_response(201)
+
       self_link = "#{LightningWeb.Endpoint.url()}/api/projects/#{id}"
 
       # The URL it was put to already names it.
@@ -98,7 +101,7 @@ defmodule LightningWeb.API.Projects.ReplacingTest do
           %{"name" => "quiet", "members" => four_members()},
           %{"notify" => false}
         )
-        |> json_response(201)
+        |> assert_spec_response(201)
 
         assert all_enqueued(worker: Lightning.Accounts.UserNotifier) == []
 
@@ -106,7 +109,7 @@ defmodule LightningWeb.API.Projects.ReplacingTest do
           "name" => "loud",
           "members" => four_members()
         })
-        |> json_response(201)
+        |> assert_spec_response(201)
 
         assert length(all_enqueued(worker: Lightning.Accounts.UserNotifier)) ==
                  4
@@ -125,7 +128,7 @@ defmodule LightningWeb.API.Projects.ReplacingTest do
           ]
         })
 
-      assert json_response(conn, 201)
+      assert_spec_response(conn, 201)
       assert members_of(id) == [{owner.email, :owner}]
     end
 
@@ -170,7 +173,9 @@ defmodule LightningWeb.API.Projects.ReplacingTest do
           "members" => [%{"email" => insert(:user).email, "role" => "owner"}]
         })
 
-      response = json_response(conn, 200)
+      response =
+        conn |> assert_spec_response(200)
+
       project = Lightning.Repo.reload!(project)
 
       assert response["data"]["attributes"] == %{
@@ -200,7 +205,7 @@ defmodule LightningWeb.API.Projects.ReplacingTest do
           "members" => four_members()
         })
 
-      assert %{"id" => ^id} = json_response(conn, 201)["data"]
+      assert %{"id" => ^id} = assert_spec_response(conn, 201)["data"]
     end
   end
 end

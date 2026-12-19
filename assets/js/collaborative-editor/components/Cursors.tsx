@@ -1,6 +1,7 @@
 import { useEffect, useMemo } from 'react';
 
 import { useAwareness } from '../hooks/useAwareness';
+import { cssString } from '../utils/remoteUser';
 
 function BaseStyles() {
   const baseStyles = `
@@ -55,12 +56,17 @@ export function Cursors() {
   // Note: Uses live users only (not cached), always excludes local user
   const cursorsMap = useAwareness({ format: 'map' });
 
-  // Dynamic user-specific cursor styles - now using Map entries
+  // Per-user cursor styles. y-monaco only lets us style a remote cursor
+  // through its class name, so these rules have to be generated. The color
+  // comes from the awareness store, which derives it from the user ID, and
+  // the name goes through cssString() so any character displays as written.
   const userStyles = useMemo(() => {
     let cursorStyles = '';
 
     // Only iterate over users who actually have cursor/selection data
     for (const [clientId, user] of cursorsMap) {
+      if (!Number.isSafeInteger(clientId)) continue;
+
       cursorStyles += `
           .yRemoteSelection-${clientId} {
             background-color: ${user.user.color};
@@ -71,7 +77,7 @@ export function Cursors() {
           }
 
           .yRemoteSelectionHead-${clientId}::after {
-            content: "${user.user.name}";
+            content: ${cssString(user.user.name)};
             background: ${user.user.color};
           }
 
@@ -84,7 +90,7 @@ export function Cursors() {
         `;
     }
 
-    return { __html: cursorStyles };
+    return cursorStyles;
   }, [cursorsMap]);
 
   // Detect when a users cursor is near the top of the editor and flip the
@@ -130,7 +136,7 @@ export function Cursors() {
   return (
     <>
       <BaseStyles />
-      <style dangerouslySetInnerHTML={userStyles} />
+      <style>{userStyles}</style>
     </>
   );
 }

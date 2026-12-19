@@ -2,6 +2,7 @@ defmodule LightningWeb.API.LogLinesControllerTest do
   use LightningWeb.ConnCase, async: true
 
   import LightningWeb.API.ProblemHelpers
+  import LightningWeb.API.SpecHelpers
   import LightningWeb.ApiReadHelpers
   import Lightning.Factories
   import Lightning.ServiceAccountHelpers
@@ -344,6 +345,69 @@ defmodule LightningWeb.API.LogLinesControllerTest do
     end
   end
 
+  describe "at 2026-12-01" do
+    @describetag api_version: "2026-12-01"
+    setup [:assign_bearer_for_api, :create_project_for_current_user]
+
+    test "lists the project's log lines, with the filters in the page links",
+         %{conn: conn, project: project} do
+      run = insert_run(project)
+      step = insert(:step, runs: [run])
+
+      line =
+        insert_log_line(run,
+          message: "Fetched 3 records",
+          level: :error,
+          source: "JOB",
+          step: step
+        )
+
+      url = LightningWeb.Endpoint.url()
+
+      page =
+        "#{url}/api/log_lines?level=error&page=1&page_size=10&project_id=#{project.id}"
+
+      conn =
+        get(
+          conn,
+          ~p"/api/log_lines?#{%{project_id: project.id, level: "error"}}"
+        )
+
+      assert json_response(conn, 200) == %{
+               "data" => [
+                 %{
+                   "type" => "log_lines",
+                   "id" => line.id,
+                   "attributes" => %{
+                     "source" => "JOB",
+                     "level" => "error",
+                     "message" => "Fetched 3 records",
+                     "timestamp" => "2024-01-01T10:00:00.000000Z",
+                     "step_id" => step.id,
+                     "run_id" => run.id
+                   }
+                 }
+               ],
+               "included" => [],
+               "meta" => %{
+                 "total_entries" => 1,
+                 "total_pages" => 1,
+                 "page_number" => 1,
+                 "page_size" => 10
+               },
+               "links" => %{
+                 "self" => page,
+                 "first" => page,
+                 "last" => page,
+                 "next" => nil,
+                 "prev" => nil
+               }
+             }
+
+      assert_spec_response(conn, 200)
+    end
+  end
+
   describe "who may reach it" do
     setup [:assign_bearer_for_api, :create_project_for_current_user]
 
@@ -353,9 +417,10 @@ defmodule LightningWeb.API.LogLinesControllerTest do
       elsewhere = insert(:project)
       insert_log_line(insert_run(elsewhere), level: :error)
 
-      conn
-      |> get(~p"/api/log_lines?#{%{project_id: elsewhere.id}}")
-      |> assert_problem(403, :forbidden, [])
+      assert_refusals([
+        {conn, ~p"/api/log_lines?#{%{project_id: elsewhere.id}}", 403,
+         :forbidden, []}
+      ])
     end
 
     test "only a caller who may learn which projects exist hears that a project_id names none, or isn't a UUID",
@@ -380,18 +445,19 @@ defmodule LightningWeb.API.LogLinesControllerTest do
         not_a_uuid_entry(%{"parameter" => "project_id"})
       ]
 
-      for {caller, project_id, status, code, entries} <- [
-            {short_of_mfa, guarded.id, 403, :forbidden, []},
-            {member, unknown, 403, :forbidden, []},
-            {member, "not-a-uuid", 403, :forbidden, []},
-            {superuser, unknown, 404, :not_found, []},
-            {superuser, "not-a-uuid", 400, :invalid_parameter, not_uuid},
-            {service_account, unknown, 404, :not_found, []}
-          ] do
-        caller
-        |> get(~p"/api/log_lines?#{%{project_id: project_id}}")
-        |> assert_problem(status, code, entries)
-      end
+      assert_refusals(
+        for {caller, project_id, status, code, entries} <- [
+              {short_of_mfa, guarded.id, 403, :forbidden, []},
+              {member, unknown, 403, :forbidden, []},
+              {member, "not-a-uuid", 403, :forbidden, []},
+              {superuser, unknown, 404, :not_found, []},
+              {superuser, "not-a-uuid", 400, :invalid_parameter, not_uuid},
+              {service_account, unknown, 404, :not_found, []}
+            ] do
+          {caller, ~p"/api/log_lines?#{%{project_id: project_id}}", status, code,
+           entries}
+        end
+      )
     end
   end
 end

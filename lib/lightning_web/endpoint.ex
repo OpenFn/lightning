@@ -38,11 +38,18 @@ defmodule LightningWeb.Endpoint do
       connect_info: [:peer_data, :uri, :user_agent, session: @session_options]
     ]
 
+  # A worker sends each step's output in one message, of up to
+  # max_frame_size bytes. Decoding a message needs many times its size: a
+  # realistic 11 MB output needs about 450 MB, and Phoenix's default
+  # max_parse_heap_size (4,000,000 words, 32 MB) refuses outputs of a few MB.
+  # max_parse_heap_size is in words: 64,000,000 is 512 MB on a 64-bit system.
+  # Change the two limits together.
   socket "/worker", LightningWeb.WorkerSocket,
     websocket: [
       error_handler: {LightningWeb.WorkerSocket, :handle_error, []},
       compress: true,
-      max_frame_size: 11_000_000
+      max_frame_size: 11_000_000,
+      max_parse_heap_size: 64_000_000
     ],
     longpoll: false
 

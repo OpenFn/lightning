@@ -5,6 +5,7 @@ defmodule LightningWeb.API.UsersUpdatingTest do
   import Lightning.RaceHelpers
   import Lightning.Factories
   import LightningWeb.ApiUsersHelpers
+  import LightningWeb.API.SpecHelpers
   import Lightning.ServiceAccountHelpers, only: [with_scopes: 3]
 
   alias Lightning.Accounts
@@ -51,6 +52,39 @@ defmodule LightningWeb.API.UsersUpdatingTest do
 
       assert %User{first_name: "Grace", last_name: "Hopper", role: :superuser} =
                Accounts.get_user(user.id)
+    end
+
+    @tag api_version: "2026-12-01"
+    test "answers the changed user as the spec describes it, and refuses email",
+         %{conn: conn, user: user} do
+      changed = patch(conn, ~p"/api/users/#{user.id}", %{first_name: "Grace"})
+
+      assert assert_spec_response(changed, 200) == %{
+               "data" => %{
+                 "type" => "users",
+                 "id" => user.id,
+                 "attributes" => %{
+                   "email" => "patched@example.com",
+                   "first_name" => "Grace",
+                   "last_name" => "Lovelace",
+                   "role" => "user"
+                 },
+                 "links" => %{"self" => user_url(user.id)}
+               }
+             }
+
+      refused =
+        patch(conn, ~p"/api/users/#{user.id}", %{email: "new@example.com"})
+
+      assert_problem(refused, 422, :invalid, [
+        %{
+          "pointer" => "#/email",
+          "code" => "unknown_key",
+          "detail" => "is not accepted"
+        }
+      ])
+
+      assert_spec_response(refused, 422)
     end
 
     test "a user another request deletes mid-update answers 409 concurrent_edit",

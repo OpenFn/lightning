@@ -8,6 +8,7 @@ defmodule LightningWeb.API.Projects.CreatingTest do
   import Ecto.Query
   import Lightning.Factories
   import Lightning.ServiceAccountHelpers
+  import LightningWeb.API.SpecHelpers
 
   alias Lightning.Projects.Project
 
@@ -27,7 +28,10 @@ defmodule LightningWeb.API.Projects.CreatingTest do
           "description" => "Patient intake to DHIS2"
         })
 
-      %{"data" => %{"id" => id}} = response = json_response(conn, 201)
+      %{"data" => %{"id" => id}} =
+        response =
+        conn |> assert_spec_response(201)
+
       project = Lightning.Repo.get!(Project, id)
       self_link = "#{LightningWeb.Endpoint.url()}/api/projects/#{id}"
 
@@ -78,7 +82,7 @@ defmodule LightningWeb.API.Projects.CreatingTest do
         response =
           conn
           |> post_project(%{"name" => typed})
-          |> json_response(201)
+          |> assert_spec_response(201)
 
         assert response["data"]["attributes"]["name"] == name,
                "#{inspect(typed)} became #{response["data"]["attributes"]["name"]}"
@@ -94,7 +98,7 @@ defmodule LightningWeb.API.Projects.CreatingTest do
 
       conn
       |> post_project(%{"name" => "Clinic Intake"})
-      |> json_response(201)
+      |> assert_spec_response(201)
 
       assert Lightning.Repo.aggregate(
                from(p in Project, where: p.name == "clinic-intake"),
@@ -134,9 +138,9 @@ defmodule LightningWeb.API.Projects.CreatingTest do
                }
              ]}
           ] do
-        conn
-        |> post_project(attributes)
-        |> assert_problem(422, :invalid, entries)
+        conn = post_project(conn, attributes)
+        assert_problem(conn, 422, :invalid, entries)
+        assert_spec_response(conn, 422)
       end
 
       assert Lightning.Repo.aggregate(Project, :count) == 0
@@ -233,7 +237,7 @@ defmodule LightningWeb.API.Projects.CreatingTest do
       conn
       |> with_pat(user)
       |> post_project(%{"name" => "acme"})
-      |> json_response(201)
+      |> assert_spec_response(201)
 
       assert [%Project{id: id}] = Lightning.Repo.all(Project)
       assert members_of(id) == [{user.email, :owner}]

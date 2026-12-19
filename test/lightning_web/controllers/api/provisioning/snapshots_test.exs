@@ -4,6 +4,7 @@ defmodule LightningWeb.API.ProvisioningSnapshotsTest do
   import LightningWeb.API.ProvisioningHelpers
   import LightningWeb.API.ProblemHelpers
   import Lightning.Factories
+  import LightningWeb.API.SpecHelpers
 
   alias Lightning.Workflows.Snapshot
 
@@ -72,6 +73,68 @@ defmodule LightningWeb.API.ProvisioningSnapshotsTest do
 
       assert %{"workflows" => workflows} = response["data"]
       assert Enum.count(workflows) == 2
+    end
+
+    @tag api_version: "2026-12-01"
+    test "answers a snapshot under its workflow's id, without the workflow's own fields",
+         %{conn: conn, user: user} do
+      project = insert(:project, project_users: [%{user_id: user.id}])
+
+      %{jobs: [job], triggers: [trigger], edges: [edge]} =
+        workflow = insert(:simple_workflow, project: project, name: "Intake")
+
+      {:ok, snapshot} = Snapshot.create(workflow)
+
+      project_only =
+        conn
+        |> get(~p"/api/provision/#{project.id}")
+        |> assert_spec_response(200)
+        |> get_in(["data"])
+        |> Map.delete("workflows")
+
+      body =
+        conn
+        |> get(~p"/api/provision/#{project.id}", snapshots: [snapshot.id])
+        |> assert_spec_response(200)
+
+      assert body == %{
+               "data" =>
+                 Map.put(project_only, "workflows", [
+                   %{
+                     "id" => workflow.id,
+                     "name" => "Intake",
+                     "inserted_at" =>
+                       snapshot.inserted_at |> Jason.encode!() |> Jason.decode!(),
+                     "lock_version" => snapshot.lock_version,
+                     "jobs" => [
+                       %{
+                         "id" => job.id,
+                         "name" => job.name,
+                         "adaptor" => job.adaptor,
+                         "body" => job.body,
+                         "project_credential_id" => nil
+                       }
+                     ],
+                     "triggers" => [
+                       %{
+                         "id" => trigger.id,
+                         "type" => "webhook",
+                         "enabled" => true,
+                         "webhook_reply" => "before_start"
+                       }
+                     ],
+                     "edges" => [
+                       %{
+                         "id" => edge.id,
+                         "source_trigger_id" => trigger.id,
+                         "target_job_id" => job.id,
+                         "condition_type" => "always",
+                         "enabled" => true
+                       }
+                     ]
+                   }
+                 ])
+             }
     end
 
     test "does not return snapshots from another project", %{
@@ -178,16 +241,22 @@ defmodule LightningWeb.API.ProvisioningSnapshotsTest do
             ~p"/api/provision/#{project.id}",
             ~p"/api/provision/yaml?id=#{project.id}"
           ],
-          snapshots <- ["true", ["not-a-uuid"]] do
-        conn
-        |> get(path, snapshots: snapshots)
-        |> assert_problem(400, :invalid_parameter, [
+          snapshots <- ["true", ["not-a-uuid"]],
+          version <- ["2022-03-01", "2026-12-01"] do
+        conn =
+          conn
+          |> put_req_header("lightning-api-version", version)
+          |> get(path, snapshots: snapshots)
+
+        assert_problem(conn, 400, :invalid_parameter, [
           %{
             "parameter" => "snapshots",
             "code" => "type",
             "detail" => "is invalid"
           }
         ])
+
+        if version == "2026-12-01", do: assert_spec_response(conn, 400)
       end
     end
   end

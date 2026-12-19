@@ -44,6 +44,50 @@ defmodule LightningWeb.ApiCredentialsHelpers do
   def links(project_ids),
     do: Enum.map(project_ids, &%{"project_id" => &1})
 
+  @doc """
+  What the credentials routes answer for the stored credential `id`, naming
+  `projects`, the linked projects the caller may open.
+  """
+  def credential_json(id, projects) do
+    credential =
+      Credentials.get_credential!(id) |> Repo.preload(:project_credentials)
+
+    %{
+      "id" => credential.id,
+      "name" => credential.name,
+      "schema" => credential.schema,
+      "external_id" => credential.external_id,
+      "user_id" => credential.user_id,
+      "project_credentials" =>
+        Enum.map(
+          credential.project_credentials,
+          &%{
+            "id" => &1.id,
+            "project_id" => &1.project_id,
+            "credential_id" => &1.credential_id,
+            "inserted_at" => DateTime.to_iso8601(&1.inserted_at),
+            "updated_at" => DateTime.to_iso8601(&1.updated_at)
+          }
+        ),
+      "projects" =>
+        Enum.map(
+          projects,
+          &%{"id" => &1.id, "name" => &1.name, "description" => &1.description}
+        ),
+      "inserted_at" => DateTime.to_iso8601(credential.inserted_at),
+      "updated_at" => DateTime.to_iso8601(credential.updated_at)
+    }
+  end
+
+  @doc "The page links of a list at `path` that fits on one page."
+  def single_page_links(path, query \\ %{}) do
+    url =
+      "#{LightningWeb.Endpoint.url()}#{path}?" <>
+        URI.encode_query(Map.merge(query, %{"page" => 1, "page_size" => 10}))
+
+    %{"self" => url, "first" => url, "last" => url, "prev" => nil, "next" => nil}
+  end
+
   def main_body(credential_id),
     do: Credentials.get_credential_body(credential_id, "main").body
 

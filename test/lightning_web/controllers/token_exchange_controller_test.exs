@@ -3,6 +3,7 @@ defmodule LightningWeb.TokenExchangeControllerTest do
 
   import ExUnit.CaptureLog
   import Lightning.ServiceAccountHelpers
+  import LightningWeb.API.SpecHelpers, only: [assert_spec_response: 2]
 
   alias Lightning.ServiceAccount.Assertion
 
@@ -51,7 +52,7 @@ defmodule LightningWeb.TokenExchangeControllerTest do
   # OAuth allows only these characters in an error_description, which leave
   # out double quotes and backslashes.
   defp assert_refused(conn, status, error, description) do
-    body = json_response(conn, status)
+    body = assert_spec_response(conn, status)
 
     assert body == %{"error" => error, "error_description" => description}
     assert get_resp_header(conn, "www-authenticate") == []
@@ -107,7 +108,7 @@ defmodule LightningWeb.TokenExchangeControllerTest do
                "token_type" => "Bearer",
                "expires_in" => 300,
                "scope" => "users:read users:write projects:write"
-             } = json_response(conn, 200)
+             } = assert_spec_response(conn, 200)
 
       assert get_resp_header(conn, "cache-control") == ["no-store"]
 

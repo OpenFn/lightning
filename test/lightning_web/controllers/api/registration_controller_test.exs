@@ -2,6 +2,7 @@ defmodule LightningWeb.API.RegistrationControllerTest do
   use LightningWeb.ConnCase, async: true
 
   import LightningWeb.API.ProblemHelpers
+  import LightningWeb.API.SpecHelpers
   import Mox
 
   setup %{conn: conn} do
@@ -12,6 +13,16 @@ defmodule LightningWeb.API.RegistrationControllerTest do
     conn = post(conn, ~p"/api/users/register")
 
     assert_problem(conn, 501, :not_implemented, [])
+  end
+
+  @tag api_version: "2026-12-01"
+  test "create with no extension is refused as the spec describes it", %{
+    conn: conn
+  } do
+    conn = post(conn, ~p"/api/users/register")
+
+    assert_problem(conn, 501, :not_implemented, [])
+    assert_spec_response(conn, 501)
   end
 
   test "create with valid extension", %{conn: conn} do

@@ -118,6 +118,7 @@ defmodule Lightning.Workflows.Workflow do
       "positions can't contain a null byte"
     )
     |> Validators.validate_uuid(:project_id)
+    |> Validators.validate_uuid(:id)
     |> assoc_constraint(:project)
     |> validate_number(:concurrency, greater_than_or_equal_to: 1)
     |> validate_required([:name])
@@ -129,6 +130,7 @@ defmodule Lightning.Workflows.Workflow do
       :name,
       "workflow name is too long, please use a shorter one"
     )
+    |> unique_constraint(:id, name: "workflows_pkey")
     |> unique_constraint([:name, :project_id],
       message:
         "A workflow with this name already exists (possibly pending deletion) in this project."
@@ -138,6 +140,27 @@ defmodule Lightning.Workflows.Workflow do
   def request_deletion_changeset(workflow, attrs) do
     workflow
     |> cast(attrs, [:deleted_at])
+  end
+
+  @doc """
+  Puts `state` in step with the triggers a changeset sends: `:live` when any
+  of them is enabled, `:draft` when none is. A changeset that leaves the
+  triggers alone keeps its state.
+  """
+  @spec sync_state(Ecto.Changeset.t(t())) :: Ecto.Changeset.t(t())
+  def sync_state(%Ecto.Changeset{data: %__MODULE__{}} = changeset) do
+    case fetch_change(changeset, :triggers) do
+      {:ok, triggers} ->
+        live? =
+          triggers
+          |> Enum.reject(&(&1.action in [:replace, :delete]))
+          |> Enum.any?(&(get_field(&1, :enabled) == true))
+
+        put_change(changeset, :state, if(live?, do: :live, else: :draft))
+
+      :error ->
+        changeset
+    end
   end
 
   @doc """

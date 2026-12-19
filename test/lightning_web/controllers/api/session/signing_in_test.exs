@@ -3,6 +3,7 @@ defmodule LightningWeb.API.Session.SigningInTest do
 
   import LightningWeb.API.ProblemHelpers
   import LightningWeb.API.SessionHelpers
+  import LightningWeb.API.SpecHelpers
   import Lightning.Factories
 
   alias Lightning.Accounts
@@ -33,6 +34,14 @@ defmodule LightningWeb.API.Session.SigningInTest do
     |> recycle()
     |> from_own_page()
     |> put_req_header("x-csrf-token", csrf_token)
+  end
+
+  # `recycle/1` keeps the cookies but not the version header.
+  defp same_browser(conn) do
+    conn
+    |> recycle()
+    |> from_own_page()
+    |> put_req_header("lightning-api-version", "2026-12-01")
   end
 
   defp assert_signed_in(conn, user) do
@@ -74,6 +83,19 @@ defmodule LightningWeb.API.Session.SigningInTest do
       next
       |> post(~p"/api/projects/#{project.id}/workflows", "[1]")
       |> assert_problem(400, :malformed, [])
+    end
+
+    @tag api_version: "2026-12-01"
+    test "answers the session as the spec describes it", %{conn: conn} do
+      user = insert(:user)
+
+      conn =
+        conn
+        |> from_own_page()
+        |> sign_in(%{email: user.email, password: @password})
+
+      assert_signed_in(conn, user)
+      assert_spec_response(conn, 201)
     end
 
     test "answers an account past its confirmation deadline with its state" do
@@ -140,6 +162,19 @@ defmodule LightningWeb.API.Session.SigningInTest do
         assert get_resp_header(conn, "set-cookie") == []
       end
     end
+
+    @tag api_version: "2026-12-01"
+    test "refuses a wrong password as the spec describes it", %{conn: conn} do
+      user = insert(:user)
+
+      conn =
+        conn
+        |> from_own_page()
+        |> sign_in(%{email: user.email, password: "not the password"})
+
+      assert_invalid_credentials(conn)
+      assert_spec_response(conn, 401)
+    end
   end
 
   describe "signing in to an account with MFA" do
@@ -162,6 +197,32 @@ defmodule LightningWeb.API.Session.SigningInTest do
       next
       |> get(~p"/api/projects")
       |> assert_unauthenticated(:unauthenticated, ["Bearer"])
+    end
+
+    @tag api_version: "2026-12-01"
+    test "answers mfa_required as the spec describes it, and the code finishes signing in",
+         %{conn: conn} do
+      user = mfa_user()
+
+      asked =
+        conn
+        |> from_own_page()
+        |> sign_in(%{email: user.email, password: @password})
+
+      assert_unauthenticated(asked, :mfa_required, @session_challenge)
+      assert_spec_response(asked, 401)
+
+      read = asked |> same_browser() |> get(~p"/api/session")
+      csrf_token = assert_spec_response(read, 200)["data"]["csrf_token"]
+
+      finished =
+        read
+        |> same_browser()
+        |> put_req_header("x-csrf-token", csrf_token)
+        |> sign_in(%{mfa_code: totp(user)})
+
+      assert_signed_in(finished, user)
+      assert_spec_response(finished, 201)
     end
 
     test "with the password and a code in one request signs in" do
@@ -342,6 +403,21 @@ defmodule LightningWeb.API.Session.SigningInTest do
         |> sign_in(body)
         |> assert_problem(422, :invalid, entries)
       end
+    end
+
+    @tag api_version: "2026-12-01"
+    test "is refused as the spec describes it", %{conn: conn} do
+      conn = conn |> from_own_page() |> sign_in(%{email: "a@example.com"})
+
+      assert_problem(conn, 422, :invalid, [
+        %{
+          "pointer" => "#/password",
+          "code" => "required",
+          "detail" => "can't be blank"
+        }
+      ])
+
+      assert_spec_response(conn, 422)
     end
 
     test "that finishes a pending sign-in reports every problem together, and keeps waiting for the code" do

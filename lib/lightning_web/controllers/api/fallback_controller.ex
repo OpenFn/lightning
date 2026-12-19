@@ -18,8 +18,6 @@ defmodule LightningWeb.API.FallbackController do
 
   require Logger
 
-  @not_a_uuid {"is not a UUID", validation: :cast, type: :binary_id}
-
   # action_fallback hands the action's result to init/1, then to call/2.
   @doc false
   @spec init(term()) :: term()
@@ -94,7 +92,7 @@ defmodule LightningWeb.API.FallbackController do
   end
 
   defp refuse_id(conn, code, location) do
-    entry = Errors.entry(location, @not_a_uuid)
+    entry = Errors.entry(location, Errors.not_a_uuid())
     Problem.respond(conn, Problem.new(code, errors: [entry]))
   end
 end

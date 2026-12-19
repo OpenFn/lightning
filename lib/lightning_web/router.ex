@@ -127,6 +127,7 @@ defmodule LightningWeb.Router do
         :metadata
 
     post "/api/oauth/token", TokenExchangeController, :token
+    get "/api/openapi.yaml", API.OpenApiController, :show
   end
 
   ## JSON API
@@ -148,7 +149,9 @@ defmodule LightningWeb.Router do
       resources "/credentials", API.CredentialController, only: [:index]
 
       resources "/workflows", API.WorkflowsController,
-        only: [:index, :show, :create, :update]
+        only: [:index, :show, :create, :update, :delete]
+
+      put "/workflows/:id/enabled", API.WorkflowsController, :put_enabled
 
       resources "/jobs", API.JobController, only: [:index, :show]
       resources "/work_orders", API.WorkOrdersController, only: [:index, :show]
@@ -450,6 +453,7 @@ defmodule LightningWeb.Router do
 
       live "/components", LightningWeb.Dev.ComponentsLive, :index
       live "/react", LightningWeb.Dev.ReactLive, :index
+      get "/api-docs", LightningWeb.Dev.ApiDocsController, :show
     end
   end
 

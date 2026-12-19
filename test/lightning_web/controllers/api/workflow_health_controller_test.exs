@@ -3,6 +3,7 @@ defmodule LightningWeb.API.WorkflowHealthControllerTest do
 
   import Lightning.Factories
   import LightningWeb.API.ProblemHelpers
+  import LightningWeb.API.SpecHelpers
 
   alias Lightning.Workflows.Snapshot
 
@@ -256,7 +257,9 @@ defmodule LightningWeb.API.WorkflowHealthControllerTest do
       )
 
       outcomes =
-        conn |> get_outcomes(user, project.id, workflow.id) |> json_response(200)
+        conn
+        |> get_outcomes(user, project.id, workflow.id)
+        |> assert_spec_response(200)
 
       assert %{"from" => from, "to" => to} = outcomes["window"]
       assert {:ok, from, _} = DateTime.from_iso8601(from)
@@ -274,7 +277,9 @@ defmodule LightningWeb.API.WorkflowHealthControllerTest do
       workflow: workflow
     } do
       outcomes =
-        conn |> get_outcomes(user, project.id, workflow.id) |> json_response(200)
+        conn
+        |> get_outcomes(user, project.id, workflow.id)
+        |> assert_spec_response(200)
 
       assert outcomes["counts"] ==
                Map.new(Lightning.WorkOrder.final_states(), &{to_string(&1), 0})
@@ -322,7 +327,7 @@ defmodule LightningWeb.API.WorkflowHealthControllerTest do
       body =
         conn
         |> get_failures(user, project.id, workflow.id)
-        |> json_response(200)
+        |> assert_spec_response(200)
 
       assert %{"from" => from, "to" => to} = body["window"]
       assert {:ok, from, _} = DateTime.from_iso8601(from)
@@ -352,7 +357,7 @@ defmodule LightningWeb.API.WorkflowHealthControllerTest do
       body =
         conn
         |> get_failures(user, project.id, workflow.id)
-        |> json_response(200)
+        |> assert_spec_response(200)
 
       assert body["signatures"] == []
     end
@@ -388,7 +393,7 @@ defmodule LightningWeb.API.WorkflowHealthControllerTest do
       response =
         conn
         |> get_runs(user, project.id, workflow.id, %{"days" => "1"})
-        |> json_response(200)
+        |> assert_spec_response(200)
 
       assert Enum.sum_by(response["buckets"], & &1["failed"]) == 1
       assert Enum.sum_by(response["buckets"], & &1["success"]) == 0
@@ -410,7 +415,7 @@ defmodule LightningWeb.API.WorkflowHealthControllerTest do
         |> get_runs(user, project.id, workflow.id, %{"days" => "1"}, [
           {"x-timezone", "Africa/Nairobi"}
         ])
-        |> json_response(200)
+        |> assert_spec_response(200)
 
       assert response["timezone"] == "Africa/Nairobi"
 
@@ -429,7 +434,7 @@ defmodule LightningWeb.API.WorkflowHealthControllerTest do
       response =
         conn
         |> get_runs(user, project.id, workflow.id, %{"days" => "1"})
-        |> json_response(200)
+        |> assert_spec_response(200)
 
       assert response["timezone"] == "Etc/UTC"
     end
@@ -447,7 +452,7 @@ defmodule LightningWeb.API.WorkflowHealthControllerTest do
         |> get_runs(user, project.id, workflow.id, %{"days" => "1"}, [
           {"x-timezone", "Etc/Unknown"}
         ])
-        |> json_response(200)
+        |> assert_spec_response(200)
 
       assert response["timezone"] == "Etc/UTC"
     end
@@ -527,7 +532,7 @@ defmodule LightningWeb.API.WorkflowHealthControllerTest do
           |> get_outcomes(user, project.id, workflow.id, %{
             "days" => Integer.to_string(days)
           })
-          |> json_response(200)
+          |> assert_spec_response(200)
 
         assert %{"from" => from, "to" => to} = outcomes["window"]
         assert {:ok, from, _} = DateTime.from_iso8601(from)
@@ -539,7 +544,7 @@ defmodule LightningWeb.API.WorkflowHealthControllerTest do
           |> get_failures(user, project.id, workflow.id, %{
             "days" => Integer.to_string(days)
           })
-          |> json_response(200)
+          |> assert_spec_response(200)
 
         assert %{"from" => from, "to" => to} = failures["window"]
         assert {:ok, from, _} = DateTime.from_iso8601(from)
@@ -555,8 +560,10 @@ defmodule LightningWeb.API.WorkflowHealthControllerTest do
       workflow: workflow
     } do
       for bad_days <- ["banana", "36500", "0", "7.5", "007", plant_sentinel("d")] do
-        conn
-        |> get_outcomes(user, project.id, workflow.id, %{"days" => bad_days})
+        refused =
+          get_outcomes(conn, user, project.id, workflow.id, %{"days" => bad_days})
+
+        refused
         |> refute_sentinel()
         |> assert_problem(400, :invalid_parameter, [
           %{
@@ -565,6 +572,8 @@ defmodule LightningWeb.API.WorkflowHealthControllerTest do
             "detail" => "is invalid"
           }
         ])
+
+        assert_spec_response(refused, 400)
       end
     end
   end

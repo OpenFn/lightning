@@ -115,16 +115,8 @@ defmodule LightningWeb.API.SentinelSweepTest do
   }
 
   # A route a version adds answers 404 to a request for an earlier version,
-  # once the token is checked.
-  @added %{
-    {:post, "/api/projects"} => ~D[2026-12-01],
-    {:put, "/api/projects/:id"} => ~D[2026-12-01],
-    {:get, "/api/me"} => ~D[2026-12-01],
-    {:patch, "/api/me"} => ~D[2026-12-01],
-    {:get, "/api/me/memberships"} => ~D[2026-12-01],
-    {:get, "/api/me/tokens"} => ~D[2026-12-01],
-    {:delete, "/api/me/tokens/:id"} => ~D[2026-12-01]
-  }
+  # once the token is checked. The spec marks those routes with `x-added-in`.
+  @added LightningWeb.API.SpecHelpers.added_routes()
 
   setup do
     user = insert(:user)
@@ -169,17 +161,17 @@ defmodule LightningWeb.API.SentinelSweepTest do
     end
   end
 
-  test "a member who names ids that aren't there is refused for a project, and gets not found or the token refusal elsewhere",
+  test "a member who names ids that aren't there is refused for a project, and gets not found or the token refusal elsewhere, and a route with no ids is found from the version that added it",
        %{
          member: member
        } do
     for route <- in_scope_routes() do
       conn = request(member, route, %{})
 
-      if has_path_parameter?(route) do
+      if has_path_parameter?(route) or not at_its_version?(route) do
         assert_answer(conn, route, :planted)
       else
-        assert_any_problem(conn, route)
+        assert_found(conn, route)
       end
     end
   end
@@ -264,6 +256,8 @@ defmodule LightningWeb.API.SentinelSweepTest do
   end
 
   defp in_scope?("/api/oauth/" <> _), do: false
+  # A public document, not an API resource: no token, no version, YAML.
+  defp in_scope?("/api/openapi.yaml"), do: false
   defp in_scope?("/api/" <> _), do: true
   defp in_scope?("/collections" <> _), do: true
   defp in_scope?("/adaptors/catalogue"), do: true
@@ -437,6 +431,17 @@ defmodule LightningWeb.API.SentinelSweepTest do
         param == "id" or String.ends_with?(param, "_id") do
       not_a_uuid_entry(%{"path" => param})
     end
+  end
+
+  # With no id to miss, a 404 means the route isn't there at this version.
+  defp assert_found(conn, route) do
+    with_route(route, :planted, fn ->
+      assert conn.status != 404,
+             "answers 404; if a later version added it, mark its operation " <>
+               "x-added-in in the spec"
+    end)
+
+    assert_any_problem(conn, route)
   end
 
   defp assert_any_problem(conn, route) do

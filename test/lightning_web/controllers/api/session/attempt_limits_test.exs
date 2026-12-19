@@ -3,6 +3,7 @@ defmodule LightningWeb.API.Session.AttemptLimitsTest do
 
   import LightningWeb.API.ProblemHelpers
   import LightningWeb.API.SessionHelpers
+  import LightningWeb.API.SpecHelpers
   import Lightning.Factories
   import Lightning.SignInAttemptHelpers, only: [assert_retry_after: 1]
 
@@ -49,6 +50,20 @@ defmodule LightningWeb.API.Session.AttemptLimitsTest do
 
     assert_limited(conn)
     assert get_resp_header(conn, "set-cookie") == []
+  end
+
+  @tag api_version: "2026-12-01"
+  test "the limit is answered as the spec describes it", %{conn: conn} do
+    user = insert(:user)
+    fail_sign_ins(user, 10)
+
+    conn =
+      conn
+      |> from_own_page()
+      |> sign_in(%{email: user.email, password: @password})
+
+    assert_limited(conn)
+    assert_spec_response(conn, 429)
   end
 
   test "an empty password counts as a failed sign-in" do

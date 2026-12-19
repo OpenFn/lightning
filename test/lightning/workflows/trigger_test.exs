@@ -109,6 +109,24 @@ defmodule Lightning.Workflows.TriggerTest do
   end
 
   describe "changeset/2" do
+    test "a webhook_response_config that doesn't cast keeps its error, whatever the reply, rather than be cleared" do
+      for reply <- [:before_start, :after_completion] do
+        changeset =
+          Trigger.changeset(%Trigger{}, %{
+            type: :webhook,
+            webhook_reply: reply,
+            webhook_response_config: %{success_code: "abc"}
+          })
+
+        refute changeset.valid?
+
+        assert %{webhook_response_config: %{errors: errors}} = changeset.changes
+
+        assert [success_code: {"is invalid", opts}] = errors
+        assert opts[:validation] == :cast, inspect(reply)
+      end
+    end
+
     test "type must be valid" do
       errors = Trigger.changeset(%Trigger{}, %{type: :foo}) |> errors_on()
       assert errors[:type] == ["is invalid"]

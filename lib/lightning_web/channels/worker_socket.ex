@@ -62,4 +62,21 @@ defmodule LightningWeb.WorkerSocket do
   def handle_error(conn, :unauthorized) do
     Plug.Conn.send_resp(conn, 401, "Unauthorized")
   end
+
+  defoverridable handle_in: 2
+
+  # Phoenix closes the socket normally (code 1000) when a message needs more
+  # than max_parse_heap_size to decode, and the worker's Phoenix client never
+  # reconnects after a normal close. Close with 1009 (message too big) instead,
+  # so the worker reconnects.
+  @impl Phoenix.Socket.Transport
+  def handle_in(message, state) do
+    case super(message, state) do
+      {:stop, {:shutdown, :max_parse_heap_size} = reason, state} ->
+        {:stop, reason, {1009, "message needs too much memory to decode"}, state}
+
+      result ->
+        result
+    end
+  end
 end

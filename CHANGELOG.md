@@ -43,6 +43,9 @@ and this project adheres to
 
 ### Added
 
+- `GET /api/openapi.yaml` answers the OpenAPI spec for API version `2026-12-01`,
+  with no token. In development, `/dev/api-docs` shows it in a browsable
+  reference.
 - API versions as release dates, sent in the `Lightning-API-Version` header:
   `2022-03-01`, what `/api` has always answered and what a request without the
   header gets, and `2026-12-01`. Any other value is a 400 `invalid_header`
@@ -72,6 +75,33 @@ and this project adheres to
   days and how many failed, as the workflow dashboard counts them, with the
   window's start (`workflow-stats`), and its latest work order (`work-orders`).
   Each costs one query per page.
+- `PUT /api/projects/:project_id/workflows/:id/enabled`, from `2026-12-01`,
+  turns a workflow on or off as the workflow list's toggle does. It takes
+  `{"data": {"type": "workflows", "attributes": {"enabled": true}}}`: its state
+  and its triggers change together, turning it on asks the plan limit first, and
+  sending the value it already has changes nothing. The answer is the workflow
+  with its triggers. Editors and above may, as on the workflow list.
+  [#5321](https://github.com/OpenFn/lightning/pull/5321)
+- `DELETE /api/projects/:project_id/workflows/:id`, from `2026-12-01`, deletes a
+  workflow as the workflow list does, for editors and above, and answers 204.
+  [#5321](https://github.com/OpenFn/lightning/pull/5321)
+- `POST /api/projects/:project_id/workflows` at `2026-12-01` takes a JSON:API
+  resource document whose attributes carry the workflow's fields and its
+  `triggers`, `jobs` and `edges`. Every id in it, the workflow's included, is
+  the client's own UUID, in lower case, and is stored as sent; no two records in
+  the document may share one, and a workflow id already in use is 409
+  `id_taken`. The document is checked against the OpenAPI spec, which refuses a
+  key it doesn't take at any depth. A new workflow's triggers start off: a
+  trigger's `enabled` isn't taken, and only
+  `PUT /api/projects/:project_id/workflows/:id/enabled` turns a workflow on. It
+  answers 201 with the workflow as the list gives it and a `Location` header.
+  `2022-03-01` reads the flat body as before, enabling under the plan's limit.
+  [#5321](https://github.com/OpenFn/lightning/pull/5321)
+- `PATCH` and `PUT /api/projects/:project_id/workflows/:id` at `2026-12-01`
+  check the body against the OpenAPI spec, refusing a key it doesn't describe,
+  and a save never turns a workflow on: a trigger's `enabled` and the workflow's
+  `state` are refused, and `PUT .../enabled` turns it on. `2022-03-01` is
+  unchanged. [#5321](https://github.com/OpenFn/lightning/pull/5321)
 - `GET /api/projects` also takes `include=stats`: what each project's card shows
   (`project-stats`), its workflow and collaborator counts and when its workflows
   were last changed, as the dashboard's project table counts them. Projects
@@ -144,10 +174,11 @@ and this project adheres to
   requests again sets up the same instance. The service account can use them,
   and run history, through three new grants: `projects:write`,
   `credentials:write` and `collections:write`. For now, reading needs the write
-  grant. [API.md](API.md) lists every route and the grant it needs, and
-  [SERVICE_ACCOUNTS.md](SERVICE_ACCOUNTS.md) walks through setting up the
-  service account and using it to create the first superuser and project on a
-  new instance. [#5272](https://github.com/OpenFn/lightning/pull/5272)
+  grant. The OpenAPI spec at `GET /api/openapi.yaml` lists every route and the
+  grant it needs, and [SERVICE_ACCOUNTS.md](SERVICE_ACCOUNTS.md) walks through
+  setting up the service account and using it to create the first superuser and
+  project on a new instance.
+  [#5272](https://github.com/OpenFn/lightning/pull/5272)
 
 ### Changed
 
@@ -191,12 +222,24 @@ and this project adheres to
 
 ### Fixed
 
+- A workflow write whose trigger sends a `webhook_response_config` that isn't an
+  object of integers now answers 422 with a `type` entry at the field. It
+  answered 402 `exceeds_limit`, as if the plan's limit were reached, when the
+  trigger didn't reply after completion.
+  [#5321](https://github.com/OpenFn/lightning/pull/5321)
+- A workflow write that sends `jobs`, `triggers` or `edges` as something other
+  than a list now answers 422 with a `type` entry, not 500.
+  [#5321](https://github.com/OpenFn/lightning/pull/5321)
 - `GET /api/projects/:project_id/workflows` and `GET /api/workflows?project_id=`
   no longer list deleted workflows, which reading one already answered 404 for.
   [#5310](https://github.com/OpenFn/lightning/pull/5310)
 - Logging out now revokes the session's sudo token. It was looked up in its
   Base64 form, which never matched, so it stayed valid until it expired five
   minutes after it was made.
+- Collaborator cursor labels in the job editor show names with quotes or
+  backslashes as written, and each collaborator's cursor color now comes from
+  their user ID, so it is the same on every screen.
+  [#5300](https://github.com/OpenFn/lightning/pull/5300)
 - A form that loses a save race with another user, or saves a record someone
   else deleted, shows a message instead of crashing.
   [#5272](https://github.com/OpenFn/lightning/pull/5272)
@@ -208,9 +251,41 @@ and this project adheres to
   smaller laptops, and the workflow editor's header and job editor toolbar no
   longer overlap when the panel is open.
   [#5285](https://github.com/OpenFn/lightning/pull/5285)
+- `.env.example` now names the CORS setting `CORS_ORIGIN`, the variable the app
+  reads. It said `CORS_ORIGINS`, which is ignored, so a copied line left every
+  origin allowed. If your environment sets `CORS_ORIGINS`, rename it.
 
 ### Security
 
+- Phoenix moves from 1.7.25 to 1.7.26 for CVE-2026-121807, where decoding a
+  large socket message could use up the server's memory. Phoenix now caps the
+  memory used to decode a message and closes the socket when it needs more. Its
+  default of 32 MB refused worker outputs of a few MB, so the worker socket
+  allows 512 MB, enough for every realistic output we measured up to its 11 MB
+  message limit; other sockets keep the default. A refused message closes the
+  worker socket with code 1009 so the worker reconnects, and its run is marked
+  lost when it times out. [#5320](https://github.com/OpenFn/lightning/pull/5320)
+- Phoenix LiveView moves from 1.0.20 to 1.0.22, for CVE-2026-134907 (many upload
+  entries could use up CPU and memory), CVE-2026-147458 (a join with the session
+  and static tokens swapped skipped `live_session` `on_mount` hooks),
+  CVE-2026-144442 and CVE-2026-144882.
+  [#5319](https://github.com/OpenFn/lightning/pull/5319)
+- Mint moves from 1.11.0 to 1.12.1 and HPAX from 1.1.0 to 1.1.1, for
+  CVE-2026-144982, CVE-2026-140329, CVE-2026-134902, CVE-2026-143856,
+  CVE-2026-144881, CVE-2026-142018, CVE-2026-129527, CVE-2026-139970 and
+  CVE-2026-144493. Mint 1.12 gives TCP and TLS sends a 30-second timeout and no
+  longer offers weak cipher suites by default, and a trust store that holds only
+  a server's own certificate, not its CA, no longer trusts that server. The
+  requirement excludes 1.12.0, which broke HTTPS connections when the OS trust
+  store held a certificate it couldn't decode.
+  [#5319](https://github.com/OpenFn/lightning/pull/5319)
+- Postgrex moves from 0.22.4 to 0.23.1 for CVE-2026-139965, where encoding a
+  number with a very large exponent could use up CPU. Postgrex 0.23 also uses
+  SCRAM channel binding with the database when it is offered over TLS.
+  [#5319](https://github.com/OpenFn/lightning/pull/5319)
+- Decimal moves from 3.2.0 to 3.2.1 for CVE-2026-137152, where parsing a number
+  with a long run of zeros after the decimal point could use up CPU.
+  [#5319](https://github.com/OpenFn/lightning/pull/5319)
 - Bumps yaml_elixir to 2.13.0 for CVE-2026-140436, where a YAML file with nested
   aliases could use up the server's memory.
   [#5303](https://github.com/OpenFn/lightning/pull/5303)

@@ -3,6 +3,7 @@ defmodule LightningWeb.API.Me.MembershipsTest do
 
   import LightningWeb.API.SessionHelpers
   import Lightning.Factories
+  import LightningWeb.API.SpecHelpers
 
   alias Lightning.Policies.ProjectUsers
   alias Lightning.Scope
@@ -18,7 +19,8 @@ defmodule LightningWeb.API.Me.MembershipsTest do
   end
 
   defp memberships(conn, query \\ %{}),
-    do: conn |> get(~p"/api/me/memberships?#{query}") |> json_response(200)
+    do:
+      conn |> get(~p"/api/me/memberships?#{query}") |> assert_spec_response(200)
 
   describe "listing" do
     test "answers the caller's membership with its role, abilities, project and user",
@@ -128,7 +130,9 @@ defmodule LightningWeb.API.Me.MembershipsTest do
       [%{"id" => id}] = memberships(conn)["data"]
 
       %{"included" => included} =
-        conn |> get(~p"/api/projects?include=members") |> json_response(200)
+        conn
+        |> get(~p"/api/projects?include=members")
+        |> assert_spec_response(200)
 
       assert [^id] =
                for(
@@ -157,7 +161,7 @@ defmodule LightningWeb.API.Me.MembershipsTest do
         for %{"id" => id} <-
               conn
               |> get(~p"/api/projects")
-              |> json_response(200)
+              |> assert_spec_response(200)
               |> Map.fetch!("data"),
             do: id
 
@@ -257,7 +261,7 @@ defmodule LightningWeb.API.Me.MembershipsTest do
         for %{"id" => id} <-
               conn
               |> get(~p"/api/projects")
-              |> json_response(200)
+              |> assert_spec_response(200)
               |> Map.fetch!("data"),
             do: id
 
@@ -337,24 +341,6 @@ defmodule LightningWeb.API.Me.MembershipsTest do
 
     test "are each answered by an action the project policy decides, so renaming one fails here" do
       assert Keyword.values(MeJSON.abilities()) -- ProjectUsers.actions() == []
-    end
-
-    test "are listed in the OpenAPI, each a required boolean" do
-      %{"components" => %{"schemas" => %{"Abilities" => schema}}} =
-        YamlElixir.read_from_file!("openapi/lightning.yaml")
-
-      names =
-        MeJSON.abilities()
-        |> Keyword.keys()
-        |> Enum.map(&Atom.to_string/1)
-        |> Enum.sort()
-
-      assert Enum.sort(schema["required"]) == names
-      assert schema["properties"] |> Map.keys() |> Enum.sort() == names
-
-      assert schema["properties"] |> Map.values() |> Enum.uniq() == [
-               %{"type" => "boolean"}
-             ]
     end
   end
 end

@@ -2,6 +2,7 @@ defmodule LightningWeb.API.RunControllerIndexTest do
   use LightningWeb.ConnCase, async: true
 
   import LightningWeb.API.ProblemHelpers
+  import LightningWeb.API.SpecHelpers
   import LightningWeb.ApiReadHelpers
   import Lightning.Factories
 
@@ -340,6 +341,87 @@ defmodule LightningWeb.API.RunControllerIndexTest do
             "detail" => "has an invalid entry"
           }
         ])
+      end
+    end
+  end
+
+  describe "at 2026-12-01" do
+    @describetag api_version: "2026-12-01"
+    setup [:assign_bearer_for_api, :create_project_for_current_user]
+
+    test "lists the runs across projects and in the project, newest first, with the filters in the page links",
+         %{conn: conn, project: project} do
+      older =
+        insert_run(project,
+          state: :failed,
+          inserted_at: ~U[2024-01-01 10:00:00Z],
+          started_at: ~U[2024-01-01 10:00:01.000000Z],
+          finished_at: ~U[2024-01-01 10:00:02.000000Z],
+          error_type: "RuntimeCrash",
+          priority: :immediate
+        )
+
+      newer = insert_run(project, inserted_at: ~U[2024-01-01 12:00:00Z])
+      insert_run(project, state: :success)
+
+      url = LightningWeb.Endpoint.url()
+
+      for path <- [
+            "/api/runs?state=failed,started",
+            "/api/projects/#{project.id}/runs?state=failed,started"
+          ] do
+        page =
+          "#{url}#{URI.parse(path).path}?page=1&page_size=10&state=failed%2Cstarted"
+
+        conn = get(conn, path)
+
+        assert json_response(conn, 200) == %{
+                 "data" => [
+                   %{
+                     "type" => "runs",
+                     "id" => newer.id,
+                     "relationships" => %{},
+                     "links" => %{"self" => "#{url}/api/runs/#{newer.id}"},
+                     "attributes" => %{
+                       "state" => "started",
+                       "started_at" => nil,
+                       "finished_at" => nil,
+                       "priority" => "normal",
+                       "error_type" => nil
+                     }
+                   },
+                   %{
+                     "type" => "runs",
+                     "id" => older.id,
+                     "relationships" => %{},
+                     "links" => %{"self" => "#{url}/api/runs/#{older.id}"},
+                     "attributes" => %{
+                       "state" => "failed",
+                       "started_at" => "2024-01-01T10:00:01.000000Z",
+                       "finished_at" => "2024-01-01T10:00:02.000000Z",
+                       "priority" => "immediate",
+                       "error_type" => "RuntimeCrash"
+                     }
+                   }
+                 ],
+                 "included" => [],
+                 "meta" => %{
+                   "total_entries" => 2,
+                   "total_pages" => 1,
+                   "page_number" => 1,
+                   "page_size" => 10
+                 },
+                 "links" => %{
+                   "self" => page,
+                   "first" => page,
+                   "last" => page,
+                   "next" => nil,
+                   "prev" => nil
+                 }
+               },
+               path
+
+        assert_spec_response(conn, 200)
       end
     end
   end
