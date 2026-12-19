@@ -2960,6 +2960,28 @@ paths:
         - $ref: '#/components/parameters/ApiVersion'
         - $ref: '#/components/parameters/Page'
         - $ref: '#/components/parameters/PageSize'
+        - name: filter
+          in: query
+          style: deepObject
+          explode: true
+          description: >
+            filter[project] narrows the list to the caller's membership in one
+            project: the same record the whole list gives for it, or an empty
+            page where the whole list has none, as for a project the caller
+            isn't a member of, can't see, or that doesn't exist. It is never 403
+            or 404. Page links keep it. An id that isn't a UUID is 400
+            invalid_parameter with a type entry at parameter filter[project].
+            Any other key under filter is 400 invalid_parameter with a
+            not_allowed entry at parameter filter.
+          schema:
+            type: object
+            additionalProperties: false
+            properties:
+              project:
+                type: string
+                format: uuid
+          example:
+            project: 4adf2644-ed4e-4f97-a24c-ab35b3cb1efa
       responses:
         '200':
           description: A page of memberships.
@@ -4929,6 +4951,8 @@ components:
       required:
         - can_edit_project
         - can_edit_workflows
+        - can_create_workflows
+        - can_delete_workflows
         - can_run
         - can_manage_members
       properties:
@@ -4936,6 +4960,12 @@ components:
           type: boolean
         can_edit_workflows:
           type: boolean
+        can_create_workflows:
+          type: boolean
+          description: May create a workflow in the project.
+        can_delete_workflows:
+          type: boolean
+          description: May delete one of the project's workflows.
         can_run:
           type: boolean
         can_manage_members:

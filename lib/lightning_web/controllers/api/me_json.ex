@@ -26,6 +26,8 @@ defmodule LightningWeb.API.MeJSON do
   @abilities [
     can_edit_project: :edit_project,
     can_edit_workflows: :edit_workflow,
+    can_create_workflows: :create_workflow,
+    can_delete_workflows: :delete_workflow,
     can_run: :run_workflow,
     can_manage_members: :add_project_user
   ]
@@ -62,7 +64,7 @@ defmodule LightningWeb.API.MeJSON do
     }
   end
 
-  def render("memberships.json", %{page: page, conn: conn}) do
+  def render("memberships.json", %{page: page, filters: filters, conn: conn}) do
     %{
       data:
         Enum.map(page.entries, fn {project_user, project_scope} ->
@@ -74,7 +76,7 @@ defmodule LightningWeb.API.MeJSON do
         end),
       included: [],
       meta: page_meta(page),
-      links: pagination_links(conn, page, %{})
+      links: pagination_links(conn, page, filters)
     }
   end
 

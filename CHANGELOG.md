@@ -142,6 +142,11 @@ and this project adheres to
   404, like an id no token has. People only: the service account and a repo
   connection get 403, and Lightning's own app must send its session's CSRF
   token. [#5314](https://github.com/OpenFn/lightning/pull/5314)
+- `GET /api/me/memberships` takes `filter[project]=<id>`, giving the caller's
+  membership in that one project, as the whole list gives it, or an empty page
+  where the whole list has none; never a 403 or 404. An id that isn't a UUID, or
+  any other key under `filter`, is a 400 `invalid_parameter`. Each membership's
+  `abilities` add `can_create_workflows` and `can_delete_workflows`.
 - `PATCH /api/me/profile`, from `2026-12-01`, changes the signed-in person's
   first name, last name and contact preference (`critical` or `any`), with the
   profile page's rules, and answers the account as `GET /api/me` does. Only the
