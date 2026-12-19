@@ -277,6 +277,47 @@ defmodule LightningWeb.API.FiltersTest do
     end
   end
 
+  describe "project/1" do
+    test "reads include as projects/1 reads it, at each version, and ignores the list's other parameters" do
+      for version <- [~D[2022-03-01], ~D[2026-12-01]],
+          params <- [
+            %{},
+            %{"include" => ""},
+            %{"include" => "workflows,members,stats,workflows"},
+            %{"include" => "workflows,secrets"},
+            %{"include" => ["members", "Workflows"]},
+            %{"include" => %{"a" => "b"}}
+          ] do
+        conn = dated(params, version)
+
+        expected =
+          case Filters.projects(conn) do
+            {:ok, %{include: include}} -> {:ok, include}
+            {:error, changeset} -> {:error, Errors.parameters(changeset).errors}
+          end
+
+        actual =
+          case Filters.project(conn) do
+            {:ok, include} -> {:ok, include}
+            {:error, changeset} -> {:error, Errors.parameters(changeset).errors}
+          end
+
+        assert actual == expected, inspect({version, params})
+      end
+
+      for version <- [~D[2022-03-01], ~D[2026-12-01]] do
+        params = %{
+          "id" => "x",
+          "sort" => "-nope",
+          "search" => %{},
+          "page" => "x"
+        }
+
+        assert Filters.project(dated(params, version)) == {:ok, []}
+      end
+    end
+  end
+
   describe "workflows/1" do
     test "offers its own sort fields" do
       assert {:ok, %{params: params}} =

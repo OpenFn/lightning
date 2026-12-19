@@ -1250,16 +1250,29 @@ defmodule Lightning.Projects do
       |> sort_projects(params)
       |> Repo.paginate(page: params.page, page_size: params.page_size)
 
-    case include do
-      [] ->
-        {page, %{}}
+    {entries, computed} = with_includes(scope, page.entries, include)
+    {%{page | entries: entries}, computed}
+  end
 
-      include ->
-        accessible = accessible(scope, page.entries)
+  @doc """
+  `projects` with what `include` asks for, as `paginate_projects_for/3` loads
+  it for a page: `:workflows` and `:members` on each project the caller may
+  open, and `:stats` beside them, under `:stats` and then the project's id. A
+  project the caller may not open comes back as it was, with no stats.
 
-        {%{page | entries: preload_includes(page.entries, accessible, include)},
-         for(:stats <- include, into: %{}, do: {:stats, stats(accessible)})}
-    end
+  Any include costs one query for the access rule and each name one query
+  more, however many projects there are; no include costs none.
+  """
+  @spec with_includes(Scope.t(), [Project.t()], [:workflows | :members | :stats]) ::
+          {[Project.t()],
+           %{optional(:stats) => %{Ecto.UUID.t() => project_stats()}}}
+  def with_includes(_scope, projects, []), do: {projects, %{}}
+
+  def with_includes(%Scope{} = scope, projects, include) do
+    accessible = accessible(scope, projects)
+
+    {preload_includes(projects, accessible, include),
+     for(:stats <- include, into: %{}, do: {:stats, stats(accessible)})}
   end
 
   defp name_contains(query, nil), do: query

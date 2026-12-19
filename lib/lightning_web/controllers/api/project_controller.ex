@@ -5,7 +5,8 @@ defmodule LightningWeb.API.ProjectController do
 
   `GET /api/projects` is paginated. It takes `page` (default 1) and `page_size`
   (default 10, at most 100), and `include`, a comma-separated list of
-  `workflows` and `members`. `2022-03-01` ignores any other value.
+  `workflows`, `members` and `stats`, which `GET /api/projects/:id` takes too.
+  `2022-03-01` ignores any other value.
 
   `POST` and `PUT` are new in `2026-12-01`; an earlier version gets 404. They
   take a resource document, `{"data": {"type": "projects", "attributes":
@@ -136,9 +137,15 @@ defmodule LightningWeb.API.ProjectController do
   404 `not_found`. A project scheduled for deletion answers 409
   `scheduled_for_deletion` to a caller who may see it.
 
+  `include` takes the names `index/2` takes, read by
+  `LightningWeb.API.Filters.project/1`, and answers the same relationships
+  and `included` records, so a project reads the same from either route. It
+  is read after the project is found, so a refusal or a 404 beats a 400.
+
   ## Examples
 
       GET /api/projects/a1b2c3d4-5e6f-7a8b-9c0d-1e2f3a4b5c6d
+      GET /api/projects/a1b2c3d4-5e6f-7a8b-9c0d-1e2f3a4b5c6d?include=members,stats
   """
   @spec show(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def show(conn, _params) do
@@ -147,8 +154,18 @@ defmodule LightningWeb.API.ProjectController do
              conn.assigns.scope,
              Request.param(conn, "id"),
              {:project_users, :access_project}
-           ) do
-      render_project(conn, project)
+           ),
+         {:ok, include} <-
+           conn |> Filters.project() |> Errors.refuse_parameters() do
+      {[project], computed} =
+        Projects.with_includes(conn.assigns.scope, [project], include)
+
+      render(conn, "show.json",
+        project: project,
+        include: include,
+        computed: computed,
+        conn: conn
+      )
     end
   end
 
