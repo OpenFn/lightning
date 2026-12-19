@@ -2532,6 +2532,20 @@ defmodule Lightning.WorkflowsTest do
       assert workflows == []
     end
 
+    test "matches % and _ in a search term as written", %{project: project} do
+      literal = insert(:workflow, project: project, name: "a_b 50%")
+      insert(:workflow, project: project, name: "axb 500")
+
+      for search <- ["a_b", "50%"] do
+        assert Enum.map(
+                 Workflows.get_workflows_for(project, search: search),
+                 & &1.id
+               ) ==
+                 [literal.id],
+               search
+      end
+    end
+
     test "sorts workflows by name ascending", %{project: project} do
       workflows = Workflows.get_workflows_for(project, order_by: {:name, :asc})
       names = Enum.map(workflows, & &1.name)
