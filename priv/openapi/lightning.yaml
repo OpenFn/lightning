@@ -5044,6 +5044,7 @@ components:
                   type: integer
                   nullable: true
                   minimum: 1
+                  maximum: 2147483647
                   description: >
                     The most runs of the project's workflows that may run at
                     once, or null for no project limit.
@@ -5123,6 +5124,7 @@ components:
                   type: integer
                   nullable: true
                   minimum: 1
+                  maximum: 2147483647
                   description: >
                     The most runs of the project's workflows that may run at
                     once; null removes the project's limit.

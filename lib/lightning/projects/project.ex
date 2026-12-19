@@ -107,7 +107,11 @@ defmodule Lightning.Projects.Project do
     |> validate_length(:description, max: 240)
     |> validate_length(:name, max: 255)
     |> validate_format(:name, ~r/^[a-z\-\d]+$/)
-    |> validate_number(:concurrency, greater_than_or_equal_to: 1)
+    # The column is a Postgres integer: a larger value fails the write.
+    |> validate_number(:concurrency,
+      greater_than_or_equal_to: 1,
+      less_than_or_equal_to: 2_147_483_647
+    )
     |> clear_dataclip_retention_when_erasing_all()
     |> maybe_validate_dataclip_retention_period()
     |> validate_inclusion(:history_retention_period, data_retention_options())

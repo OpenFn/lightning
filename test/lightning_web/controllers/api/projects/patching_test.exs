@@ -159,25 +159,30 @@ defmodule LightningWeb.API.Projects.PatchingTest do
                %{name: "before", description: "old", concurrency: 1}
     end
 
-    test "refuses a concurrency below 1 and a description too long, together",
+    test "refuses a concurrency below 1 or above what the column holds, beside a description too long",
          %{conn: conn, project: project} do
-      conn
-      |> patch_project(project.id, %{
-        "concurrency" => 0,
-        "description" => String.duplicate("a", 241)
-      })
-      |> assert_problem(422, :invalid, [
-        %{
-          "pointer" => "#/data/attributes/description",
-          "code" => "too_long",
-          "detail" => "should be at most 240 character(s)"
-        },
-        %{
-          "pointer" => "#/data/attributes/concurrency",
-          "code" => "out_of_range",
-          "detail" => "must be greater than or equal to 1"
-        }
-      ])
+      for {concurrency, detail} <- [
+            {0, "must be greater than or equal to 1"},
+            {2_147_483_648, "must be less than or equal to 2147483647"}
+          ] do
+        conn
+        |> patch_project(project.id, %{
+          "concurrency" => concurrency,
+          "description" => String.duplicate("a", 241)
+        })
+        |> assert_problem(422, :invalid, [
+          %{
+            "pointer" => "#/data/attributes/description",
+            "code" => "too_long",
+            "detail" => "should be at most 240 character(s)"
+          },
+          %{
+            "pointer" => "#/data/attributes/concurrency",
+            "code" => "out_of_range",
+            "detail" => detail
+          }
+        ])
+      end
 
       assert stored(project) ==
                %{name: "before", description: "old", concurrency: 1}

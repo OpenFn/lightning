@@ -246,6 +246,26 @@ defmodule LightningWeb.API.Projects.ReplacingSettingsTest do
       assert stored(project).name == "clinic"
     end
 
+    test "refuses a concurrency below 1 or above what the column holds",
+         %{conn: conn, project: project} do
+      for {concurrency, detail} <- [
+            {0, "must be greater than or equal to 1"},
+            {2_147_483_648, "must be less than or equal to 2147483647"}
+          ] do
+        conn
+        |> replace(project, Map.put(@stored, "concurrency", concurrency))
+        |> assert_problem(422, :invalid, [
+          %{
+            "pointer" => "#/data/attributes/concurrency",
+            "code" => "out_of_range",
+            "detail" => detail
+          }
+        ])
+      end
+
+      assert stored(project).concurrency == 2
+    end
+
     test "takes neither a colour nor the MFA requirement", %{
       conn: conn,
       project: project

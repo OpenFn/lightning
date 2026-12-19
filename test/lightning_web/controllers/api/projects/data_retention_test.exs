@@ -196,6 +196,41 @@ defmodule LightningWeb.API.Projects.DataRetentionTest do
       assert stored(project) == {:retain_all, 90, 30}
     end
 
+    test "answers 422 for a period the instance's project hook refuses, as a hosted plan's limit does",
+         %{conn: conn, project: project} do
+      # A hosted instance's hook requires a history period and caps it at the
+      # plan's limit, with Ecto's own validators and no code: option.
+      Mox.stub(
+        Lightning.Extensions.MockProjectHook,
+        :handle_project_validation,
+        fn changeset ->
+          changeset
+          |> Ecto.Changeset.validate_required([:history_retention_period])
+          |> Ecto.Changeset.validate_number(:history_retention_period,
+            less_than_or_equal_to: 30
+          )
+        end
+      )
+
+      for {sent, code, detail} <- [
+            {{"retain_all", nil, nil}, "required", "can't be blank"},
+            {{"retain_all", 180, 30}, "out_of_range",
+             "must be less than or equal to 30"}
+          ] do
+        conn
+        |> put_retention(project.id, sent)
+        |> assert_problem(422, :invalid, [
+          %{
+            "pointer" => "#/data/attributes/history_retention_period",
+            "code" => code,
+            "detail" => detail
+          }
+        ])
+      end
+
+      assert stored(project) == {:retain_all, 90, 30}
+    end
+
     test "needs every attribute, and takes no other",
          %{conn: conn, project: project} do
       conn
