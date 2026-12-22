@@ -58,7 +58,7 @@ services:
       resources:
         limits:
           cpus: '${DOCKER_WORKER_CPUS:-0}'
-          memory: '${DOCKER_WEB_MEMORY:-0}'
+          memory: '${DOCKER_WORKER_MEMORY:-0}'
     depends_on:
       web:
         condition: service_healthy
